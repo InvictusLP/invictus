@@ -1,5 +1,5 @@
-import { writeFileSync } from 'node:fs';
 import { planHistory } from '../../src/jobs/pool-history/plan.ts';
+import { fixture } from './fixture.mjs';
 
 const day = 86400;
 const range = (from, to) => ({ from: from * day, to: to * day });
@@ -15,4 +15,4 @@ const vectors = cases.map((options) => {
   const input = { now: 100 * day, replayDays: 7, providerDays: 30, held: { history: [], provider: [] }, ...options };
   return { input, expected: planHistory(input) };
 });
-writeFileSync(new URL('fixtures/history.json', import.meta.url), JSON.stringify(vectors));
+fixture(new URL('fixtures/history.json', import.meta.url), JSON.stringify(vectors));

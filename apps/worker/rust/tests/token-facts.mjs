@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs';
 import { parseTokenMetadata } from '../../../../packages/chains/src/evm/token-metadata.ts';
 import { readTokenMetadataOnce } from '../../src/loops/token-metadata/run.ts';
+import { fixture } from './fixture.mjs';
 
 const word = (data) => ({ ok: true, data: '0x' + data.padEnd(64, '0') });
 const text = (s) => word(Buffer.from(s).toString('hex'));
@@ -31,4 +31,4 @@ for (let i = 0; i < 3; i++) {
   });
   results.push({ facts, report });
 }
-writeFileSync(new URL('fixtures/token-facts.json', import.meta.url), JSON.stringify({ cases, results }));
+fixture(new URL('fixtures/token-facts.json', import.meta.url), JSON.stringify({ cases, results }));

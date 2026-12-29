@@ -1,33 +1,10 @@
 // Use the same gate as cargo test. Build first so a container never waits for compilation.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createTestDatabase, startPostgres } from '@invictus/db/tests';
+import { createTestDatabase } from '@invictus/db/tests';
 
-const build = spawnSync(
-  'cargo',
-  [
-    'test',
-    '--locked',
-    '-p',
-    'invictus-rust-worker',
-    '--all-features',
-    '--test',
-    'queue',
-    '--no-run',
-    '--message-format=json-render-diagnostics',
-  ],
-  { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
-);
-if (build.status !== 0) throw new Error('queue test build failed');
-const binary = build.stdout
-  .trim()
-  .split('\n')
-  .map((line) => JSON.parse(line))
-  .find((msg) => msg.target?.name === 'queue' && msg.executable)?.executable;
-if (!binary) throw new Error('queue test binary missing');
-const cluster = await startPostgres();
-try {
-  const db = await createTestDatabase(cluster.url);
+export async function compare(urlOfCluster, binary) {
+  const db = await createTestDatabase(urlOfCluster);
   try {
     const url = new URL(db.url);
     const name = url.pathname.slice(1);
@@ -50,6 +27,4 @@ try {
   } finally {
     await db.drop();
   }
-} finally {
-  await cluster.stop();
 }

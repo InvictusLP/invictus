@@ -1,7 +1,7 @@
 // Run with Node from this checkout. Exercise the actual job and adapters with no network or database.
 
-import { writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { fixture } from './fixture.mjs';
 
 const db = `export async function readTokenByAddress() { return {token_id:'1', vm:'evm'} }
 export async function writeTokenEnrichment(target, input) { target.push(...input.declared) }`;
@@ -57,4 +57,4 @@ for (const [gecko, trust] of [
     rows: rows.map(({ source, extra, fetchedAt }) => ({ source, extra, at: fetchedAt.getTime() / 1000 })),
   });
 }
-writeFileSync(new URL('fixtures/enrich.json', import.meta.url), JSON.stringify(vectors));
+fixture(new URL('fixtures/enrich.json', import.meta.url), JSON.stringify(vectors));

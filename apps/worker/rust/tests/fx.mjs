@@ -1,5 +1,5 @@
-import { writeFileSync } from 'node:fs';
 import { refreshFx } from '../../src/jobs/fx.ts';
+import { fixture } from './fixture.mjs';
 
 const currencies = ['EUR', 'IDR', 'JPY'];
 const fixtures = [];
@@ -37,4 +37,4 @@ for (const bodies of [
   });
   fixtures.push({ bodies, source: report?.source ?? null, rates: Object.fromEntries(rows) });
 }
-writeFileSync(new URL('fixtures/fx.json', import.meta.url), `${JSON.stringify(fixtures, null, 2)}\n`);
+fixture(new URL('fixtures/fx.json', import.meta.url), `${JSON.stringify(fixtures, null, 2)}\n`);

@@ -1,5 +1,5 @@
-import { writeFileSync } from 'node:fs';
 import { settingDefaults } from '../../src/settings.ts';
+import { fixture } from './fixture.mjs';
 
 const keys = [
   'lease',
@@ -11,7 +11,7 @@ const keys = [
   'alert_digest',
   'idempotency_purge',
 ].map((k) => 'worker.' + k);
-writeFileSync(
+fixture(
   new URL('./fixtures/settings.json', import.meta.url),
   JSON.stringify(Object.fromEntries(keys.map((k) => [k, settingDefaults[k]])), null, 2) + '\n',
 );

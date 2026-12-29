@@ -2,12 +2,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createMigrator } from '@invictus/db';
-import { createTestDatabase, startPostgres } from '@invictus/db/tests';
+import { createTestDatabase } from '@invictus/db/tests';
 import { JOBS } from '@invictus/schemas/internal';
 
-const cluster = await startPostgres();
-try {
-  const database = await createTestDatabase(cluster.url);
+export async function compare(urlOfCluster) {
+  const database = await createTestDatabase(urlOfCluster);
   const client = await database.pool({ max: 1 }).connect();
   try {
     const migrator = createMigrator(database.owner);
@@ -82,6 +81,4 @@ try {
     client.release();
     await database.drop();
   }
-} finally {
-  await cluster.stop();
 }
