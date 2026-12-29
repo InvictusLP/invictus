@@ -7,10 +7,10 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Binding {
-    chain: String,
-    pair: String,
-    contracts: Vec<(String, String)>,
+pub(crate) struct Binding {
+    pub chain: String,
+    pub pair: String,
+    pub contracts: Vec<(String, String)>,
     live: Vec<String>,
     audit: Vec<String>,
 }
@@ -21,9 +21,11 @@ pub struct Plan {
     pub pairs: BTreeSet<String>,
 }
 
+pub(crate) fn bindings() -> Result<Vec<Binding>> {
+    serde_json::from_str(include_str!("enabled.json")).map_err(|_| Invalid)
+}
 pub fn plan(chain: &str) -> Result<Plan> {
-    let bindings: Vec<Binding> =
-        serde_json::from_str(include_str!("enabled.json")).map_err(|_| Invalid)?;
+    let bindings = bindings()?;
     let mut plan = Plan {
         sources: Snapshot::new(),
         live: BTreeSet::new(),

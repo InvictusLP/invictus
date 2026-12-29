@@ -1,0 +1,114 @@
+{
+  "variants": {
+    "uniswap/v2": {
+      "family": "reserve",
+      "singleton": false
+    },
+    "uniswap/v3": {
+      "family": "tick",
+      "singleton": false
+    },
+    "uniswap/v4": {
+      "family": "singleton",
+      "singleton": true
+    },
+    "pancake/v3": {
+      "family": "tick",
+      "singleton": false
+    },
+    "aerodrome/v2": {
+      "family": "reserve",
+      "singleton": false
+    },
+    "aerodrome/slipstream": {
+      "family": "tick",
+      "singleton": false
+    },
+    "pancake/infinity-cl": {
+      "family": "singleton",
+      "singleton": true
+    },
+    "pancake/infinity-bin": {
+      "family": "bin",
+      "singleton": true
+    },
+    "ramses/v3": {
+      "family": "tick",
+      "singleton": false
+    },
+    "ramses/v2": {
+      "family": "reserve",
+      "singleton": false
+    },
+    "ramses/dlmm": {
+      "family": "bin",
+      "singleton": false
+    },
+    "metric/omm": {
+      "family": "oracle",
+      "singleton": false
+    }
+  },
+  "programs": [
+    {
+      "protocol": "meteora",
+      "family": "bin",
+      "positionModel": "bin_shares",
+      "feeKind": "dynamic",
+      "feesAccrue": "in_bins",
+      "chain": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+      "vm": "svm",
+      "variant": "dlmm",
+      "source": "program address of the IDL recorded in idl/sources.json; owner of the mainnet LbPair fixture",
+      "role": "program",
+      "addressHex": "04e9e12fbc84e826c932cce9e2640cce15590c1c6273b0925708ba3b8520b0bc",
+      "poolModel": "account",
+      "hooked": false
+    },
+    {
+      "protocol": "meteora",
+      "family": "ranged",
+      "positionModel": "nft",
+      "feeKind": "scheduled",
+      "feesAccrue": "claimable",
+      "chain": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+      "vm": "svm",
+      "variant": "damm-v2",
+      "source": "owner of two mainnet Pool accounts read through getMultipleAccounts (tests/fixtures/meteora-damm-pools.json)",
+      "role": "program",
+      "addressHex": "092d2135657a159c2b87d4b66a70db8e9752389ff76aaf206ced063a38f95aed",
+      "poolModel": "account",
+      "hooked": false
+    },
+    {
+      "protocol": "raydium",
+      "family": "reserve",
+      "positionModel": "lp_token",
+      "feeKind": "mutable",
+      "feesAccrue": "in_reserves",
+      "chain": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+      "vm": "svm",
+      "variant": "cpmm",
+      "source": "owner of the mainnet pool in tests/fixtures/raydium-cpmm-accounts.json",
+      "role": "program",
+      "addressHex": "a92a5a8b4f295952842550aa93fd5b95b5ace6a8eb920c93942e43690c20ec73",
+      "poolModel": "account",
+      "hooked": false
+    },
+    {
+      "protocol": "raydium",
+      "family": "tick",
+      "positionModel": "nft",
+      "feeKind": "fixed",
+      "feesAccrue": "claimable",
+      "chain": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+      "vm": "svm",
+      "variant": "clmm",
+      "source": "owner of the mainnet pool in tests/fixtures/raydium-clmm-pool.json",
+      "role": "program",
+      "addressHex": "a5d5ca9e04cf5db590b714ba2fe32cb159133fc1c192b72257fd07d39cb0401e",
+      "poolModel": "account",
+      "hooked": false
+    }
+  ]
+}

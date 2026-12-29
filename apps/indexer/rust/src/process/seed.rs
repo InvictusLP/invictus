@@ -1,0 +1,135 @@
+//! The seed role owns the registry. The follower never runs this at startup.
+use super::env;
+use crate::{evm, store::Error};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::{Connection, PgConnection};
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Shape {
+    family: String,
+    singleton: bool,
+}
+#[derive(Deserialize)]
+struct Registry {
+    variants: BTreeMap<String, Shape>,
+    programs: Vec<Value>,
+}
+
+fn deployments() -> Result<Vec<Value>, Error> {
+    let registry: Registry =
+        serde_json::from_str(include_str!("registry.json")).map_err(|_| "invalid registry")?;
+    let mut rows = Vec::new();
+    for b in evm::config::bindings().map_err(|_| "invalid EVM registry")? {
+        let (protocol, variant) = b.pair.split_once('/').ok_or("invalid pair")?;
+        let shape = registry.variants.get(&b.pair).ok_or("missing variant")?;
+        let hooked = shape.family == "singleton";
+        let family: &str = if hooked { "tick" } else { &shape.family };
+        let (position, accrue) = match family {
+            "reserve" => ("lp_token", "in_reserves"),
+            "bin" | "oracle" => ("bin_shares", "in_bins"),
+            _ => ("nft", "claimable"),
+        };
+        let mut addresses = b.contracts.iter().map(|(a, _)| a);
+        let address = addresses.next().ok_or("missing emitter")?;
+        if addresses.any(|a| a != address) {
+            return Err("ambiguous emitter".into());
+        }
+        rows.push(json!({
+            "chain": b.chain, "vm":"evm", "protocol":protocol, "variant":variant,
+            "family":family,"hooked":hooked,"positionModel":position,"feesAccrue":accrue,
+            "poolModel": if shape.singleton {"singleton"} else {"contract"},
+            "role": if shape.singleton {"pool_manager"} else {"factory"},
+            "feeKind": if hooked || family=="oracle" {"dynamic"} else {"fixed"},
+            "source":"the indexer configuration","addressHex":address.strip_prefix("0x").ok_or("invalid emitter")?
+        }));
+    }
+    rows.extend(registry.programs);
+    Ok(rows)
+}
+
+async fn install(db: &mut PgConnection) -> Result<(), Error> {
+    let chains = env::chains()?;
+    let rows = deployments()?;
+    let pairs = rows.len();
+    let data = Value::Array(rows);
+    let mut tx = db.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('indexer.seedRegistry'))")
+        .execute(&mut *tx)
+        .await?;
+    let mut svm = vec![];
+    for chain in &chains {
+        let (vm, window) = match &chain.evm {
+            Some(evm) => (
+                "evm",
+                i32::try_from(evm.bound.get()).map_err(|_| "invalid fork bound")?,
+            ),
+            None => {
+                svm.push(chain.id.clone());
+                ("svm", 1)
+            }
+        };
+        sqlx::query("INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms)
+          SELECT (SELECT coalesce(max(chain_no),0)+1 FROM network.chains),$1,$2,$3,$2,1,$4,1000
+          WHERE NOT EXISTS (SELECT FROM network.chains WHERE caip2=$1)")
+          .bind(&chain.id).bind(chain.slug.to_ascii_lowercase()).bind(vm).bind(window).execute(&mut *tx).await?;
+    }
+    // Preserve configuration order, including conflicts, for the same generated IDs as TypeScript.
+    let input = data.to_string();
+    for sql in [
+        "INSERT INTO dex.protocols(slug,name)
+         SELECT j->>'protocol',j->>'protocol' FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY x(j,i)
+         ORDER BY i ON CONFLICT(slug) DO NOTHING",
+        "INSERT INTO dex.variants(protocol_id,slug,vm,family,pool_model,position_model,fee_kind,fees_accrue,has_hooks)
+         SELECT p.protocol_id,j->>'variant',j->>'vm',j->>'family',j->>'poolModel',j->>'positionModel',
+            j->>'feeKind',j->>'feesAccrue',(j->>'hooked')::boolean
+         FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY x(j,i)
+         JOIN dex.protocols p ON p.slug=j->>'protocol'
+         ORDER BY i ON CONFLICT(protocol_id,slug) DO NOTHING",
+        "INSERT INTO dex.deployments(chain_no,vm,variant_id,slug,official_source)
+         SELECT c.chain_no,j->>'vm',v.variant_id,p.slug||'-'||v.slug,j->>'source'
+         FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY x(j,i)
+         JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN dex.protocols p ON p.slug=j->>'protocol'
+         JOIN dex.variants v ON v.protocol_id=p.protocol_id AND v.slug=j->>'variant'
+         ORDER BY i ON CONFLICT(chain_no,variant_id,slug) DO NOTHING",
+        "INSERT INTO dex.contracts(deployment_id,role,vm,address)
+         SELECT d.deployment_id,j->>'role',j->>'vm',decode(j->>'addressHex','hex')
+         FROM jsonb_array_elements($1::jsonb) j
+         JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN dex.protocols p ON p.slug=j->>'protocol'
+         JOIN dex.variants v ON v.protocol_id=p.protocol_id AND v.slug=j->>'variant'
+         JOIN dex.deployments d ON d.chain_no=c.chain_no AND d.variant_id=v.variant_id AND d.slug=p.slug||'-'||v.slug
+         ON CONFLICT(deployment_id,role) DO NOTHING",
+    ] {
+        sqlx::query(sql).bind(&input).execute(&mut *tx).await?;
+    }
+    let retired = sqlx::query(
+        "UPDATE dex.deployments d SET status='retired' FROM network.chains c
+        WHERE c.chain_no=d.chain_no AND (d.vm='evm' OR c.caip2=ANY($2)) AND d.status<>'retired'
+        AND NOT EXISTS(SELECT FROM jsonb_array_elements($1::jsonb) j
+          WHERE j->>'chain'=c.caip2 AND (j->>'protocol')||'-'||(j->>'variant')=d.slug)",
+    )
+    .bind(&input)
+    .bind(&svm)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    println!(
+        "{}",
+        json!({"chains":chains.len(),"pairs":pairs,"retired":retired})
+    );
+    Ok(())
+}
+
+pub async fn seed(get: impl Fn(&str) -> Option<String>) -> Result<(), &'static str> {
+    let mut db = PgConnection::connect_with(&env::database(&get)?)
+        .await
+        .map_err(|_| "seed connection failed")?;
+    install(&mut db).await.map_err(|e| match e {
+        Error::Invalid(reason) => reason,
+        _ => "registry transaction failed",
+    })
+}
