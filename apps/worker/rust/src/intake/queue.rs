@@ -254,6 +254,15 @@ impl Intake {
         job: &Job,
         effect: impl AsyncFnOnce(&mut PgConnection) -> Result<T, Error>,
     ) -> Result<T, Error> {
+        self.apply_effect(job, true, effect).await
+    }
+
+    pub(super) async fn apply_effect<T>(
+        &self,
+        job: &Job,
+        terminal: bool,
+        effect: impl AsyncFnOnce(&mut PgConnection) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
@@ -281,6 +290,28 @@ impl Intake {
         sqlx::query("SET LOCAL row_security=off")
             .execute(&mut *tx)
             .await?;
+        if !terminal {
+            sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+                .execute(&mut *tx)
+                .await?;
+            let current: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM worker_job.jobs
+                WHERE kind=$1 AND key=$2 AND lease_owner=$3::text::uuid AND fence=$4 AND payload=$5
+                AND state='leased' AND lease_until>clock_timestamp())",
+            )
+            .bind(&job.kind)
+            .bind(&job.key)
+            .bind(&job.owner)
+            .bind(job.fence)
+            .bind(&job.payload)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !current {
+                return Err(Error::ReceiptNotRecorded);
+            }
+            tx.commit().await?;
+            return Ok(output);
+        }
         let done = sqlx::query(
             "UPDATE worker_job.jobs SET state='done',lease_until=NULL,
            lease_owner=NULL,finished_at=clock_timestamp()

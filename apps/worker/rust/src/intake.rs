@@ -14,6 +14,7 @@ pub mod queue;
 pub mod token_facts;
 pub mod fees;
 pub mod repair;
+pub mod replay;
 pub mod wallet;
 pub mod valuation;
 pub mod alerts;

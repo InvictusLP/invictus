@@ -3,7 +3,6 @@ use super::*;
 use serde::Serialize;
 
 #[derive(Serialize)]
-
 pub struct Log {
     pub position_ref: String,
     pub block: i64,
@@ -36,7 +35,7 @@ fn hex(text: &str, len: usize) -> bool {
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
-fn amount(text: &str) -> bool {
+pub(super) fn amount(text: &str) -> bool {
     const MAX: &str =
         "115792089237316195423570985008687907853269984665640564039457584007913129639935";
     !text.is_empty()

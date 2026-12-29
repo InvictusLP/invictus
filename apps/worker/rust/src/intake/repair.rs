@@ -31,7 +31,59 @@ struct Range {
     to: i64,
 }
 
+pub(super) async fn remove(
+    conn: &mut sqlx::PgConnection,
+    id: i64,
+    from: i64,
+    to: i64,
+) -> Result<u64, Error> {
+    let mut removed = 0;
+    for statement in [
+        "DELETE FROM market.candles_ltf WHERE pool_id=$1 AND bucket>=to_timestamp($2::bigint) AND bucket<to_timestamp($3::bigint)",
+        "DELETE FROM market.candles_htf WHERE pool_id=$1 AND bucket>=to_timestamp($2::bigint) AND bucket<to_timestamp($3::bigint)",
+    ] {
+        removed += sqlx::query(statement)
+            .bind(id)
+            .bind(from)
+            .bind(to)
+            .execute(&mut *conn)
+            .await?
+            .rows_affected();
+    }
+
+    Ok(removed)
+}
+
+pub(super) type CandlePool = (
+    i64,
+    Option<i16>,
+    Option<i16>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+);
+
 impl Intake {
+    pub(super) async fn candle_pool(
+        &self,
+        pool: &serde_json::Value,
+    ) -> Result<Option<CandlePool>, Error> {
+        Ok(sqlx::query_as("WITH request AS (SELECT $1::text::jsonb AS x)
+           SELECT p.pool_id,t0.decimals,t1.decimals,h.latest_block-c.cursor_block,
+                  extract(epoch FROM h.latest_time)::bigint,extract(epoch FROM p.created_on_chain_at)::bigint
+           FROM market.pools p JOIN network.chains ch ON ch.chain_no=p.chain_no
+           JOIN dex.deployments d ON d.deployment_id=p.deployment_id
+           JOIN dex.variants v ON v.variant_id=p.variant_id
+           JOIN dex.protocols pr ON pr.protocol_id=v.protocol_id
+           JOIN asset.tokens t0 ON t0.token_id=p.token0_id
+           JOIN asset.tokens t1 ON t1.token_id=p.token1_id
+           LEFT JOIN network.heads h ON h.chain_no=p.chain_no
+           LEFT JOIN network.checkpoints c ON c.chain_no=p.chain_no AND c.dataset='swaps' AND c.scope=''
+           CROSS JOIN request
+           WHERE ch.caip2=x->>'chain' AND pr.slug=x->>'protocol' AND v.slug=x->>'variant'
+             AND d.slug=x->>'deployment' AND p.pool_ref=decode(substr(x#>>'{poolKey,value}',3),'hex')").bind(pool.to_string()).fetch_optional(&self.pool).await?)
+    }
+
     pub async fn repair(&self, job: &Job, now: i64, s: &Settings) -> Result<Repair, Error> {
         if job.kind() != "candle-repair"
             || !(2..=30).contains(&s.swap_days)
@@ -61,23 +113,8 @@ impl Intake {
             self.fail(job, Failure::InvalidPayload).await?;
             return Ok(Repair::Refused);
         }
-        let row: Option<(i64,Option<i16>,Option<i16>,Option<i64>,Option<i64>)>=sqlx::query_as(
-          "WITH request AS (SELECT $1::text::jsonb AS x)
-           SELECT p.pool_id,t0.decimals,t1.decimals,h.latest_block-c.cursor_block,
-                  extract(epoch FROM h.latest_time)::bigint
-           FROM market.pools p JOIN network.chains ch ON ch.chain_no=p.chain_no
-           JOIN dex.deployments d ON d.deployment_id=p.deployment_id
-           JOIN dex.variants v ON v.variant_id=p.variant_id
-           JOIN dex.protocols pr ON pr.protocol_id=v.protocol_id
-           JOIN asset.tokens t0 ON t0.token_id=p.token0_id
-           JOIN asset.tokens t1 ON t1.token_id=p.token1_id
-           LEFT JOIN network.heads h ON h.chain_no=p.chain_no
-           LEFT JOIN network.checkpoints c ON c.chain_no=p.chain_no AND c.dataset='swaps' AND c.scope=''
-           CROSS JOIN request
-           WHERE ch.caip2=x->>'chain' AND pr.slug=x->>'protocol' AND v.slug=x->>'variant'
-             AND d.slug=x->>'deployment' AND p.pool_ref=decode(substr(x#>>'{poolKey,value}',3),'hex')"
-        ).bind(pool.to_string()).fetch_optional(&self.pool).await?;
-        let Some((id, d0, d1, lag, time)) = row else {
+        let row = self.candle_pool(&pool).await?;
+        let Some((id, d0, d1, lag, time, _)) = row else {
             self.fail(job, Failure::InvalidPayload).await?;
             return Ok(Repair::Refused);
         };
@@ -106,15 +143,9 @@ impl Intake {
               FROM market.swaps WHERE pool_id=$1 AND block_time>=to_timestamp($2::bigint) AND block_time<to_timestamp($3::bigint)")
               .bind(id).bind(from).bind(to).fetch_one(&mut *conn).await?;
             if invalid!=0{return Err(Error::NotReady);}
-            let mut removed=0;
-            for statement in [
-              "DELETE FROM market.candles_ltf WHERE pool_id=$1 AND bucket>=to_timestamp($2::bigint) AND bucket<to_timestamp($3::bigint)",
-              "DELETE FROM market.candles_htf WHERE pool_id=$1 AND bucket>=to_timestamp($2::bigint) AND bucket<to_timestamp($3::bigint)",
-            ] {
-                removed+=sqlx::query(statement).bind(id).bind(from).bind(to).execute(&mut *conn).await?.rows_affected();
-            }
+            let removed=remove(conn,id,from,to).await?;
             let written=sqlx::query_scalar(include_str!("repair.sql")).bind(id).bind(from).bind(to)
-                .bind(lower).bind(i32::from(d0)).bind(i32::from(d1)).fetch_one(conn).await?;
+                .bind(lower).bind(i32::from(d0)).bind(i32::from(d1)).bind(None::<String>).fetch_one(conn).await?;
             Ok(Repair::Replaced{swaps,removed,written})
         }).await;
         if matches!(result, Err(Error::InvalidConfig)) {

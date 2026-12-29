@@ -1,11 +1,18 @@
 -- Six resolutions, sorted by chain revision within each bucket. PostgreSQL numeric div is integer division.
 -- For each positive quote, round up at 36 places only after squaring and adjusting the token decimals.
-WITH prices AS (
+WITH input AS (
+  SELECT block_number,event_index,block_time,amount0,amount1,sqrt_price
+  FROM market.swaps WHERE $7::text IS NULL AND pool_id=$1 AND block_time>=to_timestamp($2::bigint)
+    AND block_time<to_timestamp($3::bigint)
+  UNION ALL
+  SELECT block_number,event_index,to_timestamp(at_s),amount0,amount1,sqrt_price
+  FROM jsonb_to_recordset($7::text::jsonb) AS x(
+    block_number bigint,event_index int,at_s bigint,amount0 numeric,amount1 numeric,sqrt_price numeric)
+), prices AS (
   SELECT block_number,event_index,block_time,abs(amount0) AS v0,abs(amount1) AS v1,
     div(sqrt_price*sqrt_price*power(10::numeric,36+$5::integer-$6::integer)
         + power(2::numeric,192)-1,power(2::numeric,192)) * 1e-36::numeric AS price
-  FROM market.swaps WHERE pool_id=$1 AND block_time>=to_timestamp($2::bigint)
-    AND block_time<to_timestamp($3::bigint)
+  FROM input
 ), buckets AS (
   SELECT p.*,r.resolution,r.lower_tf,date_bin(r.span,p.block_time,timestamptz 'epoch') AS bucket
   FROM prices p CROSS JOIN (VALUES
