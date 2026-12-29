@@ -531,22 +531,30 @@ async fn listener(name: &str, address: SocketAddr) -> Result<TcpListener, Startu
     Ok(listener)
 }
 
-/// Resolves when the process is asked to stop.
-async fn asked_to_stop() -> Result<(), StartupError> {
+/// Resolves when the process is asked to stop. It listens from the call, not from the first poll: a process that is
+/// stopped while it starts ends as one that serves.
+fn asked_to_stop() -> Result<impl Future<Output = ()>, StartupError> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        let mut term =
-            signal(SignalKind::terminate()).map_err(|_| StartupError::InvalidSettings)?;
-        tokio::select! {
-            _ = term.recv() => Ok(()),
-            asked = tokio::signal::ctrl_c() => asked.map_err(|_| StartupError::InvalidSettings),
-        }
+        let on = |kind| signal(kind).map_err(|_| StartupError::InvalidSettings);
+        let mut term = on(SignalKind::terminate())?;
+        let mut interrupt = on(SignalKind::interrupt())?;
+        Ok(async move {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = interrupt.recv() => {}
+            }
+        })
     }
-    #[cfg(not(unix))]
-    tokio::signal::ctrl_c()
-        .await
-        .map_err(|_| StartupError::InvalidSettings)
+    #[cfg(windows)]
+    {
+        let mut interrupt =
+            tokio::signal::windows::ctrl_c().map_err(|_| StartupError::InvalidSettings)?;
+        Ok(async move {
+            interrupt.recv().await;
+        })
+    }
 }
 
 /// Whether the process that runs in this container is ready: its image has no other program to ask with.
@@ -568,6 +576,7 @@ pub fn is_ready() -> bool {
 /// Serves until the process is asked to stop: then it is no longer ready, takes no new connection and ends once every
 /// answer it has begun is sent, or `api.runtime.drainTimeoutMs` has passed.
 pub async fn run() -> Result<(), StartupError> {
+    let asked_to_stop = asked_to_stop()?;
     let loopback = Ipv4Addr::LOCALHOST.into();
     let public = listen_on(
         ("INVICTUS_PUBLIC_HOST", loopback),
@@ -622,7 +631,7 @@ pub async fn run() -> Result<(), StartupError> {
     tokio::select! {
         _ = &mut public => return Err(StartupError::ListenFailed),
         _ = &mut private => return Err(StartupError::ListenFailed),
-        asked = asked_to_stop() => asked?,
+        () = asked_to_stop => {}
     }
     is_draining.store(true, Ordering::Release);
     stop.send_replace(());
