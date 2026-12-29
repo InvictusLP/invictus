@@ -48,7 +48,7 @@ BEGIN
   SELECT least(
     (SELECT observed_at FROM asset.usd_observations WHERE token_id=NEW.token_id
        AND observed_at>NEW.observed_at ORDER BY observed_at LIMIT 1),
-    greatest(NEW.valid_until,(SELECT valid_until FROM asset.usd_observations WHERE token_id=NEW.token_id
+    greatest(NEW.valid_until,NEW.previous_until,(SELECT valid_until FROM asset.usd_observations WHERE token_id=NEW.token_id
        AND observed_at<NEW.observed_at ORDER BY observed_at DESC LIMIT 1)))
   INTO until_at;
   UPDATE market.pool_due SET price_at=now(),window_at=now(),
@@ -62,14 +62,17 @@ REVOKE ALL ON FUNCTION market.quote_page() FROM PUBLIC;
 CREATE TRIGGER quote_page AFTER UPDATE OF after_pool ON asset.usd_observations
   FOR EACH ROW WHEN (OLD.after_pool IS NOT NULL AND NEW.after_pool IS DISTINCT FROM OLD.after_pool)
   EXECUTE FUNCTION market.quote_page();
-ALTER TABLE asset.usd_observations ALTER COLUMN after_pool SET DEFAULT 0;
+ALTER TABLE asset.usd_observations ALTER COLUMN after_pool SET DEFAULT 0,
+  ADD COLUMN previous_until timestamptz;
 CREATE FUNCTION market.revise_quote() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
+  NEW.previous_until:=greatest(OLD.previous_until,OLD.valid_until);
   NEW.after_pool:=0;
   RETURN NEW;
 END $$;
-CREATE TRIGGER revise_quote BEFORE UPDATE OF price_usd ON asset.usd_observations
-  FOR EACH ROW WHEN (NEW.price_usd IS DISTINCT FROM OLD.price_usd) EXECUTE FUNCTION market.revise_quote();
+CREATE TRIGGER revise_quote BEFORE UPDATE OF price_usd,valid_until ON asset.usd_observations
+  FOR EACH ROW WHEN ((NEW.price_usd,NEW.valid_until) IS DISTINCT FROM (OLD.price_usd,OLD.valid_until))
+  EXECUTE FUNCTION market.revise_quote();
 
 -- A changed denomination or pair orientation invalidates all surviving minutes for that pool.
 CREATE FUNCTION market.revise_units() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
@@ -103,7 +106,7 @@ DROP TRIGGER revise_units ON market.pairs;
 DROP FUNCTION market.revise_units();
 DROP TRIGGER revise_quote ON asset.usd_observations;
 DROP FUNCTION market.revise_quote();
-ALTER TABLE asset.usd_observations ALTER COLUMN after_pool DROP DEFAULT;
+ALTER TABLE asset.usd_observations ALTER COLUMN after_pool DROP DEFAULT,DROP COLUMN previous_until;
 DROP TRIGGER quote_page ON asset.usd_observations;
 DROP FUNCTION market.quote_page();
 ALTER TABLE market.pool_due DROP COLUMN rebuild_all,DROP COLUMN revalue;

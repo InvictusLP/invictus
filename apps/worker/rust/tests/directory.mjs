@@ -162,6 +162,32 @@ export async function directory(cluster, worker) {
       }
     }
     run(evm, 'directory', 'busy');
+    // Correct the old quote without another swap. Only minutes covered by that round may change.
+    const beforeCorrection = await pool.query(`SELECT m.starts_at,m.xmin::text AS version FROM market.swap_minutes m
+      JOIN market.pools USING(pool_id) JOIN network.chains USING(chain_no)
+      WHERE caip2='eip155:1' ORDER BY starts_at`);
+    for (const rate of [998, 999]) {
+      await pool.query(
+        `UPDATE asset.usd_observations o SET price_usd=$1::numeric*1e-3
+          FROM asset.tokens t JOIN network.chains n USING(chain_no)
+          WHERE o.token_id=t.token_id AND t.symbol='USDC' AND n.caip2='eip155:1'`,
+        [rate],
+      );
+      project();
+      windows();
+      project();
+      const changed = await pool.query(`SELECT volume_1h_usd*1e18 AS volume FROM market.pool_cards
+          JOIN network.chains USING(chain_no) WHERE caip2='eip155:1'`);
+      assert.equal(
+        BigInt(changed.rows[0].volume.split('.')[0]),
+        (expected(archive.slice(-2)).volume * BigInt(rate)) / 999n,
+      );
+    }
+    const afterCorrection = await pool.query(`SELECT m.starts_at,m.xmin::text AS version FROM market.swap_minutes m
+      JOIN market.pools USING(pool_id) JOIN network.chains USING(chain_no)
+      WHERE caip2='eip155:1' ORDER BY starts_at`);
+    assert.deepEqual(beforeCorrection.rows.slice(0, 2), afterCorrection.rows.slice(0, 2));
+    assert.notDeepEqual(beforeCorrection.rows.slice(2), afterCorrection.rows.slice(2));
     run(evm, 'directory', 'rewind');
     project();
     const rewound = await pool.query(`SELECT volume_1h_usd::text AS value FROM market.pool_cards c

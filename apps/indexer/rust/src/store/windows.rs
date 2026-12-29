@@ -143,19 +143,48 @@ async fn repair(db: &mut PgConnection, ids: &[i64], limit: i64) -> Result<Vec<i6
         .collect())
 }
 
+struct Limits {
+    batch: i64,
+    minutes: i64,
+    interval: i64,
+    pages: usize,
+}
+impl Limits {
+    fn read(cfg: &Value) -> Self {
+        let batch = cfg["batch"].as_i64().unwrap_or(512).clamp(1, 1024);
+        let minutes = cfg["repair_minutes"].as_i64().unwrap_or(512).clamp(1, 4096);
+        let interval = cfg["tick_ms"].as_i64().unwrap_or(60000).clamp(100, 3600000);
+        let pages = cfg["pages"].as_u64().unwrap_or(8).clamp(1, 16) as usize;
+        Self {
+            batch,
+            minutes,
+            interval,
+            pages,
+        }
+    }
+}
+
 pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
-    let cfg = limit(db, "indexer.windows").await?;
-    let batch = cfg["batch"].as_i64().unwrap_or(512).clamp(1, 1024);
-    let minutes = cfg["repair_minutes"].as_i64().unwrap_or(512).clamp(1, 4096);
-    let interval = cfg["tick_ms"].as_i64().unwrap_or(60000).clamp(100, 3600000);
+    let limits = Limits::read(&limit(db, "indexer.windows").await?);
+    for _ in 0..limits.pages {
+        if !page(db, chain, &limits).await? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+// Release locks between pages. A short page yields immediately to block ingestion.
+async fn page(db: &mut PgConnection, chain: i16, limits: &Limits) -> Result<bool> {
     let mut tx = db.begin().await?;
     let ids:Vec<i64>=sqlx::query_scalar("SELECT pool_id FROM market.pool_due
         WHERE chain_no=$1 AND window_at<=now() ORDER BY window_at,pool_id LIMIT $2 FOR UPDATE SKIP LOCKED")
-        .bind(chain).bind(batch).fetch_all(&mut *tx).await?;
+        .bind(chain).bind(limits.batch).fetch_all(&mut *tx).await?;
     if ids.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
-    let ids = repair(&mut tx, &ids, minutes).await?;
+    let full = ids.len() == limits.batch as usize;
+    let ids = repair(&mut tx, &ids, limits.minutes).await?;
     let rows = sqlx::query(include_str!("trades.sql"))
         .bind(&ids)
         .bind(edges())
@@ -184,14 +213,24 @@ pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
     sqlx::query("UPDATE market.pool_due q SET rebuild_all=false,revalue='{}',window_at=CASE WHEN d.ms IS NOT NULL THEN
         greatest(timestamptz 'epoch'+d.ms*interval '1 millisecond',now()+$3::bigint*interval '1 millisecond') END
         FROM unnest($1::bigint[],$2::bigint[]) d(id,ms) WHERE q.pool_id=d.id")
-        .bind(&ids).bind(next).bind(interval).execute(&mut *tx).await?;
+        .bind(&ids).bind(next).bind(limits.interval).execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(full)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn due_capacity_is_bounded_and_configurable() {
+        let default = Limits::read(&Value::Null);
+        let pages = 100_000usize.div_ceil(default.batch as usize);
+        assert_eq!(pages, 196);
+        assert_eq!(pages.div_ceil(default.pages), 25);
+        assert_eq!(default.minutes, 512);
+        let limited = Limits::read(&json!({"batch":10,"pages":2,"repair_minutes":42}));
+        assert_eq!((limited.batch, limited.pages, limited.minutes), (10, 2, 42));
+    }
     #[test]
     fn idle_pool_only_wakes_at_a_boundary() {
         assert_eq!(next_boundary(300000, 0, [125000].into_iter()), Some(425000));
