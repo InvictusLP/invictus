@@ -13,9 +13,31 @@
     "tooling/depcruise/fixtures/**"
   ],
   "workspaces": {
+    // Standalone generators replay TypeScript behavior for Rust tests.
+    "apps/api": {
+      "entry": ["rust/tests/fixtures/generate-privy-fixture.mjs"]
+    },
+    "packages/chains": {
+      "entry": ["rust/tests/fixtures/generate.mjs"]
+    },
+    "packages/db": {
+      "entry": ["rust/tests/fixtures/generate.mjs"]
+    },
+    "packages/protocols": {
+      "entry": ["rust/tests/fixtures/{events,math,solana}.mjs"]
+    },
+    // The Vitest transform injects capture.mjs into modules in memory.
+    "packages/transactions": {
+      "entry": ["rust/tests/fixtures/{generate,capture}.mjs"]
+    },
     // The engine's entry is what `main.ts` starts once a runner exists.
     "apps/indexer": {
-      "entry": ["src/main.ts", "src/engine/index.ts", "scripts/*.ts"]
+      "entry": [
+        "src/main.ts",
+        "src/engine/index.ts",
+        "scripts/*.ts",
+        "rust/tests/fixtures/{control,generate,swaps}.mjs"
+      ]
     },
     "apps/web": {
       // esbuild bundles the mock worker from scripts/build-worker.mjs.
