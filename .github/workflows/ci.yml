@@ -310,6 +310,10 @@ jobs:
       - name: Rust API parity
         if: steps.rust_meta.outputs.has_crates == 'true'
         run: pnpm --filter @invictus/api run test:parity
+      # The seed, discovery, storage and rollback of the Rust indexer against migrated databases.
+      - name: Rust indexer on Postgres
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        run: node apps/indexer/rust/tests/postgres.mjs
       # An alert from the Rust API to the Rust bot, and its rule muted from the chat.
       - name: Telegram bot on the Rust API
         if: steps.rust_meta.outputs.has_crates == 'true'
