@@ -1,4 +1,4 @@
-use crate::{Result, solana::*};
+use crate::{Int, Result, div, solana::*};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Swap {
     pub pool: String,
@@ -129,5 +129,115 @@ pub fn decode_pool(account: Account<'_>, program: &str) -> Result<Pool> {
         referral_fee_percent: d.0[50],
         compounding_fee_bps: d.u16(54),
         dynamic_fee: d.0[56] != 0,
+    })
+}
+
+const FEE_DENOMINATOR: u32 = 1_000_000_000;
+
+/// What a swap reads of a pool: one price range, square-root prices in Q64.64.
+#[derive(Debug, Clone)]
+pub struct Curve {
+    pub liquidity: Int,
+    pub sqrt_price: Int,
+    pub sqrt_min_price: Int,
+    pub sqrt_max_price: Int,
+    pub activation_point: u64,
+    pub pool_status: u8,
+    /// The token program flags of token A and token B; zero is the classic program.
+    pub token_flags: [u8; 2],
+    pub collect_fee_mode: u8,
+    pub fee_version: u8,
+    pub fee_numerator: u64,
+    pub number_of_period: u64,
+    pub dynamic_fee: bool,
+}
+
+/// What a swap does, in base units, and the square-root price after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quote {
+    pub amount_out: Int,
+    pub fee: Int,
+    /// The fee is taken from the input; else from the output.
+    pub fee_on_input: bool,
+    pub sqrt_price: Int,
+}
+
+/// `get_swap_result_from_exact_input` of a concentrated-liquidity pool. `current_point` is the slot or the timestamp,
+/// whichever the pool's activation counts in. A pool whose fee changes with time or volatility, that compounds, or whose
+/// mints are not the classic token program's is `unsupported`, never an estimate.
+pub fn quote_exact_in(
+    curve: &Curve,
+    amount_in: &Int,
+    a_to_b: bool,
+    current_point: u64,
+) -> Result<Quote> {
+    if curve.pool_status != 0 || current_point < curve.activation_point {
+        return Err("inactive");
+    }
+    let max_fee = match curve.fee_version {
+        0 => 500_000_000,
+        1 => 990_000_000,
+        _ => return Err("unsupported"),
+    };
+    if curve.collect_fee_mode > 1
+        || curve.token_flags != [0; 2]
+        || curve.dynamic_fee
+        || curve.number_of_period != 0
+    {
+        return Err("unsupported");
+    }
+    if amount_in <= &Int::ZERO {
+        return Err("zero-amount");
+    }
+    if amount_in.bits() > 64 {
+        return Err("overflow");
+    }
+    let (root, liquidity) = (&curve.sqrt_price, &curve.liquidity);
+    if liquidity <= &Int::ZERO {
+        return Err("insufficient-liquidity");
+    }
+    let rate = curve.fee_numerator.min(max_fee);
+    let take = |amount: &Int| div(amount * rate, FEE_DENOMINATOR.into(), true);
+    let fee_on_input = curve.collect_fee_mode == 1 && !a_to_b;
+    let input_fee = if fee_on_input {
+        take(amount_in)
+    } else {
+        Int::ZERO
+    };
+    let kept = amount_in - &input_fee;
+    let (next, gross) = if a_to_b {
+        let next = div(liquidity * root, liquidity + kept * root, true);
+        if next < curve.sqrt_min_price {
+            return Err("out-of-range");
+        }
+        let gross = (liquidity * (root - &next)) >> 128_usize;
+        (next, gross)
+    } else {
+        let next = root + (kept << 128_usize) / liquidity;
+        if next.bits() > 128 {
+            return Err("overflow");
+        }
+        if next > curve.sqrt_max_price {
+            return Err("out-of-range");
+        }
+        if root <= &Int::ZERO {
+            return Err("overflow");
+        }
+        let gross = liquidity * (&next - root) / (root * &next);
+        (next, gross)
+    };
+    if gross.bits() > 64 {
+        return Err("overflow");
+    }
+    let output_fee = if fee_on_input {
+        Int::ZERO
+    } else {
+        take(&gross)
+    };
+    Ok(Quote {
+        amount_out: gross - &output_fee,
+        fee: input_fee + output_fee,
+        fee_on_input,
+        sqrt_price: next,
     })
 }

@@ -1,4 +1,4 @@
-use crate::{Result, solana::*};
+use crate::{Int, Result, div, solana::*};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Swap {
     pub pool: String,
@@ -241,5 +241,197 @@ pub fn decode_tick_array(account: Account<'_>, program: &str, spacing: u16) -> R
         pool: d.key(8),
         start_tick_index: start,
         ticks,
+    })
+}
+
+const FEE_DENOMINATOR: u32 = 1_000_000;
+/// The pool's default bitmap marks 512 tick arrays on either side of the one that starts at tick 0.
+const BITMAP_SIDE: i32 = 512;
+
+/// What a swap reads of a pool and its config, with every initialised tick of the pool, ascending. A swap that would
+/// meet a resting order is not modelled: the caller passes only pools without them.
+#[derive(Debug, Clone)]
+pub struct Curve<'a> {
+    pub status: u8,
+    pub open_time: u64,
+    pub fee_on: u8,
+    pub has_dynamic_fee: bool,
+    pub tick_spacing: u16,
+    pub trade_fee_rate: u32,
+    pub sqrt_price_x64: u128,
+    pub tick: i32,
+    pub liquidity: u128,
+    pub ticks: &'a [(i32, i128)],
+}
+
+/// What a swap does, in base units, and the pool's state after it. `fee` is part of `amount_in`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quote {
+    pub amount_in: Int,
+    pub amount_out: Int,
+    pub fee: Int,
+    pub sqrt_price_x64: u128,
+    pub tick: i32,
+    pub liquidity: u128,
+}
+
+/// `get_delta_amounts_for_swap`: the input and output between two prices; `None` when either is past u64.
+fn amounts_between(a: u128, b: u128, liquidity: u128, down: bool) -> Result<Option<(Int, Int)>> {
+    let (low, high) = (a.min(b), a.max(b));
+    if low == 0 {
+        return Err("overflow");
+    }
+    let amount1 = Int::from(liquidity) * (high - low);
+    let amount0 = |up| div(&amount1 << 64_usize, Int::from(low) * high, up);
+    let whole1 = |up| div(amount1.clone(), crate::pow2(64), up);
+    let (amount_in, amount_out) = if down {
+        (amount0(true), whole1(false))
+    } else {
+        (whole1(true), amount0(false))
+    };
+    Ok((amount_in.bits() <= 64 && amount_out.bits() <= 64).then_some((amount_in, amount_out)))
+}
+
+/// `get_next_sqrt_price_from_input`, rounded so the price never passes the target.
+fn next_price(root: u128, liquidity: u128, amount: &Int, down: bool) -> Result<u128> {
+    if amount == &Int::ZERO {
+        return Ok(root);
+    }
+    if liquidity == 0 {
+        return Err("overflow");
+    }
+    let next = if down {
+        let numerator = Int::from(liquidity) << 64_usize;
+        let denominator = &numerator + amount * root;
+        div(numerator * root, denominator, true)
+    } else {
+        root + (amount << 64_usize) / liquidity
+    };
+    next.try_into().map_err(|_| "overflow")
+}
+
+struct Step {
+    root: u128,
+    amount_in: Int,
+    amount_out: Int,
+    fee: Int,
+}
+
+/// `compute_swap` for an exact input whose fee is taken from the input.
+fn step(
+    root: u128,
+    target: u128,
+    liquidity: u128,
+    remaining: &Int,
+    rate: u32,
+    down: bool,
+) -> Result<Step> {
+    let less = FEE_DENOMINATOR.checked_sub(rate).ok_or("overflow")?;
+    let kept = remaining * less / FEE_DENOMINATOR;
+    if let Some((amount_in, amount_out)) = amounts_between(target, root, liquidity, down)?
+        && kept >= amount_in
+    {
+        if less == 0 {
+            return Err("overflow");
+        }
+        return Ok(Step {
+            root: target,
+            fee: div(&amount_in * rate, less.into(), true),
+            amount_in,
+            amount_out,
+        });
+    }
+    let next = next_price(root, liquidity, &kept, down)?;
+    let (amount_in, amount_out) =
+        amounts_between(next, root, liquidity, down)?.ok_or("overflow")?;
+    Ok(Step {
+        root: next,
+        fee: remaining - &amount_in,
+        amount_in,
+        amount_out,
+    })
+}
+
+/// `swap` of the program for an exact input, walking initialised ticks from the pool's price, at `now` (Unix seconds;
+/// swaps are enabled strictly after the pool opens). A pool with a dynamic fee, with the fee taken from one token only,
+/// or a walk past the pool's own bitmap is `unsupported`, never an estimate. O(log n + crossed).
+pub fn quote_exact_input(
+    curve: &Curve<'_>,
+    amount_in: &Int,
+    down: bool,
+    now: u64,
+) -> Result<Quote> {
+    if curve.status & 0x10 != 0 || now <= curve.open_time {
+        return Err("inactive");
+    }
+    if curve.tick_spacing == 0 || curve.has_dynamic_fee || curve.fee_on != 0 {
+        return Err("unsupported");
+    }
+    if amount_in <= &Int::ZERO {
+        return Err("zero-amount");
+    }
+    if amount_in.bits() > 64 {
+        return Err("overflow");
+    }
+    let limit = if down {
+        MIN_SQRT_PRICE_X64 + 1
+    } else {
+        MAX_SQRT_PRICE_X64 - 1
+    };
+    let span = i32::from(curve.tick_spacing) * TICKS_PER_ARRAY;
+    let marked = |tick: i32| (-BITMAP_SIDE..BITMAP_SIDE).contains(&tick.div_euclid(span));
+    let (mut root, mut tick, mut liquidity) = (curve.sqrt_price_x64, curve.tick, curve.liquidity);
+    let mut remaining = amount_in.clone();
+    let (mut amount_out, mut fee) = (Int::ZERO, Int::ZERO);
+    while remaining != Int::ZERO && root != limit {
+        // At or below the tick going down, above it going up.
+        let after = curve.ticks.partition_point(|&(at, _)| at <= tick);
+        let next = if down {
+            after.checked_sub(1).and_then(|at| curve.ticks.get(at))
+        } else {
+            curve.ticks.get(after)
+        };
+        let &(next, net) = next
+            .filter(|&&(at, _)| marked(tick) && marked(at))
+            .ok_or("unsupported")?;
+        let next = next.clamp(MIN_TICK, MAX_TICK);
+        let edge = sqrt_price_at_tick(next).map_err(|_| "overflow")?;
+        let target = if down {
+            edge.max(limit)
+        } else {
+            edge.min(limit)
+        };
+        let moved = step(
+            root,
+            target,
+            liquidity,
+            &remaining,
+            curve.trade_fee_rate,
+            down,
+        )?;
+        remaining -= &moved.amount_in + &moved.fee;
+        amount_out += moved.amount_out;
+        fee += moved.fee;
+        if moved.root == edge {
+            let crossed = if down { net.checked_neg() } else { Some(net) };
+            liquidity = crossed
+                .and_then(|net| liquidity.checked_add_signed(net))
+                .ok_or("overflow")?;
+            tick = if down { next - 1 } else { next };
+        } else if moved.root != root {
+            tick = tick_at_sqrt_price(moved.root).map_err(|_| "overflow")?;
+        }
+        if moved.root == root && remaining != Int::ZERO && moved.root != target {
+            return Err("overflow");
+        }
+        root = moved.root;
+    }
+    Ok(Quote {
+        amount_in: amount_in - remaining,
+        amount_out,
+        fee,
+        sqrt_price_x64: root,
+        tick,
+        liquidity,
     })
 }
