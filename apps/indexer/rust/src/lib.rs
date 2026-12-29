@@ -9,6 +9,9 @@ pub mod solana_coverage;
 pub mod robinhood_held;
 
 pub mod audit;
+pub mod batch;
+pub mod candles;
+pub mod follow;
 pub mod fork;
 pub mod runtime;
 #[cfg(feature = "solana-clmm-rpc")]
