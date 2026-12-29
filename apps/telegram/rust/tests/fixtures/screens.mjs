@@ -2,7 +2,16 @@ const web = 'https://app.example.org';
 const open = { text: 'Open INVICTUS', url: web + '/', style: 'primary' };
 const help = { text: 'Help', callback_data: 'v1:help' };
 const refresh = { text: 'Refresh', callback_data: 'v1:home' };
-const actions = [[open], [{ text: 'Alerts · 3', url: web + '/alerts' }], [refresh, help]];
+const go = (text, verb) => ({ text, callback_data: 'v1:' + verb });
+const actions = [
+  [{ ...go('Positions', 'positions'), style: 'primary' }, go('Result', 'result')],
+  [go('Alerts · 3', 'alerts'), go('Wallet', 'wallet'), go('Settings', 'settings')],
+  [refresh, help],
+  [openWithoutStyle()],
+];
+function openWithoutStyle() {
+  return { text: open.text, url: open.url };
+}
 const screen = (text, inline_keyboard = [[open], [refresh, help]]) => ({
   parse_mode: 'HTML',
   text,
@@ -17,7 +26,7 @@ export const screens = {
   home: screen('<b>INVICTUS</b>\nThis chat is linked.\n\n3 unread alerts · 5 active rules', actions),
   linked: screen("<b>You're connected</b>\nYour alerts will arrive here.\n3 unread alerts · 5 active rules", actions),
   help: screen(
-    '<b>How to use INVICTUS</b>\nOpen Account on the web to get a link code. Send it here to receive alerts.\nUse /menu to check your status.\nThe bot never holds or asks for your private key.',
+    '<b>How to use INVICTUS</b>\nGet a link code in Account on the web and send it here.\nUse /menu to see your positions, results and wallets. Choose Alerts to read notifications or mute a rule.\nThe bot never holds or asks for your private key.',
     [[{ text: 'Back', callback_data: 'v1:home' }]],
   ),
   unknown: screen('Use Refresh to check your link or Help to get started.'),
@@ -32,6 +41,6 @@ export const screens = {
   ]),
   alert: screen(
     '<b>ETH &amp; USDC</b>\n&lt;a&gt;\nSecond item\n\nSaved <tg-time unix="1800000000" format="Dt">15 Jan 2027, 08:00 UTC</tg-time>',
-    [[{ text: 'View position', style: 'primary', url: web + '/positions?id=7' }]],
+    [[{ text: 'Open position', style: 'primary', url: web + '/positions?id=7' }]],
   ),
 };

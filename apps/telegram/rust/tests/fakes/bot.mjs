@@ -26,6 +26,11 @@ const api = await listen(async (req, res, body) => {
     if (pulls.length === 1) return answer(res, 503);
     return answer(res, 200, { items: pending, nextCursor: null });
   }
+  if (req.url === '/v1/telegram/unreachable') {
+    assert.equal(req.headers['x-telegram-user'], '8');
+    assert.match(req.headers['idempotency-key'], /^unreachable-delivery-[23]$/);
+    return answer(res, 204);
+  }
   if (req.url.endsWith('/ack')) {
     const id = req.url.split('/').at(-2);
     assert.equal(req.headers['idempotency-key'], 'ack-' + id);
@@ -53,7 +58,11 @@ function check(body) {
   assert(buttons.filter((b) => b.style).length <= 1);
   for (const button of buttons) {
     if (button.url) assert.equal(new URL(button.url).origin, 'https://app.example.org');
-    else assert(Buffer.byteLength(button.callback_data) <= 64 && /^v1:(home|help)$/.test(button.callback_data));
+    else
+      assert(
+        Buffer.byteLength(button.callback_data) <= 64 &&
+          /^v1:(home|help|positions|result|alerts|wallet|settings)$/.test(button.callback_data),
+      );
   }
   let text = body.text;
   if (body.parse_mode) {

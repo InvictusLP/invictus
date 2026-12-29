@@ -121,6 +121,18 @@ impl Service {
         limits.paused = limits.paused.max(Some(Instant::now() + delay));
     }
 
+    pub async fn unreachable(&self, user: &str, event: &str) {
+        let key = format!("unreachable-{event}");
+        if !matches!(
+            self.api
+                .request("/v1/telegram/unreachable", None, Some(&key), 0, Some(user))
+                .await,
+            Some((StatusCode::NO_CONTENT | StatusCode::NOT_FOUND, _))
+        ) {
+            // A permanent Telegram refusal must still be acknowledged.
+            eprintln!("Could not mark the Telegram chat unreachable");
+        }
+    }
     async fn send(&self, item: &Delivery) -> ResultKind {
         let Some(bot) = &self.bot else {
             return ResultKind::Retry(self.config.poll);
@@ -143,6 +155,10 @@ impl Service {
                 )
                 .await
             {
+                ResultKind::Dropped => {
+                    self.unreachable(item.telegram_user(), item.id()).await;
+                    return ResultKind::Dropped;
+                }
                 ResultKind::Rejected => continue,
                 outcome => return outcome,
             }

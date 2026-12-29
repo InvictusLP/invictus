@@ -9,6 +9,7 @@ use crate::{
 
 pub enum Dispatch {
     Ignore,
+    Page(crate::command::Page),
     Start(StatusRequest),
     Help,
     LinkInstruction,
@@ -59,6 +60,7 @@ pub fn plan(update: AdmittedUpdate) -> Dispatch {
         return Dispatch::Ignore;
     };
     match command_of(message.text()) {
+        Some(Command::Page(page)) => Dispatch::Page(page),
         Some(Command::Start) => Dispatch::Start(StatusRequest(message.telegram_user())),
         Some(Command::Help) => Dispatch::Help,
         Some(Command::Status) => Dispatch::Status(StatusRequest(message.telegram_user())),

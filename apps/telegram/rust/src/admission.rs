@@ -9,6 +9,7 @@ use axum::{
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
+use crate::command::Page;
 use crate::update::{MAX_BODY_BYTES, TextMessage, parse_update};
 
 const SECRET_HEADER: &str = "x-telegram-bot-api-secret-token";
@@ -44,12 +45,83 @@ fn group(value: &serde_json::Value) -> Option<String> {
 
 pub struct Callback {
     pub id: String,
-    pub target: Option<(String, i64, Action)>,
+    pub target: Option<(String, i64, Action, i64)>,
 }
 
 pub enum Action {
     Home,
     Help,
+    Page(Page, String),
+    Rule(String),
+    Change {
+        rule: String,
+        revision: u64,
+        choice: Change,
+    },
+    Read(String),
+    ConfirmUnlink,
+    Unlink,
+}
+pub enum Change {
+    On,
+    Off,
+    Mute(u64),
+    Unmute,
+}
+pub fn safe_id(s: &str) -> bool {
+    (8..=64).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+impl Action {
+    pub fn parse(data: &str) -> Option<Self> {
+        if data.len() > 64 {
+            return None;
+        }
+        let parts: Vec<_> = data.strip_prefix("v1:")?.split(':').collect();
+        Some(match parts.as_slice() {
+            ["home"] => Self::Home,
+            ["help"] => Self::Help,
+            ["disconnect"] => Self::ConfirmUnlink,
+            ["unlink"] => Self::Unlink,
+            ["read"] => Self::Read(String::new()),
+            ["read", id] if safe_id(id) => Self::Read((*id).to_owned()),
+            ["rule", id] if safe_id(id) => Self::Rule((*id).to_owned()),
+            [op, id, rev] if safe_id(id) && rev.bytes().all(|b| b.is_ascii_digit()) => {
+                let choice = match *op {
+                    "on" => Change::On,
+                    "off" => Change::Off,
+                    "1h" => Change::Mute(3600),
+                    "8h" => Change::Mute(28800),
+                    "24h" => Change::Mute(86400),
+                    "unmute" => Change::Unmute,
+                    _ => return None,
+                };
+                Self::Change {
+                    rule: (*id).to_owned(),
+                    revision: rev.parse().ok()?,
+                    choice,
+                }
+            }
+            [page] => Self::Page(Page::parse(page)?, String::new()),
+            [name, cur]
+                if !cur.is_empty()
+                    && cur
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')) =>
+            {
+                let page = Page::parse(name)?;
+                match page {
+                    Page::Positions if cur.len() == 22 => {}
+                    Page::Alerts | Page::Rules | Page::Settings | Page::Sessions | Page::Wallet
+                        if cur.len() <= 4 && cur.bytes().all(|b| b.is_ascii_digit()) => {}
+                    _ => return None,
+                }
+                Self::Page(page, (*cur).to_owned())
+            }
+            _ => return None,
+        })
+    }
 }
 
 fn callback(value: &serde_json::Value) -> Option<Callback> {
@@ -63,8 +135,8 @@ fn callback(value: &serde_json::Value) -> Option<Callback> {
         let from = &query["from"];
         let message = &query["message"];
         let user = safe_integer(&from["id"])?;
-        if safe_integer(&value["update_id"])? < 0
-            || user <= 0
+        let update_id = safe_integer(&value["update_id"]).filter(|id| *id >= 0)?;
+        if user <= 0
             || from["is_bot"] != false
             || message["chat"]["type"] != "private"
             || safe_integer(&message["chat"]["id"])? != user
@@ -72,15 +144,12 @@ fn callback(value: &serde_json::Value) -> Option<Callback> {
         {
             return None;
         }
-        let action = match query["data"].as_str()? {
-            "v1:home" => Action::Home,
-            "v1:help" => Action::Help,
-            _ => return None,
-        };
+        let action = Action::parse(query["data"].as_str()?)?;
         Some((
             user.to_string(),
             safe_integer(&message["message_id"]).filter(|id| *id > 0)?,
             action,
+            update_id,
         ))
     })();
     Some(Callback { id, target })
@@ -168,5 +237,27 @@ impl Admission {
             callback: callback(&value),
             group: group(&value),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn actions_are_bounded_and_never_contain_an_actor() {
+        for invalid in [
+            "v1:home:7",
+            "v1:read:../rules",
+            "v1:on:rule-001:-1",
+            "v1:off:rule-001:1:7",
+            "v1:wallet:-2",
+            "v1:positions:?limit=9",
+            "v1:8h:rule-001:+1",
+            "v2:read",
+        ] {
+            assert!(Action::parse(invalid).is_none(), "{invalid}")
+        }
+        assert!(Action::parse(&format!("v1:read:{}", "a".repeat(56))).is_some());
+        assert!(Action::parse(&format!("v1:read:{}", "a".repeat(57))).is_none());
     }
 }

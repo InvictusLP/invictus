@@ -9,7 +9,34 @@ impl LinkCandidate {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Page {
+    Positions,
+    Alerts,
+    Rules,
+    Result,
+    Wallet,
+    Settings,
+    Sessions,
+    Web,
+}
+impl Page {
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "positions" => Self::Positions,
+            "alerts" => Self::Alerts,
+            "rules" => Self::Rules,
+            "result" => Self::Result,
+            "wallet" => Self::Wallet,
+            "settings" => Self::Settings,
+            "sessions" => Self::Sessions,
+            "web" => Self::Web,
+            _ => return None,
+        })
+    }
+}
 pub enum Command {
+    Page(Page),
     Status,
     Start,
     Help,
@@ -40,6 +67,9 @@ pub fn command_of(text: &str) -> Option<Command> {
     };
     let arg = tail.trim_matches(command_space);
     if arg.is_empty() {
+        if let Some(page) = Page::parse(&verb.to_ascii_lowercase()) {
+            return Some(Command::Page(page));
+        }
         if verb.eq_ignore_ascii_case("start") {
             return Some(Command::Start);
         }

@@ -32,3 +32,13 @@ fn bot_api() {
         .unwrap();
     assert!(status.success());
 }
+
+#[test]
+fn linked_account() {
+    let status = Command::new("node")
+        .arg("tests/fakes/account.mjs")
+        .arg(std::env::current_exe().unwrap())
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

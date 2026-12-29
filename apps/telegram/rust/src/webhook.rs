@@ -6,7 +6,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use invictus_telegram::{
-    admission::{Action, AdmittedUpdate},
+    admission::{Action, AdmittedUpdate, Change},
+    command::Page,
     dispatch::{Dispatch, LinkRequest, StatusRequest, plan},
     outcome::{LinkReport, MAX_STATUS_BYTES, StatusReport, link_report, status_report},
 };
@@ -29,6 +30,10 @@ impl Service {
         match plan(update) {
             Dispatch::Start(user) | Dispatch::Status(user) => {
                 screens::home(web, self.status(user).await, false)
+            }
+            Dispatch::Page(page) => {
+                self.navigate(&sender, Action::Page(page, String::new()), None)
+                    .await
             }
             Dispatch::Help => screens::help(),
             Dispatch::Redeem(request) => {
@@ -53,6 +58,118 @@ impl Service {
         }
     }
 
+    async fn navigate(&self, user: &str, action: Action, update: Option<i64>) -> Value {
+        let web = &self.config.web;
+        let mut payload = None;
+        let mut key = None;
+        let mut cursor = String::new();
+        let (mut path, view) = match &action {
+            Action::Home => {
+                return screens::home(
+                    web,
+                    self.status(StatusRequest(user.to_owned())).await,
+                    false,
+                );
+            }
+            Action::Help => return screens::help(),
+            Action::ConfirmUnlink => return screens::confirm(),
+            Action::Page(page, at) => {
+                cursor = at.clone();
+                let mut path = match page {
+                    Page::Positions => "positions?limit=1",
+                    Page::Alerts => "inbox?limit=5",
+                    Page::Settings | Page::Rules => "rules?limit=5",
+                    Page::Wallet => "wallets",
+                    Page::Sessions => "sessions?limit=5",
+                    Page::Result => "result?period=7d",
+                    Page::Web => return screens::web(web),
+                }
+                .to_owned();
+                if !cursor.is_empty() && *page != Page::Wallet {
+                    path.push(if path.contains('?') { '&' } else { '?' });
+                    path.push_str("cursor=");
+                    path.push_str(&cursor)
+                }
+                (path, Some(*page))
+            }
+            Action::Rule(id) => (format!("rules/{id}"), None),
+            action => {
+                let Some(id) = update else {
+                    return screens::retry();
+                };
+                key = Some(format!("telegram-update-{id}"));
+                match action {
+                    Action::Unlink => ("unlink".to_owned(), None),
+                    Action::Read(id) => {
+                        payload = Some(if id.is_empty() {
+                            json!({"all":true})
+                        } else {
+                            json!({"ids":[id]})
+                        });
+                        ("inbox".to_owned(), None)
+                    }
+                    Action::Change {
+                        rule,
+                        revision,
+                        choice,
+                    } => {
+                        let mut body = json!({"revision":revision});
+                        match choice {
+                            Change::On | Change::Off => {
+                                body["enabled"] = json!(matches!(choice, Change::On))
+                            }
+                            Change::Unmute => body["mutedUntil"] = Value::Null,
+                            Change::Mute(seconds) => {
+                                body["mutedUntil"] = json!(
+                                    time::OffsetDateTime::now_utc()
+                                        .unix_timestamp()
+                                        .unsigned_abs()
+                                        + seconds
+                                )
+                            }
+                        }
+                        payload = Some(body);
+                        (format!("rules/{rule}"), None)
+                    }
+                    _ => return screens::retry(),
+                }
+            }
+        };
+        path.insert_str(0, "/v1/telegram/");
+        let Some((code, bytes)) = self
+            .api
+            .request(&path, payload, key.as_deref(), 1_500_000, Some(user))
+            .await
+        else {
+            return screens::retry();
+        };
+        if code == StatusCode::NOT_FOUND {
+            return screens::home(
+                web,
+                self.status(StatusRequest(user.to_owned())).await,
+                false,
+            );
+        }
+        if code == StatusCode::CONFLICT {
+            return screens::changed();
+        }
+        if !code.is_success() {
+            return screens::retry();
+        }
+        if matches!(action, Action::Unlink) && code == StatusCode::NO_CONTENT {
+            return screens::disconnected(web);
+        }
+        let Ok(data) = serde_json::from_slice::<Value>(&bytes) else {
+            return screens::retry();
+        };
+        match view {
+            Some(page) => screens::page(web, page, &cursor, &data),
+            None if matches!(action, Action::Read(_)) => screens::read(&data),
+            None => screens::rule(&data),
+        }
+        .unwrap_or_else(screens::retry)
+    }
+
     async fn typing(&self, chat: &str, f: impl Future<Output = Value>) -> Value {
         let Some(bot) = &self.bot else { return f.await };
         tokio::pin!(f);
@@ -68,7 +185,14 @@ impl Service {
     }
 
     /// A tap changes the message it was made on; a typed command gets a new message, where the user is looking.
-    async fn card(&self, chat: &str, tapped: Option<i64>, mut body: Value) -> Response {
+    async fn card(
+        &self,
+        chat: &str,
+        user: &str,
+        update: i64,
+        tapped: Option<i64>,
+        mut body: Value,
+    ) -> Response {
         body["chat_id"] = json!(chat);
         let Some(bot) = &self.bot else {
             body["method"] = json!("sendMessage");
@@ -79,25 +203,32 @@ impl Service {
         }
         if let Some(id) = tapped {
             let mut edit = body.clone();
+            if let Some(fields) = edit.as_object_mut() {
+                fields.remove("protect_content");
+            }
             edit["message_id"] = json!(id);
             let answer = bot.request("editMessageText", edit).await;
             let gone =
                 matches!(&answer, Some((StatusCode::BAD_REQUEST, bytes)) if !unchanged(bytes));
             if !gone {
-                return self.card_result(answer).await;
+                return self.card_result(user, update, answer).await;
             }
             if !self.slot(chat).await {
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();
             }
         }
-        self.card_result(bot.request("sendMessage", body).await)
+        self.card_result(user, update, bot.request("sendMessage", body).await)
             .await
     }
 
-    async fn card_result(&self, answer: crate::http::Answer) -> Response {
+    async fn card_result(&self, user: &str, update: i64, answer: crate::http::Answer) -> Response {
         match crate::bot::classify(answer) {
             // Asking Telegram to resend an update it can never answer would hold up the updates behind it.
-            ResultKind::Dropped | ResultKind::Sent | ResultKind::Rejected => StatusCode::OK,
+            ResultKind::Dropped => {
+                self.unreachable(user, &format!("update-{update}")).await;
+                StatusCode::OK
+            }
+            ResultKind::Sent | ResultKind::Rejected => StatusCode::OK,
             ResultKind::Limited(wait) => {
                 self.pause(wait).await;
                 StatusCode::SERVICE_UNAVAILABLE
@@ -138,23 +269,13 @@ pub async fn handle(State(s): State<Arc<Service>>, request: Request) -> Response
         ) {
             return StatusCode::OK.into_response();
         }
-        let Some((chat, id, action)) = query.target else {
+        let Some((chat, id, action, update_id)) = query.target else {
             return StatusCode::OK.into_response();
         };
-        let body = match action {
-            Action::Help => screens::help(),
-            Action::Home => {
-                s.typing(&chat, async {
-                    screens::home(
-                        &s.config.web,
-                        s.status(StatusRequest(chat.clone())).await,
-                        false,
-                    )
-                })
-                .await
-            }
-        };
-        return s.card(&chat, Some(id), body).await;
+        let body = s
+            .typing(&chat, s.navigate(&chat, action, Some(update_id)))
+            .await;
+        return s.card(&chat, &chat, update_id, Some(id), body).await;
     }
     if let Some(group) = update.group {
         let mut groups = s.groups.lock().await;
@@ -175,6 +296,15 @@ pub async fn handle(State(s): State<Arc<Service>>, request: Request) -> Response
         return StatusCode::OK.into_response();
     };
     let (chat, sender) = (message.chat_id(), message.telegram_user());
-    let body = s.typing(&chat, s.reply(update, sender)).await;
-    s.card(&chat, None, body).await
+    if chat != sender
+        && matches!(
+            invictus_telegram::command::command_of(message.text()),
+            Some(invictus_telegram::command::Command::Page(_))
+        )
+    {
+        return StatusCode::OK.into_response();
+    }
+    let id = message.update_id();
+    let body = s.typing(&chat, s.reply(update, sender.clone())).await;
+    s.card(&chat, &sender, id, None, body).await
 }

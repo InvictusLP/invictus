@@ -27,6 +27,10 @@ pub struct Delivery {
     kind: DeliveryKind,
     text: String,
     href: Option<String>,
+    pub notification_id: Option<String>,
+    pub rule_id: Option<String>,
+    pub digest: Option<bool>,
+    pub alert_kind: Option<String>,
     created_at: u64,
 }
 
@@ -84,6 +88,10 @@ struct DeliveryWire {
     kind: DeliveryKind,
     text: String,
     href: NullableString,
+    pub notification_id: Option<String>,
+    pub rule_id: Option<String>,
+    pub digest: Option<bool>,
+    pub alert_kind: Option<String>,
     created_at: Value,
 }
 
@@ -104,6 +112,18 @@ fn item(value: &RawValue) -> Option<Delivery> {
         return None;
     }
     let wire: DeliveryWire = serde_json::from_str(value.get()).ok()?;
+    if wire
+        .notification_id
+        .iter()
+        .chain(&wire.rule_id)
+        .any(|id| !crate::admission::safe_id(id))
+        || wire
+            .alert_kind
+            .as_ref()
+            .is_some_and(|kind| !text_length(kind, 64))
+    {
+        return None;
+    }
     if !(8..=64).contains(&wire.id.len())
         || !wire
             .id
@@ -122,6 +142,10 @@ fn item(value: &RawValue) -> Option<Delivery> {
         kind: wire.kind,
         text: wire.text,
         href: wire.href.0,
+        notification_id: wire.notification_id,
+        rule_id: wire.rule_id,
+        digest: wire.digest,
+        alert_kind: wire.alert_kind,
         created_at: safe_integer(&wire.created_at)?.try_into().ok()?,
     })
 }

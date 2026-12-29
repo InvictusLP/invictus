@@ -64,6 +64,16 @@ impl Client {
         key: Option<&str>,
         budget: usize,
     ) -> Answer {
+        self.request(path, body, key, budget, None).await
+    }
+    pub async fn request(
+        &self,
+        path: &str,
+        body: Option<Value>,
+        key: Option<&str>,
+        budget: usize,
+        user: Option<&str>,
+    ) -> Answer {
         let mut builder = Request::builder().uri(path).header(
             header::HOST,
             &self.origin[url::Position::BeforeHost..url::Position::AfterPort],
@@ -74,7 +84,12 @@ impl Client {
         if let Some(k) = key {
             builder = builder.header("idempotency-key", k)
         }
-        if key.is_some() || body.is_some() {
+        if let Some(id) = user {
+            builder = builder.header("x-telegram-user", id)
+        }
+        if user.is_some() && body.is_some() {
+            builder = builder.method("PATCH")
+        } else if key.is_some() || body.is_some() {
             builder = builder.method("POST")
         }
         if body.is_some() {
