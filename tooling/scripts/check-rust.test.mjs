@@ -87,6 +87,21 @@ test('changes.sh keeps doc-only, node-only, and rust-only gates separate', () =>
   assert.equal(abiDocOnly.rust, 'false');
 });
 
+test('changes.sh runs only the test suites a change can reach', () => {
+  const suites = (files) => JSON.parse(changesFor(files).suites);
+  assert.deepEqual(suites(['docs/note.md']), []);
+  assert.deepEqual(suites(['Cargo.lock', 'apps/api/rust/src/main.rs']), []);
+  assert.deepEqual(suites(['apps/web/src/app/page.tsx']), ['rest']);
+  assert.deepEqual(suites(['apps/worker/src/main.ts']), ['worker', 'rest']);
+  for (const shared of [
+    'packages/db/src/index.ts',
+    'pnpm-lock.yaml',
+    '.github/workflows/ci.yml',
+    'infra/compose/compose-base.yaml',
+  ])
+    assert.deepEqual(suites([shared]), ['api', 'worker', 'indexer', 'rest']);
+});
+
 test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolchain invalidation work', () => {
   const dir = mkdtempSync(join(tmpdir(), 'invictus-turbo-rust-'));
   try {
