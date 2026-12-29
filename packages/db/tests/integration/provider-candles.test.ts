@@ -4,7 +4,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createMigrator, writeProviderCandles } from '../../src/index.ts';
 import type { DB } from '../../src/schema.ts';
-import { poolTracker } from '../index.ts';
+import { MIGRATED, poolTracker } from '../index.ts';
 
 // A third party's bars sit in the higher-timeframe candle table with their volume and trade count missing, written
 // by the worker only and never over the pool's own coverage.
@@ -48,7 +48,7 @@ describe('provider candles', () => {
 
   beforeAll(async () => {
     admin = new pg.Pool({ connectionString: url });
-    await admin.query(`CREATE DATABASE ${database}`);
+    await admin.query(`CREATE DATABASE ${database} TEMPLATE ${MIGRATED}`);
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;

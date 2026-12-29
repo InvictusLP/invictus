@@ -11,6 +11,20 @@ import type { DB } from '../src/schema.ts';
 const COMPOSE = new URL('../../../infra/compose/compose-base.yaml', import.meta.url);
 const ROLES = fileURLToPath(new URL('../bootstrap/roles.sql', import.meta.url));
 const SHARED_MEMORY = 256 * 1024 * 1024;
+// Tests write every row themselves; TimescaleDB's own jobs (retention, compression) would drop or lock their rows.
+const SETTINGS = [
+  'timescaledb.max_background_workers=0',
+  'fsync=off',
+  'synchronous_commit=off',
+  'full_page_writes=off',
+];
+
+/**
+ * A migrated, empty database `startPostgres` makes once per run. A test database is a copy of it (`CREATE DATABASE …
+ * TEMPLATE`), which takes a fraction of replaying every migration. Nothing connects to it after it is made: Postgres
+ * refuses to copy a database that has a connection. The tests of the migrations themselves start from an empty one.
+ */
+export const MIGRATED = 'invictus_migrated';
 
 // The image is the one the `postgres` service of infra/compose/compose-base.yaml runs, read from that file so the tests and the
 // local stack never drift.
@@ -21,17 +35,42 @@ function composeImage(): string {
   return image;
 }
 
-/** One Postgres for a whole run; the roles come from the file compose mounts, applied at init as in compose. */
-export async function startPostgres(): Promise<{ url: string; stop: () => Promise<void> }> {
+async function createMigrated(url: string): Promise<void> {
+  const admin = new pg.Client({ connectionString: url });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE DATABASE ${MIGRATED}`);
+    await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${MIGRATED} TO migrator`);
+    const target = new URL(url);
+    target.pathname = `/${MIGRATED}`;
+    const pools = poolTracker();
+    const pool = pools.open({ connectionString: target.href, max: 1 });
+    const { error } = await createMigrator(
+      new Kysely<unknown>({ dialect: new PostgresDialect({ pool }) }),
+    ).migrateToLatest();
+    await pools.close();
+    if (error) throw error;
+    await admin.query(`ALTER DATABASE ${MIGRATED} ALLOW_CONNECTIONS false`);
+  } finally {
+    await admin.end();
+  }
+}
+
+/**
+ * One Postgres for a whole run, holding `MIGRATED`; the roles come from the file compose mounts, applied at init as in
+ * compose. Its data dies with it, so it never waits for the disk.
+ */
+export async function startPostgres(): Promise<{ id: string; url: string; stop: () => Promise<void> }> {
   const container = await new PostgreSqlContainer(composeImage())
     .withDatabase('invictus_test')
     .withUsername('postgres')
     .withSharedMemorySize(SHARED_MEMORY)
-    // Tests write every row themselves; TimescaleDB's own jobs (retention, compression) would drop or lock their rows.
-    .withCommand(['postgres', '-c', 'timescaledb.max_background_workers=0'])
+    .withCommand(['postgres', ...SETTINGS.flatMap((setting) => ['-c', setting])])
     .withCopyFilesToContainer([{ source: ROLES, target: '/docker-entrypoint-initdb.d/100_roles.sql' }])
     .start();
-  return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
+  const url = container.getConnectionUri();
+  await createMigrated(url);
+  return { id: container.getId(), url, stop: async () => void (await container.stop()) };
 }
 
 export type TestDatabase = {
@@ -71,7 +110,7 @@ export function poolTracker() {
 export async function createTestDatabase(url: string): Promise<TestDatabase> {
   const name = `t_${randomUUID().replaceAll('-', '')}`;
   const admin = new pg.Pool({ connectionString: url, max: 1 });
-  await admin.query(`CREATE DATABASE ${name}`);
+  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${MIGRATED}`);
   await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${name} TO migrator`);
   const target = new URL(url);
   target.pathname = `/${name}`;
@@ -82,8 +121,6 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
   const owner = open();
-  const migrated = await createMigrator(owner as unknown as Kysely<unknown>).migrateToLatest();
-  if (migrated.error) throw migrated.error;
   return {
     url: target.href,
     owner,

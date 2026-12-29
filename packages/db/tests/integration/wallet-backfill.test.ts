@@ -4,7 +4,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createMigrator, writeBackfill } from '../../src/index.ts';
 import type { DB } from '../../src/schema.ts';
-import { poolTracker } from '../index.ts';
+import { MIGRATED, poolTracker } from '../index.ts';
 
 // A wallet's backfilled holdings and ledger are written by the worker once, whatever the retries.
 const url = inject('databaseUrl');
@@ -54,7 +54,7 @@ describe('wallet backfill', () => {
 
   beforeAll(async () => {
     admin = new pg.Pool({ connectionString: url });
-    await admin.query(`CREATE DATABASE ${database}`);
+    await admin.query(`CREATE DATABASE ${database} TEMPLATE ${MIGRATED}`);
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
