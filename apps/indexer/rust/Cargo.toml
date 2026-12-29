@@ -29,6 +29,11 @@ required-features = ["configured-scope-audit"]
 name = "evm-shadow"
 path = "src/main.rs"
 
+[[bin]]
+name = "invictus-indexer"
+path = "src/bin/live.rs"
+required-features = ["live-store"]
+
 [dependencies]
 invictus-chain-proof = { version = "=0.1.0", path = "../../../packages/chains/rust" }
 curve25519-dalek = { version = "=5.1.0", optional = true }

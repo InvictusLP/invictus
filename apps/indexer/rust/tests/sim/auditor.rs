@@ -255,7 +255,9 @@ pub async fn replay(
         runtime: &limits,
         coalesce_ms: 1.try_into().unwrap(),
     };
-    let mut renewals = connection().await;
+    let renewals = sqlx::PgPool::connect_with(container_config())
+        .await
+        .unwrap();
     let stopped = std::cell::Cell::new(false);
     let stop = std::future::poll_fn(|_| {
         if stopped.get() {
@@ -268,7 +270,8 @@ pub async fn replay(
         .run(
             Databases {
                 work: &mut outer,
-                lease: &mut renewals,
+                lease: &renewals,
+                executor: &tokio::runtime::Handle::current(),
             },
             Cycle {
                 live: &mut live,
@@ -281,6 +284,7 @@ pub async fn replay(
             || 0.5,
             stop,
             |s| match s {
+                Status::Started => (),
                 Status::Processed(Step::Idle, _) => stopped.set(true),
                 Status::Crash(e, _) | Status::Halted(e) => panic!("unexpected crash {e:?}"),
                 _ => panic!("expected an idle chain"),

@@ -38,7 +38,7 @@ fn swap(time: u64, n: u32) -> Event<Action> {
         }),
     }
 }
-async fn connection() -> PgConnection {
+fn container_config() -> PgConnectOptions {
     let url = std::env::var("INDEXER_TEST_CONTAINER").unwrap();
     let config = url
         .parse::<PgConnectOptions>()
@@ -50,7 +50,10 @@ async fn connection() -> PgConnection {
             && name.len() == 40
             && name[8..].bytes().all(|b| b.is_ascii_hexdigit())
     );
-    let mut db = PgConnection::connect_with(&config.options([("role", "indexer")]))
+    config.options([("role", "indexer")])
+}
+async fn connection() -> PgConnection {
+    let mut db = PgConnection::connect_with(&container_config())
         .await
         .unwrap();
     assert_eq!(

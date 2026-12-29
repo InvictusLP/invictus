@@ -9,6 +9,21 @@ pub struct Redis<S> {
     stream: Option<BufReader<S>>,
 }
 impl<S: Read + Write> Redis<S> {
+    pub fn ping(&mut self) -> Result<()> {
+        let mut connection = self.stream.take().ok_or("Redis stream disconnected")?;
+        let mut reply = [0; 7];
+        connection
+            .get_mut()
+            .write_all(b"*1\r\n$4\r\nPING\r\n")
+            .and_then(|_| connection.get_mut().flush())
+            .and_then(|_| connection.read_exact(&mut reply))
+            .map_err(|_| "Redis probe failed")?;
+        if &reply != b"+PONG\r\n" {
+            return Err("unexpected Redis probe response");
+        }
+        self.stream = Some(connection);
+        Ok(())
+    }
     /// The transport owner sets read and write deadlines before handoff.
     pub fn new(stream: S) -> Self {
         Self {

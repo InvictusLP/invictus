@@ -13,11 +13,12 @@ type Result<T> = std::result::Result<T, Failure>;
 type Pending = mpsc::Receiver<std::result::Result<Arc<Response>, Error>>;
 type SendRequest = Box<dyn Fn(Request) -> Pending + Send>;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Circuit {
     until: u64,
     faults: u8,
 }
+#[derive(Clone)]
 pub struct Operator {
     id: String,
     url: String,
