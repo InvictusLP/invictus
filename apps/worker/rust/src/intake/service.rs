@@ -1,10 +1,14 @@
-//! Database-only roles. Unsupported roles stop startup before any work is claimed.
+//! Database and guarded HTTP roles. Unsupported roles stop startup before any work is claimed.
 use super::*;
 use alerts::Alerts;
 use queue::{Failure, Request};
 use serde_json::{Value, json};
 
-const ROLES: [&str; 6] = [
+const ROLES: &[&str] = &[
+    #[cfg(feature = "dispatch-executable")]
+    "fx",
+    #[cfg(feature = "dispatch-executable")]
+    "sanctions",
     "position-valuation",
     "alert-range",
     "alert-account",
@@ -15,6 +19,8 @@ const ROLES: [&str; 6] = [
 
 pub struct Service {
     roles: Vec<&'static str>,
+    #[cfg(feature = "dispatch-executable")]
+    http: invictus_providers::http::Client,
 }
 
 fn defaults() -> Value {
@@ -349,6 +355,32 @@ impl PoolFees {
     }
 }
 
+/// The renewal future only runs while waiting on HTTP. It never races the fenced write.
+async fn read_with_lease<T>(
+    queue: &Intake,
+    job: &queue::Job,
+    settings: &Value,
+    read: impl Future<Output = Option<T>>,
+) -> Option<T> {
+    #[cfg(feature = "dispatch-executable")]
+    {
+        let interval =
+            Duration::from_millis(number(&settings["worker.lease"], "renew_ms").ok()? as u64);
+        tokio::pin!(read);
+        loop {
+            tokio::select! {
+                result=&mut read=>return result,
+                _=tokio::time::sleep(interval)=>queue.renew(job).await.ok()?,
+            }
+        }
+    }
+    #[cfg(not(feature = "dispatch-executable"))]
+    {
+        let _ = (queue, job, settings);
+        read.await
+    }
+}
+
 /// The guarded reader must enforce application/json, 2xx and the 1 MiB cap.
 pub async fn fx_pass(
     queue: &Intake,
@@ -370,7 +402,7 @@ pub async fn fx_pass(
     };
     let result = queue
         .refresh_fx(&job, &currencies, observed_seconds, async |feed| {
-            guarded_json(feed.url(&currencies)).await
+            read_with_lease(queue, &job, &settings, guarded_json(feed.url(&currencies))).await
         })
         .await
         .map(|_| ());
@@ -386,7 +418,7 @@ pub async fn sanctions_pass(
     queue: &Intake,
     now_ms: i64,
     stop: &DrainCancellation,
-    guarded_csv: impl AsyncFnMut(&'static str) -> Option<sanctions::File>,
+    mut guarded_csv: impl AsyncFnMut(&'static str) -> Option<sanctions::File>,
 ) -> Result<(), Error> {
     if stop.stop_requested() {
         return Ok(());
@@ -396,7 +428,12 @@ pub async fn sanctions_pass(
     let Some(job) = provider_job(queue, "sanctions", now_ms, every, &settings, stop).await? else {
         return Ok(());
     };
-    let result = queue.sanctions(&job, now_ms, guarded_csv).await.map(|_| ());
+    let result = queue
+        .sanctions(&job, now_ms, async |url| {
+            read_with_lease(queue, &job, &settings, guarded_csv(url)).await
+        })
+        .await
+        .map(|_| ());
     if matches!(result, Err(Error::NotReady)) {
         return result;
     }
@@ -478,7 +515,8 @@ impl Service {
         let mut roles = Vec::new();
         for name in list.split(',') {
             let kind = ROLES
-                .into_iter()
+                .iter()
+                .copied()
                 .find(|&k| k == name.trim())
                 .ok_or(Error::InvalidConfig)?;
             if roles.contains(&kind) {
@@ -486,7 +524,11 @@ impl Service {
             }
             roles.push(kind);
         }
-        Ok(Self { roles })
+        Ok(Self {
+            roles,
+            #[cfg(feature = "dispatch-executable")]
+            http: invictus_providers::http::Client::new(3),
+        })
     }
 
     /// One bounded admission per selected role. Ownership is checked again inside each commit.
@@ -501,6 +543,14 @@ impl Service {
         for &kind in &self.roles {
             if stop.stop_requested() {
                 break;
+            }
+            #[cfg(feature = "dispatch-executable")]
+            if matches!(kind, "fx" | "sanctions") {
+                match providers::pass(&self.http, queue, kind, now_ms, stop).await {
+                    // Provider refusals already scheduled their own retry.
+                    Ok(()) | Err(Error::NotReady) => continue,
+                    Err(error) => return Err(error),
+                }
             }
             let cfg = &settings[format!("worker.{}", kind.replace('-', "_"))];
             if kind != "candle-repair" {

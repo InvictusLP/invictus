@@ -24,8 +24,8 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | refresh | Chain tick reads due fields at a pinned head | Missing cache due-set protocol and pinned field readers. No cache client in this crate. |
 | anti-entropy | Level tick checks chains against indexer watermarks | Missing watermark comparison and revision repairs. Requires cache and block-pinned reads. |
 | provider-refresh | Provider tick refreshes token risks | Missing token-risk adapters, budget counter and provider lease. Requires guarded HTTP and cache. |
-| fx | Tick refreshes fiat rates | Schedules the provider sequence, selects the first usable JSON answer and stores exact rates. Requires guarded HTTP. |
-| sanctions | Tick replaces the address list from two OFAC files | Schedules both files and replaces addresses atomically for complete matching publications unless stale. Requires guarded HTTP. |
+| fx | Tick refreshes fiat rates | Schedules the provider sequence, selects the first usable JSON answer and stores exact rates. Guarded HTTP runner. |
+| sanctions | Tick replaces the address list from two OFAC files | Schedules both files and replaces addresses atomically for complete matching publications unless stale. Guarded HTTP runner. |
 | idempotency-purge | Tick removes expired keys in batches | SQL runner deletes oldest expired keys in bounded statements. |
 | attention-trim | Chain tick trims cache attention and requests history | Cache trait scheduler trims three levels and enqueues uncovered pools transactionally. Needs a cache client. |
 | discover | Chain tick ranks hot and warm pools | Cache trait scheduler ranks eight lists with exact decimals and publishes with expiry. Needs a cache client. |
@@ -38,7 +38,7 @@ The signer mentioned in worker documentation has no queue contract or handler.
 
 Build with `--features dispatch-executable`. The original `invictus-dispatch-once` remains a restricted fixture tool.
 `invictus-sql-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
-`position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge` and `candle-repair`.
+`position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge`  `candle-repair`, `fx` and `sanctions`.
 Startup refuses unknown roles. The three cache jobs expose `CacheRole::pass` for a caller implementing `Cache`.
 No Redis client is linked. A missing cache or provider adapter must never acknowledge a job.
 

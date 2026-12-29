@@ -15,7 +15,7 @@ workspace = true
 
 [features]
 default = []
-dispatch-executable = ["postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
+dispatch-executable = ["dep:invictus-providers", "postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
 solana-jupiter-enrich = ["postgres-intake", "dep:bs58", "dep:time"]
 postgres-intake = ["retained-outbox", "dep:sqlx", "dep:time", "dep:bs58"]
 retained-outbox = ["dep:serde", "dep:serde_json", "dep:sha2"]
@@ -31,6 +31,7 @@ path = "src/bin/sql_worker.rs"
 required-features = ["dispatch-executable"]
 
 [dependencies]
+invictus-providers = { path = "../../../packages/providers/rust", optional = true }
 bs58 = { version = "=0.5.1", optional = true }
 time = { version = "=0.3.55", features = ["parsing"], optional = true }
 tokio = { version = "=1.54.1", features = ["rt", "macros", "time", "sync", "signal", "io-util", "net"], optional = true }

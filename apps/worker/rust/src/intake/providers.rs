@@ -1,0 +1,99 @@
+//! Shared guarded transport. A rejected response never crosses the scheduling boundary.
+use super::*;
+use invictus_providers::http::{Client, Request, Response};
+
+const JSON: &[&str] = &["application/json"];
+const CSV: &[&str] = &["text/csv", "application/octet-stream", "text/xml"];
+
+fn request(url: impl Into<String>, types: &[&str], max: usize) -> Request {
+    let mut req = Request::get(url, types);
+    req.max_bytes = max;
+    req
+}
+
+fn json(response: &Response) -> Option<String> {
+    (200..300).contains(&response.status).then(|| {
+        String::from_utf8_lossy(&response.body)
+            .trim_start_matches('\u{feff}')
+            .to_owned()
+    })
+}
+
+fn publication(response: &Response) -> Option<sanctions::File> {
+    if response.status != 200 {
+        return None;
+    }
+    Some(sanctions::File {
+        publication: response.last_modified.clone()?,
+        body: String::from_utf8_lossy(&response.body)
+            .trim_start_matches('\u{feff}')
+            .to_owned(),
+    })
+}
+
+pub(super) async fn pass(
+    client: &Client,
+    queue: &Intake,
+    kind: &str,
+    now_ms: i64,
+    stop: &DrainCancellation,
+) -> Result<(), Error> {
+    match kind {
+        "fx" => {
+            service::fx_pass(
+                queue,
+                now_ms,
+                stop,
+                || time::OffsetDateTime::now_utc().unix_timestamp(),
+                async |url| {
+                    let response = client
+                        .guarded_fetch(request(url, JSON, 1 << 20))
+                        .await
+                        .ok()?;
+                    json(&response)
+                },
+            )
+            .await
+        }
+        "sanctions" => {
+            service::sanctions_pass(queue, now_ms, stop, async |url| {
+                let response = client
+                    .guarded_fetch(request(url, CSV, sanctions::MAX_BYTES))
+                    .await
+                    .ok()?;
+                publication(&response)
+            })
+            .await
+        }
+        _ => Err(Error::InvalidConfig),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_complete_successful_publications_cross_the_boundary() {
+        let request = request(sanctions::LIST, CSV, sanctions::MAX_BYTES);
+        assert_eq!(request.max_bytes, 32 << 20);
+        assert_eq!(request.content_types, CSV);
+        let mut response = Response {
+            status: 200,
+            last_modified: None,
+            retry_after_s: None,
+            body: b"{}".to_vec(),
+        };
+        assert!(publication(&response).is_none());
+        assert_eq!(json(&response).as_deref(), Some("{}"));
+        response.last_modified = Some("Sat, 10 Jan 2026 12:34:56 GMT".into());
+        assert!(publication(&response).is_some());
+        for status in [206, 404, 429, 503] {
+            response.status = status;
+            assert!(publication(&response).is_none());
+            if status >= 300 {
+                assert!(json(&response).is_none())
+            }
+        }
+        assert!(service::Service::new("fx,sanctions").is_ok());
+    }
+}

@@ -15,6 +15,8 @@ pub mod discover;
 pub mod fees;
 mod fenced_enrich;
 pub mod fx;
+#[cfg(feature = "dispatch-executable")]
+mod providers;
 pub mod purge;
 pub mod queue;
 pub mod repair;

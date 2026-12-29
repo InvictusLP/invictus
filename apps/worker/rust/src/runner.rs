@@ -1,4 +1,4 @@
-//! SQL-only service. The dispatcher never receives business-table credentials.
+//! SQL and guarded provider service. The dispatcher never receives business-table credentials.
 use crate::dispatch::{pg_name, regular, setting};
 use crate::intake::{DrainCancellation, Error, Intake, service::Service};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
