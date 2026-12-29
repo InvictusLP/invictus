@@ -1,5 +1,5 @@
-//! The v3 and Slipstream positions of the wallets users follow, read from the position manager's own state at one block.
-//! A pass costs O(wallets + positions) calls, batched through Multicall3.
+//! The concentrated liquidity positions of the wallets users follow, read from the position manager's own state at one block.
+//! Multicall work is linear in wallets and candidate ids. Missing v4 ids also need indexed Transfer ranges.
 use crate::{
     evm::{Call, Endpoint, Failure, Limits, Source, address, ask},
     fork::{Block, Hash},
@@ -14,6 +14,8 @@ use std::{
     num::NonZeroUsize,
 };
 
+mod v4;
+
 type Result<T> = std::result::Result<T, Error>;
 /// The two tokens and the fee (tick spacing on Slipstream), which name one pool of a factory.
 type Key = (Address, Address, u32);
@@ -23,6 +25,7 @@ pub struct Manager {
     deployment: i32,
     address: Address,
     factory: Address,
+    view: Option<Address>,
 }
 impl Manager {
     fn slipstream(&self) -> bool {
@@ -60,22 +63,26 @@ impl From<Failure> for Error {
 
 pub async fn managers(db: &mut PgConnection, chain: i16) -> Result<Vec<Manager>> {
     sqlx::query(
-        "SELECT d.deployment_id,m.address::bytea,f.address::bytea,p.slug||'/'||v.slug AS pair FROM dex.deployments d
+        "SELECT d.deployment_id,m.address::bytea,f.address::bytea,p.slug||'/'||v.slug AS pair,s.address::bytea FROM dex.deployments d
          JOIN dex.variants v USING(variant_id) JOIN dex.protocols p USING(protocol_id)
          JOIN dex.contracts m ON m.deployment_id=d.deployment_id AND m.role='position_manager'
-         JOIN dex.contracts f ON f.deployment_id=d.deployment_id AND f.role='factory'
+         JOIN dex.contracts f ON f.deployment_id=d.deployment_id AND f.role=CASE WHEN v.slug='v4' THEN 'pool_manager' ELSE 'factory' END
+         LEFT JOIN dex.contracts s ON s.deployment_id=d.deployment_id AND s.role='state_view' AND v.slug='v4'
          WHERE d.chain_no=$1 AND d.vm='evm' AND d.status<>'retired' AND
-           (p.slug,v.slug) IN (('uniswap','v3'),('pancake','v3'),('aerodrome','slipstream'),('velodrome','slipstream'))
+           (p.slug,v.slug) IN (('uniswap','v4'),('uniswap','v3'),('pancake','v3'),('aerodrome','slipstream'),('velodrome','slipstream'))
          ORDER BY pair,d.deployment_id",
     )
     .bind(chain)
     .fetch_all(db)
-    .await?.into_iter().map(|row| {
+    .await?
+    .into_iter()
+    .map(|row| {
         Ok(Manager {
             pair: row.try_get(3)?,
             deployment: row.try_get(0)?,
             address: account(row.try_get(1)?)?,
             factory: account(row.try_get(2)?)?,
+            view: row.try_get::<Option<Vec<u8>>, _>(4)?.map(account).transpose()?,
         })
     })
     .collect()
@@ -195,6 +202,17 @@ async fn read_manager<E: Endpoint>(
     counts: &[Option<Vec<u8>>],
     report: &mut Report,
 ) -> Result<()> {
+    if manager.pair == "uniswap/v4" {
+        return v4::read(
+            page,
+            source,
+            manager,
+            manager.view.ok_or("missing v4 state view")?,
+            counts,
+            report,
+        )
+        .await;
+    }
     let Page {
         db,
         chain,
@@ -270,6 +288,20 @@ async fn read_manager<E: Endpoint>(
         .iter()
         .filter(|(_, p, _)| refused.contains(&pools[&p.key].0))
         .count() as u64;
+    save(tx, page, manager, rows, burned, report).await
+}
+
+async fn save(
+    mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
+    page: &Page<'_>,
+    manager: &Manager,
+    rows: Vec<Value>,
+    burned: Vec<String>,
+    report: &mut Report,
+) -> Result<()> {
+    let Page {
+        tip, chain, time, ..
+    } = *page;
     let height = i64::try_from(tip.height).map_err(|_| "height exceeds Postgres bigint")?;
     report.written += sqlx::query(include_str!("store/positions.sql"))
         .bind(chain)
@@ -522,6 +554,18 @@ async fn register(
                 "height":tip.height,"hash":hex::encode_prefixed(tip.hash),"listed":true})
         })
         .collect::<Vec<_>>();
+    register_rows(tx, chain, rows)
+        .await?
+        .into_iter()
+        .map(account)
+        .collect()
+}
+
+async fn register_rows(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    chain: i16,
+    rows: Vec<Value>,
+) -> Result<BTreeSet<Vec<u8>>> {
     if rows.is_empty() {
         return Ok(BTreeSet::new());
     }
@@ -531,7 +575,7 @@ async fn register(
         .fetch_one(&mut **tx)
         .await?;
     let (_, refused) = store::persist(tx, chain, &accepted).await?;
-    refused.into_iter().map(account).collect()
+    Ok(refused.into_iter().collect())
 }
 
 #[cfg(test)]

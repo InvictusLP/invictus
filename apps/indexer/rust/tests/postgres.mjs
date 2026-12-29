@@ -494,8 +494,20 @@ async function discovery() {
           throw Error('Missing PumpSwap deployment');
         for (const [i, extra] of [pump, variant, deployment, contract].entries())
           actual[i + 1] = actual[i + 1].filter(({ row }) => row !== extra);
-        // Rust also registers the position managers, which TypeScript only lists.
-        actual[4] = actual[4].filter(({ row }) => row.role !== 'position_manager');
+        // Check every Rust-only manager and StateView on both seed passes before comparing the common rows.
+        const source = JSON.parse(readFileSync(new URL('../src/process/managers.json', import.meta.url), 'utf8'));
+        const wanted = source.flatMap(({ chain, pair, address, view }) => {
+          const prefix = `${chain} ${pair.replace('/', '-')}`;
+          const rows = [`${prefix} position_manager ${address}`];
+          if (view) rows.push(`${prefix} state_view ${view}`);
+          return rows;
+        });
+        const extra = await sql`SELECT c.caip2||' '||d.slug||' '||m.role||' 0x'||encode(m.address,'hex') AS entry
+          FROM dex.contracts m JOIN dex.deployments d USING(deployment_id) JOIN network.chains c USING(chain_no)
+          WHERE m.role IN ('position_manager','state_view')`.execute(rust.owner);
+        if (!isDeepStrictEqual(extra.rows.map((r) => r.entry).sort(), wanted.sort()))
+          throw Error('Manager or StateView differs from its deployment');
+        actual[4] = actual[4].filter(({ row }) => row.role !== 'position_manager' && row.role !== 'state_view');
         if (!isDeepStrictEqual(expected, actual)) {
           const i = actual.findIndex((rows, index) => !isDeepStrictEqual(rows, expected[index]));
           const j = actual[i].findIndex((row, index) => !isDeepStrictEqual(row, expected[i][index]));

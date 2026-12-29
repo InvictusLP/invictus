@@ -202,6 +202,51 @@ fn decode(v: &Value, topics: &BTreeSet<Hash>, block: Block, time_ms: u64) -> Res
     })
 }
 impl<E: Endpoint> Source<E> {
+    /// One indexed range. These logs are only discovery hints. Every candidate must still
+    /// pass ownerOf at the pinned hash before it is accepted.
+    #[cfg(feature = "live-store")]
+    pub(crate) fn incoming(
+        &mut self,
+        manager: Address,
+        wallets: &BTreeMap<Address, usize>,
+        from: u64,
+        to: u64,
+    ) -> Result<BTreeSet<Hash>> {
+        let topic = keccak256("Transfer(address,address,uint256)").0;
+        let recipients = wallets
+            .keys()
+            .map(|a| hex::encode_prefixed(a.into_word()))
+            .collect::<Vec<_>>();
+        let params = json!([{"address":hex::encode_prefixed(manager),
+            "fromBlock":format!("{from:#x}"),"toBlock":format!("{to:#x}"),
+            "topics":[hex::encode_prefixed(topic),null,recipients]}]);
+        request(&mut self.endpoints, "eth_getLogs", params, |v| {
+            let logs = v.as_array().ok_or(Invalid)?;
+            if logs.len() >= 10000 {
+                return Err(TooLarge);
+            }
+            logs.iter()
+                .map(|l| {
+                    let [sig, sender, recipient, id] =
+                        l["topics"].as_array().ok_or(Invalid)?.as_slice()
+                    else {
+                        return Err(Invalid);
+                    };
+                    if Address::from(bytes::<20>(&l["address"])?) != manager
+                        || bytes::<32>(sig)? != topic
+                        || address(bytes(sender)?).is_none()
+                        || !wallets.contains_key(&address(bytes(recipient)?).ok_or(Invalid)?)
+                        || !(from..=to).contains(&quantity(&l["blockNumber"])?)
+                        || l.get("removed").is_some_and(|r| r != false)
+                        || l["data"] != "0x"
+                    {
+                        return Err(Invalid);
+                    }
+                    bytes(id)
+                })
+                .collect()
+        })
+    }
     pub fn new(
         endpoints: Vec<E>,
         topics: BTreeSet<Hash>,
