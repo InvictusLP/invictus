@@ -101,6 +101,33 @@ impl Endpoint {
         )
     }
 
+    /// Read the head once and pin every chunk (including failover) to that block.
+    pub async fn refresh(
+        &self,
+        client: &Client,
+        queue: &Intake,
+        env: &str,
+        now_ms: i64,
+        stop: &DrainCancellation,
+        cache: &mut impl Cache,
+    ) -> Result<(), Error> {
+        service::refresh_pass(
+            queue,
+            env,
+            self.chain,
+            now_ms,
+            stop,
+            cache,
+            async |calls, limits| {
+                let reader = self.verified(client).await.ok()?;
+                let block = logs::height(&reader.header("latest").await.ok()?)?;
+                let answers = self.read(client, calls, limits, Some(block)).await?;
+                Some(refresh::Page { block, answers })
+            },
+        )
+        .await
+    }
+
     /// Each page stays on a verified chain. A failover starts again at the first chunk.
     pub async fn read(
         &self,
@@ -218,13 +245,17 @@ pub(super) struct Reader<'a> {
     url: &'a str,
 }
 
+fn header_params(block: &str) -> Value {
+    json!([block, false])
+}
+
 impl Reader<'_> {
     pub(super) async fn header(&self, block: &str) -> Result<Value, Error> {
         rpc_value(
             self.client,
             self.url,
             "eth_getBlockByNumber",
-            json!([block, false]),
+            header_params(block),
         )
         .await
         .map_err(|_| Error::NotReady)
@@ -325,6 +356,19 @@ mod tests {
             serde_json::from_str(include_str!("../../tests/fixtures/multicall.json")).unwrap();
         let limits: Limits = serde_json::from_value(fixture["limits"].clone()).unwrap();
         let members: Vec<Member> = serde_json::from_value(fixture["members"].clone()).unwrap();
+        let pinned = &fixture["pinned"];
+        let block = logs::height(&pinned["header"]).unwrap();
+        assert_eq!(json!(block), pinned["block"]);
+        assert_eq!(
+            json!([
+                ["eth_getBlockByNumber", header_params("latest")],
+                ["eth_call", encode(&members, limits, Some(block)).unwrap()]
+            ]),
+            pinned["calls"]
+        );
+        let mut damaged = pinned["header"].clone();
+        damaged["logsBloom"] = json!("0x");
+        assert_eq!(logs::height(&damaged), None);
         for row in fixture["rows"].as_array().unwrap() {
             assert_eq!(
                 encode(&members, limits, row["block"].as_i64()).unwrap(),

@@ -48,6 +48,37 @@ pub struct Tick<'a> {
 }
 
 impl Verifier {
+    /// Pass the configured readers only. No cache mutation if the pinned page cannot be read.
+    pub async fn guarded_pass(
+        &mut self,
+        queue: &Intake,
+        tick: Tick<'_>,
+        cache: &mut impl Cache,
+        client: &invictus_providers::http::Client,
+        endpoints: &[multicall::Endpoint],
+    ) -> Result<(), Error> {
+        if tick.stop.stop_requested() {
+            return Ok(());
+        }
+        if tick
+            .chains
+            .iter()
+            .any(|&chain| !endpoints.iter().any(|endpoint| endpoint.chain == chain))
+        {
+            return Err(Error::InvalidConfig);
+        }
+        let settings = service::read_settings(queue).await?;
+        let limits = refresh::Settings::parse(&settings["worker.refresh"])
+            .ok_or(Error::InvalidConfig)?
+            .multicall;
+        self.pass(queue, tick, cache, async |chain, members, block| {
+            let endpoint = endpoints.iter().find(|e| e.chain == chain)?;
+            let answers = endpoint.read(client, members, limits, Some(block)).await?;
+            Some(Page { block, answers })
+        })
+        .await
+    }
+
     pub async fn pass(
         &mut self,
         queue: &Intake,

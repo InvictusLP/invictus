@@ -21,8 +21,8 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | alert-range | Tick evaluates range edges and stale pool sources | SQL runner checks edges, baselines, silence and cooldown. Adds safe pair and chain titles. |
 | alert-account | Tick checks sessions and key exports | SQL runner checks login and export events and deduplicates deliveries. |
 | alert-digest | Tick groups yesterday's notifications by account and title | SQL runner groups daily Telegram digests by title and principal. |
-| refresh | Chain tick reads due fields at a pinned head | Schedules due reads, validates v3 fields, publishes by revision and retries failed groups. Requires cache and pinned Multicall transports. |
-| anti-entropy | Level tick checks chains against indexer watermarks | Drops moved watermarks, records v3 checks and atomically acknowledges SQL rows. Requires cache and pinned Multicall transports. |
+| refresh | Chain tick reads due fields at a pinned head | Schedules due reads, validates v3 fields, publishes by revision and retries failed groups. Guarded pinned Multicall. Needs a cache client. |
+| anti-entropy | Level tick checks chains against indexer watermarks | Drops moved watermarks, records v3 checks and atomically acknowledges SQL rows. Guarded pinned Multicall. Needs a cache client. |
 | provider-refresh | Provider tick refreshes token risks | Missing token-risk adapters, budget counter and provider lease. Requires guarded HTTP and cache. |
 | fx | Tick refreshes fiat rates | Schedules the provider sequence, selects the first usable JSON answer and stores exact rates. Guarded HTTP runner. |
 | sanctions | Tick replaces the address list from two OFAC files | Schedules both files and replaces addresses atomically for complete matching publications unless stale. Guarded HTTP runner. |
@@ -40,10 +40,14 @@ Build with `--features dispatch-executable`. The original `invictus-dispatch-onc
 `invictus-sql-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
 `position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge`,
 `candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
-Startup refuses unknown roles. The three cache jobs expose `CacheRole::pass` for a caller implementing `Cache`.
+Startup refuses unknown roles. For a caller implementing `Cache`, warm-up, discover and
+attention-trim expose `CacheRole::pass`. Refresh uses `Endpoint::refresh`, and anti-entropy uses
+`Verifier::guarded_pass`.
 The EVM roles require a configured HTTPS RPC endpoint on at least one EVM chain. They read the
 existing `RPC_<SLUG>_<TIER>` settings in primary, secondary, free and official order and verify the chain ID.
 Unlike the TypeScript transport, they refuse HTTP and redirects and have no persistent circuit breaker.
+History and wallet readers check headers serially, limit each scan to 64 MiB of accumulated log data, and
+reject removed and out-of-scope logs. The wallet writer commits all configured chains together.
 No Redis client is linked. A missing cache or provider adapter must never acknowledge a job.
 
 Use the `INVICTUS_WORKER_DB_` prefix with `HOST`, `PORT`, `DATABASE`, `USER`, `CA_FILE` and `PASSWORD_FILE`.

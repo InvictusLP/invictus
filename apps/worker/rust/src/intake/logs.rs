@@ -37,15 +37,29 @@ struct Header {
     time: i64,
     hash: B256,
 }
+fn prefixed(value: &Value, n: usize) -> Option<&str> {
+    let text = value.as_str()?;
+    (text.len() == 2 + 2 * n
+        && text
+            .strip_prefix("0x")?
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit()))
+    .then_some(text)
+}
+pub(super) fn height(value: &Value) -> Option<i64> {
+    Some(parse_header(value, None)?.number)
+}
 fn parse_header(value: &Value, expected: Option<i64>) -> Option<Header> {
     let number = quantity(&value["number"])?;
     if expected.is_some_and(|e| e != number) {
         return None;
     }
+    prefixed(&value["parentHash"], 32)?;
+    prefixed(&value["logsBloom"], 256)?;
     Some(Header {
         number,
         time: quantity(&value["timestamp"])?,
-        hash: value["hash"].as_str()?.parse().ok()?,
+        hash: prefixed(&value["hash"], 32)?.parse().ok()?,
     })
 }
 
@@ -91,7 +105,7 @@ impl Log {
         quantity(&raw["transactionIndex"])?;
         if !(from..=to).contains(&block)
             || raw.get("removed").is_some_and(|r| r != false)
-            || raw["address"].as_str()?.parse::<Address>().ok()? != address
+            || prefixed(&raw["address"], 20)?.parse::<Address>().ok()? != address
         {
             return None;
         }
@@ -101,7 +115,7 @@ impl Log {
         }
         let mut values = Vec::new();
         for (idx, value) in topics.iter().enumerate() {
-            let normalized = format!("{:#x}", value.as_str()?.parse::<B256>().ok()?);
+            let normalized = format!("{:#x}", prefixed(value, 32)?.parse::<B256>().ok()?);
             if let Some(filter) = filters.get(idx).filter(|f| !f.is_null())
                 && !filter.as_array()?.iter().any(|n| n == &normalized)
             {
@@ -112,8 +126,8 @@ impl Log {
         Some(Self {
             block,
             idx: i32::try_from(quantity(&raw["logIndex"])?).ok()?,
-            hash: raw["blockHash"].as_str()?.parse().ok()?,
-            tx: raw["transactionHash"].as_str()?.parse().ok()?,
+            hash: prefixed(&raw["blockHash"], 32)?.parse().ok()?,
+            tx: prefixed(&raw["transactionHash"], 32)?.parse().ok()?,
             at: None,
             topics: values,
             data: raw["data"]
@@ -251,7 +265,7 @@ impl<'a> Stream<'a> {
         let filter = topic(&v3::POOL, "Swap")?;
         let mut swaps = BTreeMap::new();
         for log in self.pages(start, end, vec![json!([filter])]).await? {
-            let swap = log.swap().ok_or(Error::NotReady)?;
+            let Some(swap) = log.swap() else { continue };
             if !(from..to).contains(&swap.at_s)
                 || swaps.insert((log.block, log.idx), swap).is_some()
             {
