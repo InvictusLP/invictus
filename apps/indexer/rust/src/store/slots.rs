@@ -111,6 +111,7 @@ impl Checkpoint {
         let advance = scan.advance.as_ref().ok_or("no completed signature")?;
         let mut tx = db.begin().await?;
         let revision = self.advance(&mut tx, advance).await?;
+        head(&mut tx, self.chain, scan, advance.slot).await?;
         insert(&mut tx, self.chain, directory, scan, |key| {
             if key != self.pool {
                 return Err("swap outside checkpoint".into());
@@ -125,19 +126,13 @@ impl Checkpoint {
     }
 }
 
-pub(crate) async fn insert(
-    db: &mut PgConnection,
-    chain: i16,
-    directory: &Directory,
-    scan: &Scan,
-    step: impl Fn(&str) -> Result<Option<u16>>,
-) -> Result<()> {
-    let advance = scan.advance.as_ref().ok_or("no completed signature")?;
+/// The head as one pool's finalized scan knows it. The block stream writes its own, which can also be confirmed only.
+async fn head(db: &mut PgConnection, chain: i16, scan: &Scan, slot: u64) -> Result<()> {
     // Independent finalized scans may complete out of order. Never pair an earlier swap time with a later slot.
     let ms = scan
         .swaps
         .iter()
-        .find(|(s, _, _)| s.slot == advance.slot)
+        .find(|(s, _, _)| s.slot == slot)
         .map(|(_, _, ms)| bigint(*ms))
         .transpose()?;
     sqlx::query("INSERT INTO network.heads AS h(chain_no,latest_block,safe_block,finalized_block,latest_time)
@@ -146,7 +141,18 @@ pub(crate) async fn insert(
         finalized_block=excluded.finalized_block,latest_time=excluded.latest_time,updated_at=clock_timestamp()
         WHERE h.latest_block IS NULL OR h.latest_block<excluded.latest_block OR
           (h.latest_block=excluded.latest_block AND h.latest_time IS NULL AND excluded.latest_time IS NOT NULL)")
-        .bind(chain).bind(bigint(advance.slot)?).bind(ms).execute(&mut *db).await?;
+        .bind(chain).bind(bigint(slot)?).bind(ms).execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn insert(
+    db: &mut PgConnection,
+    chain: i16,
+    directory: &Directory,
+    scan: &Scan,
+    step: impl Fn(&str) -> Result<Option<u16>>,
+) -> Result<()> {
+    let advance = scan.advance.as_ref().ok_or("no completed signature")?;
     let mut swaps = vec![];
     for (s, hash, ms) in &scan.swaps {
         if s.slot > advance.slot {

@@ -396,6 +396,17 @@ async fn confirmed_replay_and_rate() {
         .await
         .unwrap();
     assert_eq!(swaps(&mut db).await.len(), 2);
+    let heads: (i64, i64) =
+        sqlx::query_as("SELECT latest_block,finalized_block FROM network.heads WHERE chain_no=$1")
+            .bind(chain)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(
+        heads,
+        (height(SLOT).unwrap(), height(SLOT - 1).unwrap()),
+        "a confirmed block is not finalized"
+    );
     drop(writer);
     let mut writer = Writer::load(&mut db, chain, limits(), window())
         .await
