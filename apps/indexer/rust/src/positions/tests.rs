@@ -64,7 +64,29 @@ impl Chain {
         } else if to == self.factory && is("feeAmountTickSpacing(uint24)") {
             small(60)
         } else if to != self.manager {
-            panic!("unexpected contract")
+            assert!([500, 3000].map(pool).contains(&to));
+            // Both ends were set below the first growth, so all of it is inside.
+            let words: &[Hash] = if is("slot0()") {
+                &[
+                    small(1),
+                    signed(-1),
+                    small(0),
+                    small(0),
+                    small(0),
+                    small(0),
+                    small(1),
+                ]
+            } else if is("ticks(int24)") {
+                assert!([signed(-120), signed(60)].contains(&at(0)));
+                &[small(0); 8]
+            } else if is("feeGrowthGlobal0X128()") {
+                // The checkpoint is one before the counter wraps.
+                &[(U256::ONE.wrapping_shl(129) - U256::ONE).to_be_bytes::<32>()]
+            } else {
+                assert!(is("feeGrowthGlobal1X128()"));
+                &[(U256::from(self.height).wrapping_shl(128) + U256::from(5)).to_be_bytes::<32>()]
+            };
+            return Some(words.concat());
         } else if is("balanceOf(address)") {
             small(of(at(0)).count())
         } else if is("tokenOfOwnerByIndex(address,uint256)") {
@@ -240,7 +262,8 @@ async fn followed_wallets_from_an_empty_database() {
         sqlx::query_scalar(
             "SELECT concat_ws(' ',encode(p.position_ref,'hex'),encode(p.owner,'hex')=repeat('77',20),
                pool.fee_ppb,pool.status,p.range_lower,p.range_upper,p.liquidity,p.status,p.block_number,
-               p.state->'tokensOwed'->>1,p.revision)
+               p.state->'tokensOwed'->>1,p.revision,
+               p.state#>>'{unclaimed,amounts,0}',p.state#>>'{unclaimed,amounts,1}',(p.state#>>'{unclaimed,at}')::bigint-1700000000)
              FROM market.positions p JOIN market.pools pool USING(pool_id) ORDER BY p.position_ref",
         )
         .fetch_all(&db)
@@ -266,13 +289,14 @@ async fn followed_wallets_from_an_empty_database() {
     assert_eq!(
         rows().await,
         [
-            "01 f 3000000 verified -120 60 50 open 10 7 0",
-            "012c f 3000000 verified -120 60 0 open 10 7 0",
-            "012d f 500000 verified -120 60 9 open 10 7 0",
+            "01 f 3000000 verified -120 60 50 open 10 7 0 106 507 10",
+            "012c f 3000000 verified -120 60 0 open 10 7 0 6 7 10",
+            "012d f 500000 verified -120 60 9 open 10 7 0 24 97 10",
         ]
     );
-    // One header, then one balance, three ids, six state words and four factory answers, three calls at a time.
-    assert_eq!(chain.requests, 1 + 1 + 1 + 2 + 2);
+    // One header, then one balance, three ids, six state words, four factory answers and
+    // ten of the two pools that hold liquidity, three calls at a time.
+    assert_eq!(chain.requests, 1 + 1 + 1 + 2 + 2 + 4);
 
     // The same block, or an older one, changes nothing.
     assert_eq!(pass!(), Report::default());
@@ -290,16 +314,16 @@ async fn followed_wallets_from_an_empty_database() {
     assert_eq!(
         rows().await,
         [
-            "01 f 3000000 verified -120 60 70 open 12 7 1",
-            "012c f 3000000 verified -120 60 0 closed 12 7 1",
-            "012d t 500000 verified -120 60 9 open 12 7 1",
+            "01 f 3000000 verified -120 60 70 open 12 7 1 146 847 12",
+            "012c f 3000000 verified -120 60 0 closed 12 7 1 6 7 10",
+            "012d t 500000 verified -120 60 9 open 12 7 1 24 115 12",
         ]
     );
-    // A later read of the same position moves its block and not its revision.
+    // A later read of the same position moves its block and its fees, and not its revision.
     chain.height = 13;
     assert_eq!(pass!().written, 1);
     assert_eq!(
         rows().await[0],
-        "01 f 3000000 verified -120 60 70 open 13 7 1"
+        "01 f 3000000 verified -120 60 70 open 13 7 1 146 917 13"
     );
 }
