@@ -7,13 +7,15 @@ import { isDeepStrictEqual } from 'node:util';
 import { evmChains } from '@invictus/chains';
 import { livePort } from '@invictus/data';
 import { startCheckpoint, upsertPoolStates } from '@invictus/db';
-import { startPostgres } from '@invictus/db/tests';
+import { createTestDatabase as migrated, startPostgres } from '@invictus/db/tests';
 import { fromBase58, raydium } from '@invictus/protocols';
 import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { RedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
+import config from '../../config.ts';
 import { createDepthRefresh } from '../../src/chains/solana/depth.ts';
+import { solanaRegistrySeed } from '../../src/chains/solana/program-seed.ts';
 import { loadSolanaDeployments, registerSolanaPools } from '../../src/chains/solana/register.ts';
 import { poolState } from '../../src/chains/solana/state.ts';
 import { writeSolanaSwaps } from '../../src/chains/solana/store.ts';
@@ -24,11 +26,13 @@ import { dispatch } from '../../src/engine/indexing/dispatch.ts';
 import { reconcileLive } from '../../src/engine/publish/reconcile.ts';
 import { publishSwapsAndCandles } from '../../src/engine/publish/swaps.ts';
 import { publishWarm } from '../../src/engine/publish/warm.ts';
+import { buildRegistry } from '../../src/engine/registry.ts';
 import { takeCheckpoint } from '../../src/engine/runtime/lease.ts';
 import { loadDirectory } from '../../src/engine/store/directory.ts';
 import { flush } from '../../src/engine/store/flush.ts';
 import { loadDeployments, registerCreated } from '../../src/engine/store/register.ts';
 import { rollback } from '../../src/engine/store/rollback.ts';
+import { seedRegistry } from '../../src/engine/store/seed.ts';
 import { v3Variant } from '../../src/protocols/uniswap/v3.ts';
 import { v4Variant } from '../../src/protocols/uniswap/v4.ts';
 import { CHAIN_NO, createTestDatabase } from '../../tests/integration/database.ts';
@@ -216,7 +220,7 @@ function runRust(test, url, port) {
       '--features',
       'live-store',
       '--test',
-      'postgres',
+      test === 'discovery' ? 'discovery' : 'postgres',
       '--',
       '--ignored',
       '--exact',
@@ -405,7 +409,91 @@ async function handlers() {
     await ts.close();
   }
 }
+function seedRust(url) {
+  execFileSync(
+    'cargo',
+    [
+      'run',
+      '--locked',
+      '-p',
+      'invictus-indexer',
+      '--features',
+      'live-store',
+      '--bin',
+      'invictus-indexer',
+      '--',
+      'seed',
+    ],
+    {
+      stdio: 'inherit',
+      env: { ...process.env, INVICTUS_ENV: 'local', DATABASE_URL: url },
+    },
+  );
+}
+async function discovery() {
+  const ts = await migrated(container.url);
+  try {
+    const rust = await migrated(container.url);
+    try {
+      await seedRegistry(ts.owner, buildRegistry(config), solanaRegistrySeed);
+      const snapshot = async (db) => {
+        const rows = [];
+        for (const table of ['network.chains', 'dex.protocols', 'dex.variants', 'dex.deployments', 'dex.contracts']) {
+          const result =
+            await sql`SELECT to_jsonb(t) - 'created_at' AS row FROM ${sql.table(table)} t ORDER BY 1`.execute(db);
+          rows.push(result.rows);
+        }
+        return rows;
+      };
+      const expected = await snapshot(ts.owner);
+      for (let i = 0; i < 2; i++) {
+        seedRust(rust.url);
+        const actual = await snapshot(rust.owner);
+        if (!isDeepStrictEqual(expected, actual)) {
+          const i = actual.findIndex((rows, index) => !isDeepStrictEqual(rows, expected[index]));
+          const j = actual[i].findIndex((row, index) => !isDeepStrictEqual(row, expected[i][index]));
+          console.error(i, j, actual[i][j], expected[i][j]);
+          throw Error('Registry differs from TypeScript');
+        }
+      }
+      console.log(
+        'Registry matched twice',
+        expected.map((rows) => rows.length),
+      );
+      runRust('discovery', rust.url);
+      const {
+        rows: [counts],
+      } = await sql`SELECT
+        (SELECT count(*) FROM asset.tokens) AS tokens,
+        (SELECT count(*) FROM system.outbox WHERE topic='token.discovered') AS discoveries,
+        (SELECT count(DISTINCT key) FROM system.outbox WHERE topic='token.discovered') AS keys,
+        (SELECT count(*) FROM system.outbox WHERE topic='swap') AS swaps`.execute(rust.owner);
+      if (counts.tokens !== counts.discoveries || counts.tokens !== counts.keys || counts.swaps !== '3')
+        throw Error('Discovery outbox differs');
+      console.log('Discovery outbox matched', counts);
+      await sql`UPDATE dex.deployments SET slug='removed' WHERE deployment_id IN
+        (SELECT min(deployment_id) FROM dex.deployments GROUP BY vm)`.execute(rust.owner);
+      seedRust(rust.url);
+      const retired =
+        await sql`SELECT vm FROM dex.deployments WHERE status='retired' AND slug='removed' ORDER BY vm`.execute(
+          rust.owner,
+        );
+      if (
+        !isDeepStrictEqual(
+          retired.rows.map((r) => r.vm),
+          ['evm', 'svm'],
+        )
+      )
+        throw Error('Missing retired deployments');
+    } finally {
+      await rust.drop();
+    }
+  } finally {
+    await ts.drop();
+  }
+}
 try {
+  await discovery();
   await handlers();
   await finalized();
   const refs = [POOLS[0], pools[0]].map((s) => Buffer.from(s.slice(2), 'hex'));
