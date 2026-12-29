@@ -73,15 +73,22 @@ pub(super) struct Log {
     pub block: i64,
     pub idx: i32,
     pub hash: B256,
-    _tx: B256,
+    pub tx: B256,
     pub at: Option<i64>,
     pub topics: Vec<String>,
     pub data: String,
 }
 
 impl Log {
-    fn parse(raw: &Value, address: Address, from: i64, to: i64, filters: &[Value]) -> Option<Self> {
+    pub(super) fn parse(
+        raw: &Value,
+        address: Address,
+        from: i64,
+        to: i64,
+        filters: &[Value],
+    ) -> Option<Self> {
         let block = quantity(&raw["blockNumber"])?;
+        quantity(&raw["transactionIndex"])?;
         if !(from..=to).contains(&block)
             || raw.get("removed").is_some_and(|r| r != false)
             || raw["address"].as_str()?.parse::<Address>().ok()? != address
@@ -106,12 +113,17 @@ impl Log {
             block,
             idx: i32::try_from(quantity(&raw["logIndex"])?).ok()?,
             hash: raw["blockHash"].as_str()?.parse().ok()?,
-            _tx: raw["transactionHash"].as_str()?.parse().ok()?,
+            tx: raw["transactionHash"].as_str()?.parse().ok()?,
             at: None,
             topics: values,
             data: raw["data"]
                 .as_str()
-                .filter(|s| s.len() <= 131074)?
+                .filter(|s| {
+                    s.len() <= 131074
+                        && s.len().is_multiple_of(2)
+                        && s.strip_prefix("0x")
+                            .is_some_and(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+                })?
                 .to_owned(),
         })
     }
@@ -136,6 +148,11 @@ impl Log {
             sqrt_price: price.to_string(),
         })
     }
+}
+
+fn params(address: Address, from: i64, to: i64, filters: &[Value]) -> Value {
+    json!([{"address":[format!("{address:#x}")],"topics":filters,
+        "fromBlock":format!("0x{from:x}"),"toBlock":format!("0x{to:x}")}])
 }
 
 pub(super) struct Stream<'a> {
@@ -186,6 +203,9 @@ impl<'a> Stream<'a> {
         self.headers.insert(h.number, h);
         Ok(h)
     }
+    pub async fn head(&mut self) -> Result<i64, Error> {
+        Ok(self.header(None).await?.number)
+    }
     pub async fn pages(
         &mut self,
         mut from: i64,
@@ -198,12 +218,13 @@ impl<'a> Stream<'a> {
             let to = end.min(from + self.step - 1);
             let rows = self
                 .rpc
-                .logs(
-                    json!([{"address":[format!("{:#x}",self.address)],"topics":filters,
-                "fromBlock":format!("0x{from:x}"),"toBlock":format!("0x{to:x}")}]),
-                )
+                .logs(params(self.address, from, to, &filters))
                 .await?;
-            for row in rows.as_array().ok_or(Error::NotReady)? {
+            for row in rows
+                .as_array()
+                .filter(|a| a.len() <= 50000)
+                .ok_or(Error::NotReady)?
+            {
                 let mut log =
                     Log::parse(row, self.address, from, to, &filters).ok_or(Error::NotReady)?;
                 self.bytes = self.bytes.saturating_add(512 + log.data.len());
@@ -317,6 +338,7 @@ mod tests {
             .zip(fixture["swaps"].as_array().unwrap())
         {
             let address = raw["address"].as_str().unwrap().parse().unwrap();
+            assert_eq!(params(address, 7, 8, &filters), fixture["params"]);
             let mut log = Log::parse(raw, address, 7, 8, &filters).unwrap();
             log.at = Some(log.block * 100);
             let s = log.swap().unwrap();

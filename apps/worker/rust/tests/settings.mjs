@@ -10,6 +10,7 @@ const keys = [
   'fx',
   'pool_fee',
   'pool_history',
+  'wallet_backfill',
   'token_metadata',
   'warm_up',
   'attention_trim',

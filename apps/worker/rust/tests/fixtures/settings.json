@@ -49,6 +49,11 @@
     "blocks_per_read": 2000,
     "header_concurrency": 8
   },
+  "worker.wallet_backfill": {
+    "blocks_per_read": 2000,
+    "tokens_per_query": 32,
+    "header_concurrency": 8
+  },
   "worker.token_metadata": {
     "tick_ms": 5000,
     "batch": 60,

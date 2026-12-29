@@ -11,6 +11,7 @@ const names = [
   'fx',
   'history',
   'logs',
+  'manager',
   'multicall',
   'entropy',
   'refresh',

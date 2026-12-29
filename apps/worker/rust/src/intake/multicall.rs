@@ -229,8 +229,8 @@ impl Reader<'_> {
         .await
         .map_err(|_| Error::NotReady)
     }
-    pub(super) async fn logs(&self, filter: Value) -> Result<Value, Error> {
-        rpc_value(self.client, self.url, "eth_getLogs", json!([filter]))
+    pub(super) async fn logs(&self, params: Value) -> Result<Value, Error> {
+        rpc_value(self.client, self.url, "eth_getLogs", params)
             .await
             .map_err(|_| Error::NotReady)
     }

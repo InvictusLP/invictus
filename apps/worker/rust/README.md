@@ -16,7 +16,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Guarded Multicall runner. |
 | pool-history | Attention trim requests whole days before indexer coverage | Guarded header-verified swaps, gap planning and daily checkpoints. Older provider bars require a shared budget counter. |
 | candle-repair | Explicit range request replaces candles from retained swaps | SQL runner checks settlement and retention, locks and refolds. No production request producer found. |
-| wallet-backfill | Wallet added event rebuilds holdings and moves | Ledger, ownership intervals and fee splits from verified events. Missing RPC traversal and manager decoding. Compose omits the role. |
+| wallet-backfill | Wallet added event rebuilds holdings and moves | Guarded manager scans, header checks, ledger, ownership intervals and fee splits. Compose omits the role. |
 | position-valuation | Tick values open tick positions and removes closed valuations | SQL runner pages open holdings, values tick positions and removes closed valuations. |
 | alert-range | Tick evaluates range edges and stale pool sources | SQL runner checks edges, baselines, silence and cooldown. Adds safe pair and chain titles. |
 | alert-account | Tick checks sessions and key exports | SQL runner checks login and export events and deduplicates deliveries. |
@@ -39,7 +39,7 @@ The signer mentioned in worker documentation has no queue contract or handler.
 Build with `--features dispatch-executable`. The original `invictus-dispatch-once` remains a restricted fixture tool.
 `invictus-sql-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
 `position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge`,
-`candle-repair`, `pool-history`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
+`candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
 Startup refuses unknown roles. The three cache jobs expose `CacheRole::pass` for a caller implementing `Cache`.
 The EVM roles require a configured HTTPS RPC endpoint on at least one EVM chain. They read the
 existing `RPC_<SLUG>_<TIER>` settings in primary, secondary, free and official order and verify the chain ID.
