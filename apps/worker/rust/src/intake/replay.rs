@@ -62,10 +62,13 @@ impl Intake {
         let (Some(d0), Some(d1)) = (d0, d1) else {
             return Err(Error::NotReady);
         };
-        let rows:Vec<(String,i64,i64)>=sqlx::query_as("SELECT source,extract(epoch FROM starts_at)::bigint,
-            extract(epoch FROM ends_at)::bigint FROM market.candle_coverage
-            WHERE pool_id=$1 AND resolution='1m' AND source IN ('indexer','history') ORDER BY starts_at")
-            .bind(id).fetch_all(&self.pool).await?;
+        let rows: Vec<(String, i64, i64)> = sqlx::query_as(include_str!("coverage.sql"))
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await?;
+        if rows.len() > 8 {
+            return Err(Error::InvalidConfig);
+        }
         let epoch = |n| u64::try_from(n).map_err(|_| Error::InvalidConfig);
         let mut held = Held {
             history: vec![],

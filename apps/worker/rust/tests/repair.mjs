@@ -4,6 +4,7 @@ import { revisionOf } from '@invictus/data';
 import { createTestDatabase } from '@invictus/db/tests';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import { repairCandles } from '../../src/jobs/candle-repair/index.ts';
+import { planHistory } from '../../src/jobs/pool-history/plan.ts';
 import { storeHistory } from '../../src/jobs/pool-history/write.ts';
 import { settingDefaults } from '../../src/settings.ts';
 import { seed } from './market.mjs';
@@ -114,6 +115,46 @@ export async function compare(urlOfCluster) {
     }
     assert.deepEqual(await coverage(), target);
     assert.deepEqual(await rows(), expected);
+    // The first indexer range anchors replay. Older disjoint days and later indexer
+    // ranges cannot affect its plan, even for a pool with a long history.
+    await pool.query(
+      `INSERT INTO market.candle_coverage(pool_id,resolution,starts_at,ends_at,basis,source)
+        SELECT 1,'1m',to_timestamp($1::bigint + d*86400),to_timestamp($1::bigint + (d+1)*86400),'swap',
+          CASE WHEN d < 0 THEN 'history' ELSE 'indexer' END
+        FROM generate_series(-60,60,2) d WHERE d NOT BETWEEN 0 AND 3`,
+      [from],
+    );
+    const all = (await coverage()).filter((row) => row.resolution === '1m');
+    const expectedPlan = planHistory({
+      ownStart: all.find((row) => row.source === 'indexer').starts_at.getTime() / 1000,
+      createdAt: undefined,
+      now,
+      replayDays: 7,
+      providerDays: 0,
+      held: {
+        history: all
+          .filter((row) => row.source === 'history')
+          .map((row) => ({
+            from: row.starts_at.getTime() / 1000,
+            to: row.ends_at.getTime() / 1000,
+          })),
+        provider: [],
+      },
+    });
+    const window = (await worker.query({ text: statement('coverage'), values: [1], rowMode: 'array' })).rows;
+    assert.ok(window.length <= 8, `read ${window.length} ranges for seven days`);
+    assert.equal(window.at(-1)[0], 'indexer');
+    assert.deepEqual(
+      planHistory({
+        ownStart: Number(window.at(-1)[1]),
+        createdAt: undefined,
+        now,
+        replayDays: 7,
+        providerDays: 0,
+        held: { history: window.slice(0, -1).map(([, a, b]) => ({ from: Number(a), to: Number(b) })), provider: [] },
+      }),
+      expectedPlan,
+    );
     console.log('Pool history matched TypeScript candles, empty day, provider cuts and six joined coverage rows');
   } finally {
     await db.drop();
