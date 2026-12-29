@@ -49,6 +49,8 @@ fn valid(id: &str, row: &Value) -> bool {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
+    #[serde(rename = "indexer.evm")]
+    pub evm: HashMap<String, evm::budget::Policy>,
     #[serde(rename = "indexer.runtime")]
     pub runtime: Limits,
     #[serde(rename = "indexer.engine")]
@@ -128,6 +130,9 @@ impl Solana {
     }
 }
 impl Settings {
+    pub fn cadence(&self, id: &str) -> evm::budget::Policy {
+        self.evm.get(id).copied().unwrap_or_default()
+    }
     pub fn runner(&self, chain: i16, evm: &Evm) -> Result<runner::Settings, &'static str> {
         let e = &self.engine;
         Ok(runner::Settings {
@@ -183,6 +188,20 @@ fn resolve(
     reported: &mut BTreeSet<String>,
 ) -> Result<Snapshot, &'static str> {
     let mut result = Map::new();
+    let mut policies = rows
+        .remove("indexer.evm")
+        .map_or_else(|| Ok(serde_json::json!({})), |s| serde_json::from_str(&s))
+        .map_err(|_| "invalid indexer.evm")?;
+    let eth = policies
+        .as_object_mut()
+        .ok_or("invalid indexer.evm")?
+        .entry("eip155:1")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or("invalid Ethereum policy")?;
+    eth.entry("monthlyCalls").or_insert(Value::from(700_000));
+    eth.entry("normalMs").or_insert(Value::from(12_000));
+    result.insert("indexer.evm".into(), policies);
     for line in include_str!("bounds.txt").lines() {
         let schema: Schema = serde_json::from_str(line).map_err(|_| "invalid settings registry")?;
         let id = schema.id;
@@ -201,8 +220,16 @@ fn resolve(
         result.insert(id, value);
     }
     let values = Value::Object(result);
-    let settings =
+    let settings: Settings =
         serde_json::from_value(values.clone()).map_err(|_| "invalid settings registry")?;
+    if settings.evm.iter().any(|(id, p)| {
+        !p.valid()
+            || evm::plan(id).is_err()
+            || p.max_range
+                .is_some_and(|n| n.get() > settings.engine.ring_size.get() as u64)
+    }) {
+        return Err("invalid indexer.evm policy");
+    }
     Ok(Snapshot { settings, values })
 }
 pub async fn load(
@@ -210,13 +237,82 @@ pub async fn load(
     reported: &mut BTreeSet<String>,
 ) -> Result<Snapshot, &'static str> {
     let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN ('indexer.runtime','indexer.audit','indexer.engine','indexer.follow','indexer.solana')")
+        sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN ('indexer.runtime','indexer.audit','indexer.engine','indexer.follow','indexer.solana','indexer.evm')")
             .fetch_all(db)
             .await
             .map_err(|_| "settings read failed")?;
     resolve(rows.into_iter().collect(), reported)
 }
 
+#[test]
+fn partial_ethereum_settings_preserve_cadence_and_validate_free_node_limits() {
+    let resolve_one = |value: &str| {
+        resolve(
+            HashMap::from([("indexer.evm".into(), value.to_owned())]),
+            &mut BTreeSet::new(),
+        )
+    };
+    let s = resolve_one(r#"{"eip155:1":{"batchSize":2,"maxRange":12,"burst":4}}"#)
+        .unwrap()
+        .settings;
+    let p = s.cadence("eip155:1");
+    assert_eq!(
+        (
+            p.batch_size,
+            p.max_range.unwrap().get(),
+            p.burst,
+            p.normal_ms,
+            p.monthly_calls
+        ),
+        (2, 12, 4, 12000, 700000)
+    );
+    assert!(resolve_one(r#"{"eip155:1":{"batchSize":4}}"#).is_err());
+    assert!(resolve_one(r#"{"eip155:1":{"requestMs":2001}}"#).is_err());
+}
+#[test]
+fn six_chain_budget_includes_headers_logs_audit_and_retries() {
+    let settings = resolve(HashMap::new(), &mut BTreeSet::new())
+        .unwrap()
+        .settings;
+    let mut total = 0;
+    for chain in include_str!("chains.txt")
+        .lines()
+        .map(|s| serde_json::from_str::<super::env::Chain>(s).unwrap())
+        .filter(|c| c.evm.is_some())
+    {
+        let p = settings.cadence(&chain.id);
+        assert!(p.valid());
+        assert_eq!(p.period(true, true), 1000);
+        assert_eq!(
+            p.period(false, false),
+            if chain.id == "eip155:1" { 12000 } else { 4000 }
+        );
+        assert!(p.period(false, true) > p.normal_ms);
+        // Simulate a permanently watched chain competing with audit, retry and
+        // contract reads. No packet can spend more than the available credit.
+        let shared = evm::budget::Bucket::new(chain.id.clone(), p);
+        let mut b = shared.lock().unwrap();
+        let start = std::time::Instant::now();
+        let mut calls = 0;
+        let mut now = 0;
+        let mut packet = 0;
+        while now < 30 * 86400 * 1000 {
+            let cost = [1, 1, 1, 2, 3][packet % 5];
+            let wait = b.charge(cost, start + std::time::Duration::from_millis(now));
+            if wait == 0 {
+                calls += cost;
+                packet += 1;
+            } else {
+                now += wait;
+            }
+        }
+        assert!((p.monthly_calls..=p.monthly_calls + p.burst).contains(&calls));
+        println!("{} ceiling {}", chain.id, p.monthly_calls + p.burst);
+        total += p.monthly_calls + p.burst;
+    }
+    assert_eq!(total, 6_950_144);
+    assert!(total < 7_000_000);
+}
 #[test]
 fn missing_invalid_and_partial_rows() {
     let mut warnings = BTreeSet::new();

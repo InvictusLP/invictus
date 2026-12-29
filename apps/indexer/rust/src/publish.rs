@@ -15,6 +15,10 @@ const INTERVALS: [&str; 11] = [
 pub type Command = Vec<String>;
 pub type Debts = BTreeMap<i64, Option<u64>>;
 pub trait Port {
+    /// Recheck attention before a long sleep ends. Zero means poll now.
+    fn wait_ms(&mut self, base: u64, _empty: bool, _now: u64, elapsed: u64) -> u64 {
+        base.saturating_sub(elapsed)
+    }
     fn enabled(&self) -> bool {
         true
     }

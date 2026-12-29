@@ -11,6 +11,8 @@ use settings::Settings;
 use std::sync::atomic::AtomicU64;
 type Result<T> = std::result::Result<T, Error>;
 pub(super) struct Worker {
+    pub bucket: Option<budget::Shared>,
+    pub client: Option<redis::Client>,
     pub route: env::Route,
     pub chain: i16,
     pub ready: Arc<AtomicBool>,
@@ -19,7 +21,7 @@ pub(super) struct Worker {
     pub holder: String,
     pub name: String,
     pub clock: Clock,
-    pub cache: Cache,
+    pub cache: Option<Shared>,
     pub executor: Handle,
     pub settings: watch::Receiver<Arc<Settings>>,
     pub stop: Arc<AtomicBool>,
@@ -85,34 +87,51 @@ impl Worker {
         Ok(())
     }
     async fn evm(&self, evm: &env::Evm, s: &Settings, scope: &str) -> Result<()> {
+        let p = s.cadence(&self.route.chain.id);
+        let bucket = self.bucket.as_ref().ok_or("missing chain budget")?;
+        bucket
+            .lock()
+            .map_err(|_| "bucket unavailable")?
+            .configure(p);
+        let metered =
+            |rpc: Rpc| rpc.metered(self.executor.clone(), p, bucket.clone(), self.stop.clone());
+        let max = p.max_range.unwrap_or(evm.max);
         let plan = plan(&self.route.chain.id).map_err(|_| "unknown deployment")?;
         let mut live = Source::new(
-            vec![self.rpc(
+            vec![metered(self.rpc(
                 &self.route.live,
                 false,
                 s.follow.header_concurrency,
                 s.follow.reread_concurrency,
-            )],
+            ))],
             plan.live,
-            evm.max.get(),
+            max.get(),
             s.engine.ring_size,
         )
-        .map_err(|_| "invalid live source")?;
+        .map_err(|_| "invalid live source")?
+        .sparse();
         let mut audit = Source::new(
-            vec![self.rpc(
+            vec![metered(self.rpc(
                 &self.route.audit,
                 true,
                 s.audit.header_concurrency,
                 s.audit.receipt_concurrency,
-            )],
+            ))],
             plan.audit,
             s.policy(evm).span.get(),
             4000.try_into().map_err(|_| "invalid audit ring")?,
         )
-        .map_err(|_| "invalid audit source")?;
-        let settings = s.runner(self.chain, evm)?;
-        let mut cache = self.cache.clone();
-        cache.1 = s.engine.pipeline_batch.get();
+        .map_err(|_| "invalid audit source")?
+        .sparse();
+        let mut settings = s.runner(self.chain, evm)?;
+        settings.max_span = max;
+        let mut cache = Cache(self.cache.clone(), s.engine.pipeline_batch.get(), None);
+        cache.2 = Some(attention::Watch::new(
+            self.client.clone(),
+            format!("{}:att:hot:{}", self.name, self.route.chain.id),
+            p,
+            bucket.clone(),
+        ));
         let mut work = self.work.acquire().await?;
         let databases = Databases {
             work: &mut work,

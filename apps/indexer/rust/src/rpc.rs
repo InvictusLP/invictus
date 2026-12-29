@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 use tokio::runtime::Handle;
+mod transport;
 
 type Result<T> = std::result::Result<T, Failure>;
 type Pending = mpsc::Receiver<std::result::Result<Arc<Response>, Error>>;
@@ -20,6 +21,7 @@ struct Circuit {
 }
 #[derive(Clone)]
 pub struct Operator {
+    route: Option<transport::Route>,
     id: String,
     url: String,
     disabled: u64,
@@ -38,6 +40,7 @@ impl Operator {
             return Err("invalid operator");
         }
         Ok(Self {
+            route: None,
             id,
             url,
             disabled: 0,
@@ -91,6 +94,7 @@ pub struct Rpc {
     send: SendRequest,
     now: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
+#[derive(Clone, Copy)]
 enum Fault {
     Provider,
     Refused,
@@ -137,35 +141,45 @@ fn envelope(
         if method == "getSignaturesForAddress" && code == -32016 {
             return Err(Lag);
         }
-        let mentions = |words: &[&str]| words.iter().any(|s| message.contains(s));
-        return Err(
-            if matches!(code, 3 | -32600 | -32602 | -32700)
-                || mentions(&["revert", "out of gas", "gas required exceeds"])
-            {
-                Refused
-            } else if mentions(&[
-                "unauthorised",
-                "unauthorized",
-                "forbidden",
-                "invalid key",
-                "api key",
-                "quota",
-                "credits",
-                "payment required",
-                "out of cu",
-                "out of compute",
-                "max usage",
-                "usage limit",
-            ]) {
-                Fatal
-            } else if matches!(code, -32601 | -32004) {
-                Shed(900_000)
-            } else {
-                Provider
-            },
-        );
+        return Err(classify(code, &message));
     }
     body.get_mut("result").map(Value::take).ok_or(Provider)
+}
+fn classify(code: i64, message: &str) -> Fault {
+    use Fault::*;
+    let mentions = |words: &[&str]| words.iter().any(|s| message.contains(s));
+    if matches!(code, 3 | -32600 | -32602 | -32700 | -32005)
+        || mentions(&[
+            "revert",
+            "out of gas",
+            "gas required exceeds",
+            "too many results",
+            "query returned more than",
+            "response size",
+            "block range",
+        ])
+    {
+        Refused
+    } else if mentions(&[
+        "unauthorised",
+        "unauthorized",
+        "forbidden",
+        "invalid key",
+        "api key",
+        "quota",
+        "credits",
+        "payment required",
+        "out of cu",
+        "out of compute",
+        "max usage",
+        "usage limit",
+    ]) {
+        Fatal
+    } else if matches!(code, -32601 | -32004) {
+        Shed(900_000)
+    } else {
+        Provider
+    }
 }
 impl Rpc {
     pub fn guarded(
@@ -236,31 +250,48 @@ impl Rpc {
                 };
                 let (chunk, next) = rest.split_at(rest.len().min(width));
                 rest = next;
-                let pending = chunk
-                    .iter()
-                    .map(|&i| {
-                        let mut request =
-                            Request::get(&node.url, &["application/json", "application/json-rpc"]);
-                        request.max_bytes = 64 << 20;
-                        request.timeout = Duration::from_secs(12);
-                        request.max_redirects = 0;
-                        request
-                            .headers
-                            .push(("content-type".into(), "application/json".into()));
-                        request.body = Some(
-                            json!({"jsonrpc":"2.0","id":0,"method":method,"params":inputs[i]})
-                                .to_string(),
-                        );
-                        (i, (self.send)(request))
-                    })
-                    .collect::<Vec<_>>();
-                for (i, rx) in pending {
-                    let answer = match rx.recv_timeout(Duration::from_secs(12)) {
-                        Ok(Ok(r)) => envelope(&r, method, &inputs[i])
-                            .and_then(|v| parse(i, &v).map_err(|_| Fault::Provider)),
-                        Ok(Err(Error::TooLarge)) if class == 1 => Err(Fault::Refused),
-                        _ => Err(Fault::Provider),
-                    };
+                let answers = if let Some(route) = &node.route {
+                    route.send(method, chunk.iter().map(|&i| inputs[i].clone()).collect())
+                } else {
+                    let pending = chunk
+                        .iter()
+                        .map(|&i| {
+                            let mut request = Request::get(
+                                &node.url,
+                                &["application/json", "application/json-rpc"],
+                            );
+                            request.max_bytes = 64 << 20;
+                            request.timeout = Duration::from_secs(12);
+                            request.max_redirects = 0;
+                            request
+                                .headers
+                                .push(("content-type".into(), "application/json".into()));
+                            request.body = Some(
+                                json!({"jsonrpc":"2.0","id":0,"method":method,"params":inputs[i]})
+                                    .to_string(),
+                            );
+                            (i, (self.send)(request))
+                        })
+                        .collect::<Vec<_>>();
+                    pending
+                        .into_iter()
+                        .map(|(i, rx)| match rx.recv_timeout(Duration::from_secs(12)) {
+                            Ok(Ok(r)) => envelope(&r, method, &inputs[i]),
+                            Ok(Err(Error::TooLarge)) if class == 1 => Err(Fault::Refused),
+                            _ => Err(Fault::Provider),
+                        })
+                        .collect()
+                };
+                for (&i, answer) in chunk.iter().zip(answers) {
+                    let answer = answer.and_then(|v| {
+                        parse(i, &v).map_err(|e| {
+                            if e == Failure::TooLarge {
+                                Fault::Refused
+                            } else {
+                                Fault::Provider
+                            }
+                        })
+                    });
                     let now = (self.now)();
                     match answer {
                         Ok(value) => {

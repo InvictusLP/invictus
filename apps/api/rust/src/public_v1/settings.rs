@@ -295,6 +295,10 @@ impl Setting for Runtime {
 }
 
 pub(super) struct Values {
+    #[cfg(feature = "public-runtime")]
+    pub(super) live: super::live::Limits,
+    #[cfg(feature = "public-runtime")]
+    pub(super) attention: super::live::Attention,
     pub(super) runtime: Runtime,
     pub(super) idempotency: Idempotency,
     pub(super) alerts: Alerts,
@@ -319,6 +323,10 @@ impl Values {
             })
         }
         Self {
+            #[cfg(feature = "public-runtime")]
+            live: one(rows, report),
+            #[cfg(feature = "public-runtime")]
+            attention: one(rows, report),
             runtime: one(rows, report),
             idempotency: one(rows, report),
             alerts: one(rows, report),
@@ -417,6 +425,10 @@ mod tests {
         assert_eq!(
             reported,
             [
+                #[cfg(feature = "public-runtime")]
+                "api.live",
+                #[cfg(feature = "public-runtime")]
+                "api.attention",
                 "api.runtime",
                 "api.idempotency",
                 "api.alerts",
