@@ -944,8 +944,7 @@ impl Worker {
         if matches!(kind, "pool-history" | "wallet-backfill") {
             if let Some(job) = queue.claim(kind, ttl, stop).await? {
                 let result = if kind == "wallet-backfill" {
-                    // The indexer finds the wallet's positions; each then becomes due below.
-                    queue.backfill(&job, &[]).await
+                    queue.wallet_added(&job).await
                 } else {
                     logs::replay(
                         queue,

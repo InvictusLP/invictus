@@ -18,7 +18,6 @@ const names = [
   'sanctions',
   'settings',
   'token-facts',
-  'wallet',
   'warm',
 ];
 for (const name of names) {

@@ -13,6 +13,30 @@ struct Feed {
     decimals: u8,
 }
 
+/// A token's dollar price at a past time, from its feed's state then, in units of 10^-18. None where the feed had no fresh
+/// answer. `Err` when no configured chain can say.
+pub(in crate::intake) struct Feeds(Vec<Feed>);
+impl Feeds {
+    pub fn new() -> Result<Self, Error> {
+        serde_json::from_str(include_str!("feeds.json"))
+            .map(Self)
+            .map_err(|_| Error::InvalidConfig)
+    }
+    /// The feed's chain and address.
+    pub fn of(&self, slug: &str) -> Option<(&str, &str)> {
+        let feed = self.0.iter().find(|f| f.slug == slug)?;
+        Some((&feed.chain, &feed.address))
+    }
+    pub fn units(&self, slug: &str, round: Option<Vec<u8>>, at: i64) -> Option<String> {
+        let feed = self.0.iter().find(|f| f.slug == slug)?;
+        let row = observation(feed, &round?, at)?;
+        let zeros = usize::from(18u8.checked_sub(feed.decimals)?);
+        Some(format!("{}{}", row["units"].as_str()?, "0".repeat(zeros)))
+    }
+}
+/// `latestRoundData()`.
+pub(in crate::intake) const ROUND: &str = "0xfeaf968c";
+
 fn observation(feed: &Feed, data: &[u8], now: i64) -> Option<Value> {
     if data.len() != 160
         || data[..22].iter().any(|&v| v != 0)
@@ -54,7 +78,7 @@ pub(in crate::intake) async fn read(
         let calls = selected
             .iter()
             .flat_map(|f| {
-                ["0x313ce567", "0xfeaf968c"].map(|selector| refresh::Member {
+                ["0x313ce567", ROUND].map(|selector| refresh::Member {
                     target: f.address.clone(),
                     call_data: selector.into(),
                 })
@@ -207,5 +231,16 @@ mod tests {
             assert!(bad.is_none());
         }
         assert!(observation(f, &[1; 159], 100000).is_none());
+        let known = Feeds::new().unwrap();
+        let mut data = vec![0; 160];
+        data[31] = 3;
+        data[56..64].copy_from_slice(&99_500_000u64.to_be_bytes());
+        data[120..128].copy_from_slice(&99_999u64.to_be_bytes());
+        data[159] = 3;
+        let units = |at| known.units("usdc", Some(data.clone()), at);
+        assert_eq!(units(100_000).as_deref(), Some("995000000000000000"));
+        assert_eq!(units(99_998), None);
+        assert_eq!(known.units("usdc", None, 100_000), None);
+        assert!(known.of("eth").is_some() && known.of("pepe").is_none());
     }
 }

@@ -19,9 +19,19 @@ export async function compare(urlOfCluster, binary) {
     await pool.query(`
       INSERT INTO dex.contracts (deployment_id, vm, role, address)
         VALUES (1, 'evm', 'position_manager', decode(repeat('c3', 20), 'hex'));
+      -- Token 1 wraps a canonical coin; token 2 has no feed. No decimals, so the amounts stay readable.
+      INSERT INTO asset.groups (slug, name, class) VALUES ('eth', 'Ether', 'native');
+      INSERT INTO asset.tokens (chain_no, vm, standard, decimals, group_id, issuance)
+        SELECT 1, 'evm', 'native', 0, group_id, 'canonical' FROM asset.groups;
+      UPDATE asset.tokens SET decimals = 0;
+      UPDATE asset.tokens SET equivalent_id = 3, equivalence = 'wrapper' WHERE token_id = 1;
       INSERT INTO market.positions (chain_no, variant_id, position_model, pool_id, position_ref, owner, status, range_lower,
           range_upper, liquidity, block_number)
         VALUES (1, 1, 'nft', 1, decode('0123', 'hex'), decode(repeat('04', 20), 'hex'), 'open', -60, 60, 50, 200);
+      -- Burned before anyone read it.
+      INSERT INTO market.positions (chain_no, variant_id, position_model, pool_id, position_ref, owner, status, range_lower,
+          range_upper, liquidity, block_number, closed_at)
+        VALUES (1, 1, 'nft', 1, decode('0124', 'hex'), decode(repeat('04', 20), 'hex'), 'closed', -60, 60, 0, 200, now());
       INSERT INTO users.principals (id) VALUES ('${user}');
       -- One principal with two wallets, so a move between them is one holding ended and one begun.
       INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin) VALUES
@@ -35,10 +45,14 @@ export async function compare(urlOfCluster, binary) {
       BEGIN
         IF step = 'due' THEN
           UPDATE market.position_histories SET due_at = now();
+        ELSIF step = 'only' THEN
+          DELETE FROM market.positions WHERE position_ref = decode('0124', 'hex');
         ELSIF step = 'changed' THEN
           UPDATE market.positions SET owner = decode(repeat('05', 20), 'hex'), liquidity = 31, revision = revision + 1;
+        ELSIF step = 'emptied' THEN
+          UPDATE market.positions SET liquidity = 0, revision = revision + 1;
         ELSIF step = 'burned' THEN
-          UPDATE market.positions SET status = 'closed', liquidity = 0, closed_at = now(), revision = revision + 1;
+          UPDATE market.positions SET status = 'closed', closed_at = now(), revision = revision + 1;
         END IF;
       END $$;
       GRANT USAGE ON SCHEMA public TO history_worker;
