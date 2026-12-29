@@ -19,6 +19,9 @@ pub struct Service {
 
 fn defaults() -> Value {
     json!({
+        "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
+        "worker.discover":{"tick_ms":15000,"batch":500,"k":100},
+        "worker.attention_trim":{"tick_ms":60000,"batch":500},
         "worker.outbox":{"poll_ms":500,"batch":500,"rebuild_window_s":86400},
         "worker.lease":{"ttl_ms":15000,"renew_ms":5000,"drain_ms":10000},
         "worker.position_valuation":{"tick_s":60,"batch":500},
@@ -55,6 +58,10 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
     default.keys().all(|field| {
         let (lo, hi) = match field.as_str() {
             "batch" if key == "worker.idempotency_purge" => (1, 100000),
+            "k" => (1, 500),
+            "max_pools" => (1, 1000000),
+            "concurrency" => (1, 64),
+            "batch" if matches!(key, "worker.attention_trim" | "worker.discover") => (1, 1000),
             "batch" => (1, 5000),
             "max_lines" => (1, 100),
             "swap_days" => (2, 30),
@@ -86,6 +93,128 @@ pub(crate) fn drain_ms(raw: &str) -> Result<i32, Error> {
     )
 }
 
+async fn read_settings(queue: &Intake) -> Result<Value, Error> {
+    let mut settings = defaults();
+    let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
+         'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+    for (k, raw) in rows {
+        let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
+        if valid(&k, &settings[&k], &value) {
+            settings[k] = value;
+        }
+    }
+
+    Ok(settings)
+}
+
+#[derive(Clone, Copy)]
+pub enum CacheRole {
+    WarmUp,
+    Discover,
+    AttentionTrim,
+}
+
+impl CacheRole {
+    /// Schedule per enabled chain, including chains without an RPC endpoint. A cache
+    /// transport must be supplied explicitly. A pass admits at most one job.
+    pub async fn pass(
+        self,
+        queue: &Intake,
+        env: &str,
+        now_ms: i64,
+        stop: &DrainCancellation,
+        cache: &mut impl Cache,
+    ) -> Result<(), Error> {
+        if stop.stop_requested() {
+            return Ok(());
+        }
+        if !matches!(env, "local" | "staging" | "production") {
+            return Err(Error::InvalidConfig);
+        }
+        let settings = read_settings(queue).await?;
+        let kind = match self {
+            Self::WarmUp => "warm-up",
+            Self::Discover => "discover",
+            Self::AttentionTrim => "attention-trim",
+        };
+        let cfg = &settings[format!("worker.{}", kind.replace('-', "_"))];
+        let every = i64::from(number(cfg, "tick_ms")?);
+        let scopes: Vec<String> = match self {
+            Self::WarmUp => vec![String::new()],
+            _ => {
+                sqlx::query_scalar(
+                    "SELECT caip2 FROM network.chains WHERE enabled ORDER BY chain_no",
+                )
+                .fetch_all(&queue.pool)
+                .await?
+            }
+        };
+        let mut created = false;
+        for scope in scopes {
+            if stop.stop_requested() {
+                return Ok(());
+            }
+            created |= queue
+                .enqueue(&Request::tick(kind, &scope, now_ms, every)?)
+                .await?;
+        }
+        if created {
+            sqlx::query("SELECT worker_job.sweep($1,1000)")
+                .bind(kind)
+                .execute(&queue.pool)
+                .await?;
+        }
+        let Some(job) = queue
+            .claim(kind, number(&settings["worker.lease"], "ttl_ms")?, stop)
+            .await?
+        else {
+            return Ok(());
+        };
+        let batch = number(cfg, "batch")?;
+        let pass = attention::Pass {
+            env,
+            now_ms,
+            batch: batch as usize,
+            stop,
+        };
+        let result = match self {
+            Self::WarmUp => queue
+                .warm_up(
+                    &job,
+                    env,
+                    warm::Settings {
+                        batch,
+                        concurrency: number(cfg, "concurrency")? as usize,
+                        max_pools: number(cfg, "max_pools")?,
+                    },
+                    stop,
+                    cache,
+                )
+                .await
+                .map(|_| ()),
+            Self::Discover => queue
+                .discover(&job, &pass, number(cfg, "k")? as usize, every, cache)
+                .await
+                .map(|_| ()),
+            Self::AttentionTrim => queue.attention_trim(&job, &pass, cache).await.map(|_| ()),
+        };
+        settle(queue, &job, result).await
+    }
+}
+
+async fn settle(queue: &Intake, job: &queue::Job, result: Result<(), Error>) -> Result<(), Error> {
+    if let Err(error) = result {
+        match error {
+            Error::NotOwner | Error::ReceiptNotRecorded => return Err(error),
+            Error::InvalidConfig => queue.fail(job, Failure::InvalidPayload).await?,
+            _ => queue.fail(job, Failure::Storage).await?,
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 impl Service {
     pub fn new(list: &str) -> Result<Self, Error> {
         let mut roles = Vec::new();
@@ -109,16 +238,7 @@ impl Service {
         now_ms: i64,
         stop: &DrainCancellation,
     ) -> Result<Duration, Error> {
-        let mut settings = defaults();
-        let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
-         'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair')").fetch_all(&queue.pool).await?;
-        for (k, raw) in rows {
-            let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
-            if valid(&k, &settings[&k], &value) {
-                settings[k] = value;
-            }
-        }
+        let settings = read_settings(queue).await?;
         let ttl = number(&settings["worker.lease"], "ttl_ms")?;
         for &kind in &self.roles {
             if stop.stop_requested() {
@@ -141,15 +261,7 @@ impl Service {
                 continue;
             };
             let result = execute(queue, &job, now_ms, cfg).await;
-            if let Err(error) = result {
-                // A stale lease or lost ownership cannot publish any disposition.
-                match error {
-                    Error::NotOwner | Error::ReceiptNotRecorded => return Err(error),
-                    Error::InvalidConfig => queue.fail(&job, Failure::InvalidPayload).await?,
-                    _ => queue.fail(&job, Failure::Storage).await?,
-                }
-                return Err(error);
-            }
+            settle(queue, &job, result).await?;
         }
         Ok(Duration::from_millis(
             number(&settings["worker.outbox"], "poll_ms")? as u64,

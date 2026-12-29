@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createTestDatabase } from '@invictus/db/tests';
+import { seed } from './market.mjs';
 
 export async function compare(urlOfCluster, binary) {
   const db = await createTestDatabase(urlOfCluster);
@@ -10,6 +11,11 @@ export async function compare(urlOfCluster, binary) {
     const name = url.pathname.slice(1);
     if (!/^t_[0-9a-f]{32}$/.test(name) || !['127.0.0.1', 'localhost'].includes(url.hostname))
       throw new Error('expected isolated local database');
+    const pool = db.pool();
+    await seed(pool);
+    await pool.query(
+      'INSERT INTO market.pool_state(pool_id,block_number,block_time,tick,revision) VALUES (1,2,now(),0,9007199254740993)',
+    );
     const nonce = randomBytes(16).toString('hex');
     await db.pool().query(`
       CREATE ROLE queue_fixture_worker LOGIN IN ROLE worker PASSWORD '${nonce}';

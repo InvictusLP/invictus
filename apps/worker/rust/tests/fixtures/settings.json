@@ -9,6 +9,21 @@
     "poll_ms": 500,
     "rebuild_window_s": 86400
   },
+  "worker.warm_up": {
+    "tick_ms": 10000,
+    "batch": 500,
+    "concurrency": 8,
+    "max_pools": 50000
+  },
+  "worker.attention_trim": {
+    "tick_ms": 60000,
+    "batch": 500
+  },
+  "worker.discover": {
+    "tick_ms": 15000,
+    "k": 100,
+    "batch": 500
+  },
   "worker.candle_repair": {
     "swap_days": 30,
     "lower_days": 7,

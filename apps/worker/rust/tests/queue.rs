@@ -135,5 +135,71 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
         .await
         .unwrap();
     assert_eq!(n, 5);
+    use invictus_rust_worker::intake::service::CacheRole;
+    let mut cache = FakeCache::default();
+    for _ in 0..2 {
+        for role in [
+            CacheRole::WarmUp,
+            CacheRole::AttentionTrim,
+            CacheRole::Discover,
+        ] {
+            role.pass(
+                &queue,
+                "local",
+                1_800_000_000_000,
+                &DrainCancellation::new(),
+                &mut cache,
+            )
+            .await
+            .unwrap();
+        }
+    }
+    assert_eq!(cache.warm, 1);
+    assert_eq!(cache.pages, 8);
+    assert_eq!(cache.trims, 3);
+    let history: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM worker_job.jobs WHERE kind='pool-history' AND state='queued'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, 1);
     pool.close().await;
+}
+
+#[derive(Default)]
+struct FakeCache {
+    warm: usize,
+    pages: usize,
+    trims: usize,
+}
+impl invictus_rust_worker::intake::Cache for FakeCache {
+    async fn command(&mut self, args: Vec<String>) -> Result<serde_json::Value, Error> {
+        use serde_json::json;
+        match args[0].as_str() {
+            "GET" => Ok(json!(null)),
+            "SET" => {
+                if args[1].contains(":discover:") {
+                    self.pages += 1;
+                }
+                Ok(json!("OK"))
+            }
+            "EVAL" => {
+                assert_eq!(args[5], "ready");
+                Ok(json!(1))
+            }
+            "ZRANGEBYSCORE" => Ok(json!(["1"])),
+            "ZREMRANGEBYSCORE" => {
+                self.trims += 1;
+                Ok(json!(0))
+            }
+            _ => Err(Error::InvalidConfig),
+        }
+    }
+    async fn pipeline(&mut self, calls: Vec<Vec<String>>) -> Result<Vec<serde_json::Value>, Error> {
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0][7], "0009007199254740993");
+        self.warm += 1;
+        Ok(vec![serde_json::json!(1)])
+    }
 }
