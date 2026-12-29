@@ -1,16 +1,21 @@
-//! Default-off public runtime with one admitted, CA-pinned reader connection, and with a pool of the role that writes an
+//! Default-off public runtime with admitted, CA-pinned reader connections, and with a pool of the role that writes an
 //! account's rows when one is named. Without it every operation of an account answers 501.
 use std::{
     env,
     fs::{File, symlink_metadata},
-    io::Read,
-    net::{IpAddr, Ipv4Addr, SocketAddr},
+    future::IntoFuture,
+    io::{Read, Write as _},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream},
     path::Path,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
 use axum::{
+    Router,
     extract::{self, ConnectInfo, Request},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{Next, from_fn_with_state},
@@ -29,7 +34,7 @@ use sqlx::{
 };
 use tokio::{
     net::TcpListener,
-    sync::Mutex,
+    sync::{Mutex, MutexGuard, watch},
     task::JoinHandle,
     time::{sleep, timeout},
 };
@@ -38,8 +43,7 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::{
     Accounts, Client, Privy, REFUSE_FILTERING, REQUEST_LIMIT, ReadError, SET_READ_ONLY,
-    SET_STATEMENT_TIMEOUT, State, Store, Turnstile, Vendor, routes, serve, settings::Settings,
-    web_origin,
+    SET_STATEMENT_TIMEOUT, Store, Turnstile, Vendor, routes, serve, settings::Settings, web_origin,
 };
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(2);
@@ -47,6 +51,7 @@ const RECONNECT_DELAY: Duration = Duration::from_secs(1);
 const MAX_CA_BYTES: u64 = 64 * 1024;
 const MAX_PASSWORD_BYTES: u64 = 4 * 1024;
 const PRIVILEGES: &str = include_str!("reader_privileges.sql");
+const READERS: usize = 10;
 const WRITERS: u32 = 10;
 /// A login of its own that is a member of `api` and of nothing else, bound by every row policy, over TLS.
 const MAY_WRITE: &str = "
@@ -62,6 +67,7 @@ pub enum StartupError {
     ReaderUnavailable,
     WriterUnavailable,
     ListenFailed,
+    DrainTimedOut,
 }
 
 impl StartupError {
@@ -70,7 +76,8 @@ impl StartupError {
             Self::InvalidSettings => "invalid public runtime settings",
             Self::ReaderUnavailable => "verified readonly database unavailable",
             Self::WriterUnavailable => "verified account database unavailable",
-            Self::ListenFailed => "public loopback listener unavailable",
+            Self::ListenFailed => "listener unavailable",
+            Self::DrainTimedOut => "stopped with answers unsent",
         }
     }
 }
@@ -90,12 +97,26 @@ impl From<tokio_postgres::Error> for ReadError {
 
 #[derive(Clone)]
 pub(super) struct Reader {
-    pub(super) client: Arc<Mutex<Connection>>,
+    connections: Arc<[Mutex<Connection>]>,
+    /// Whose turn it is to be waited for when all are taken.
+    turn: Arc<AtomicUsize>,
     user: Arc<str>,
     database: Arc<str>,
 }
 
 impl Reader {
+    /// A connection no other read holds, else the next one to be free of those taken in turn.
+    pub(super) async fn connection(&self) -> MutexGuard<'_, Connection> {
+        let free = self.connections.iter().find_map(|one| one.try_lock().ok());
+        match free {
+            Some(connection) => connection,
+            None => {
+                let turn = self.turn.fetch_add(1, Ordering::Relaxed) % self.connections.len();
+                self.connections[turn].lock().await
+            }
+        }
+    }
+
     pub(super) async fn transaction<'a>(
         &self,
         client: &'a mut Connection,
@@ -115,7 +136,7 @@ impl Reader {
     }
 
     async fn ready(&self) -> Result<(), ReadError> {
-        let mut client = self.client.lock().await;
+        let mut client = self.connection().await;
         self.check(&mut client).await
     }
 
@@ -225,7 +246,8 @@ impl Connector {
         ))
     }
 
-    async fn maintain(self, reader: Reader, mut driver: JoinHandle<()>) {
+    /// Replaces the connection `at` whenever it ends.
+    async fn maintain(self: Arc<Self>, reader: Reader, at: usize, mut driver: JoinHandle<()>) {
         loop {
             let _ = driver.await;
             // One retry loop owns replacement; requests neither wait for nor initiate retries.
@@ -242,7 +264,7 @@ impl Connector {
                     candidate_driver.abort();
                     continue;
                 }
-                *reader.client.lock().await = candidate;
+                *reader.connections[at].lock().await = candidate;
                 driver = candidate_driver;
                 break;
             }
@@ -325,26 +347,34 @@ async fn connect(database: &Database) -> Result<Reader, StartupError> {
     if let Some(addr) = database.addr {
         config.hostaddr(addr);
     }
-    let connector = Connector {
+    let connector = Arc::new(Connector {
         config,
         tls: MakeRustlsConnect::new(tls),
-    };
-    let (client, driver) = connector.open().await?;
+    });
+    let (mut connections, mut drivers) = (Vec::new(), Vec::new());
+    for _ in 0..READERS {
+        let (connection, driver) = connector.open().await?;
+        connections.push(Mutex::new(connection));
+        drivers.push(driver);
+    }
     let reader = Reader {
-        client: Arc::new(Mutex::new(client)),
+        connections: connections.into(),
+        turn: Arc::default(),
         user: user.into(),
         database: database.name.as_str().into(),
     };
     if !ready(&reader).await {
-        driver.abort();
         return Err(StartupError::ReaderUnavailable);
     }
-    tokio::spawn(connector.maintain(reader.clone(), driver));
+    for (at, driver) in drivers.into_iter().enumerate() {
+        tokio::spawn(Arc::clone(&connector).maintain(reader.clone(), at, driver));
+    }
     Ok(reader)
 }
 
 /// The pool that reads and writes an account's rows. Its certificate and host name are verified against the same CA as
-/// the reader's, but `sqlx` also trusts the roots of the operating system: an image should hold none.
+/// the reader's. `sqlx` also trusts the public roots of the operating system, which calls to the vendor need, so this is no
+/// pin: a public certificate for the database's name would pass.
 async fn writer(database: &Database, user: String) -> Result<PgPool, StartupError> {
     // `sqlx` takes what is not said here from libpq's variables.
     if env::vars_os().any(|(name, _)| name.as_encoded_bytes().starts_with(b"PG")) {
@@ -449,37 +479,109 @@ fn health(status: StatusCode) -> Response {
     response
 }
 
-async fn readiness(extract::State(state): extract::State<State>) -> Response {
-    let admitted = match state.store {
-        Store::Pinned(reader) => ready(&reader).await,
-        Store::Sqlx(_) => false,
+/// What the private listener tells a supervisor.
+#[derive(Clone)]
+struct Probe {
+    reader: Reader,
+    writer: Option<PgPool>,
+    is_draining: Arc<AtomicBool>,
+}
+
+async fn readiness(extract::State(probe): extract::State<Probe>) -> Response {
+    let writes = async {
+        let Some(writer) = &probe.writer else {
+            return true;
+        };
+        let answer = sqlx::query("SELECT 1").execute(writer);
+        matches!(timeout(REQUEST_LIMIT, answer).await, Ok(Ok(_)))
     };
-    let writes = match state.accounts {
-        Some(accounts) => {
-            let answer = sqlx::query("SELECT 1").execute(&accounts.writer);
-            matches!(timeout(REQUEST_LIMIT, answer).await, Ok(Ok(_)))
-        }
-        None => true,
-    };
-    health(if admitted && writes {
+    let is_ready =
+        !probe.is_draining.load(Ordering::Acquire) && ready(&probe.reader).await && writes.await;
+    health(if is_ready {
         StatusCode::NO_CONTENT
     } else {
         StatusCode::SERVICE_UNAVAILABLE
     })
 }
 
-/// Construct the feature-gated local ingress. Deployments must review their own edge/routing.
+/// An address to listen on, by the variables of its host and port.
+fn listen_on(host: (&str, IpAddr), port: (&str, Option<u16>)) -> Result<SocketAddr, StartupError> {
+    let host = match optional(host.0)? {
+        Some(text) => text.parse().map_err(|_| StartupError::InvalidSettings)?,
+        None => host.1,
+    };
+    let port = match (optional(port.0)?, port.1) {
+        (Some(text), _) => text.parse().map_err(|_| StartupError::InvalidSettings)?,
+        (None, Some(port)) => port,
+        (None, None) => return Err(StartupError::InvalidSettings),
+    };
+    Ok(SocketAddr::new(host, port))
+}
+
+const HEALTH_PORT: (&str, Option<u16>) = ("HEALTH_PORT", Some(8081));
+
+async fn listener(name: &str, address: SocketAddr) -> Result<TcpListener, StartupError> {
+    let listener = TcpListener::bind(address)
+        .await
+        .map_err(|_| StartupError::ListenFailed)?;
+    let address = listener
+        .local_addr()
+        .map_err(|_| StartupError::ListenFailed)?;
+    println!("invictus-api {name} listener {address}");
+    Ok(listener)
+}
+
+/// Resolves when the process is asked to stop.
+async fn asked_to_stop() -> Result<(), StartupError> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term =
+            signal(SignalKind::terminate()).map_err(|_| StartupError::InvalidSettings)?;
+        tokio::select! {
+            _ = term.recv() => return Ok(()),
+            asked = tokio::signal::ctrl_c() => asked.map_err(|_| StartupError::InvalidSettings),
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c()
+        .await
+        .map_err(|_| StartupError::InvalidSettings)
+}
+
+/// Whether the process that runs in this container is ready: its image has no other program to ask with.
+pub fn is_ready() -> bool {
+    let ask = || -> Option<bool> {
+        let address = listen_on(("", Ipv4Addr::LOCALHOST.into()), HEALTH_PORT).ok()?;
+        let mut stream = TcpStream::connect_timeout(&address, REQUEST_LIMIT).ok()?;
+        stream.set_read_timeout(Some(REQUEST_LIMIT)).ok()?;
+        stream
+            .write_all(b"GET /readyz HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
+            .ok()?;
+        let mut status = [0; 12];
+        stream.read_exact(&mut status).ok()?;
+        Some(status == *b"HTTP/1.1 204")
+    };
+    ask() == Some(true)
+}
+
+/// Serves until the process is asked to stop: then it is no longer ready, takes no new connection and ends once every
+/// answer it has begun is sent, or `api.runtime.drainTimeoutMs` has passed.
 pub async fn run() -> Result<(), StartupError> {
-    let port: u16 = value("INVICTUS_PUBLIC_PORT")?
-        .parse()
-        .map_err(|_| StartupError::InvalidSettings)?;
+    let loopback = Ipv4Addr::LOCALHOST.into();
+    let public = listen_on(
+        ("INVICTUS_PUBLIC_HOST", loopback),
+        ("INVICTUS_PUBLIC_PORT", None),
+    )?;
+    let private = listen_on(("HEALTH_HOST", Ipv4Addr::UNSPECIFIED.into()), HEALTH_PORT)?;
     let origin =
         web_origin(&value("INVICTUS_PUBLIC_WEB_ORIGIN")?).ok_or(StartupError::InvalidSettings)?;
     let database = Database::named()?;
-    let store = Store::Pinned(connect(&database).await?);
+    let reader = connect(&database).await?;
+    let store = Store::Pinned(reader.clone());
     let (accounts, proxies) = match optional("INVICTUS_PUBLIC_WRITER_USER")? {
         Some(user) => {
-            // The listener is on the loopback, so without the proxy's word every client would be the proxy.
+            // Without the proxy's word every client would be the proxy.
             let proxies = proxies(&value("API_TRUST_PROXY")?)?;
             let (vendor, challenge) = vendor()?;
             let accounts = Accounts {
@@ -494,23 +596,43 @@ pub async fn run() -> Result<(), StartupError> {
     let settings = Settings::kept(store.clone())
         .await
         .map_err(|_| StartupError::ReaderUnavailable)?;
-    let probed = routes()
+    let probe = Probe {
+        reader,
+        writer: accounts.as_ref().map(|accounts| accounts.writer.clone()),
+        is_draining: Arc::default(),
+    };
+    let is_draining = Arc::clone(&probe.is_draining);
+    let probes = Router::new()
         .route("/livez", get(|| async { health(StatusCode::NO_CONTENT) }))
-        .route("/readyz", get(readiness));
-    let app = serve(probed, store, settings, origin, accounts)
+        .route("/readyz", get(readiness))
+        .with_state(probe);
+    let app = serve(routes(), store, Arc::clone(&settings), origin, accounts)
         .map_err(|_| StartupError::InvalidSettings)?
         .layer(from_fn_with_state(proxies, identify))
         .into_make_service_with_connect_info::<SocketAddr>();
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
-        .await
-        .map_err(|_| StartupError::ListenFailed)?;
-    let address = listener
-        .local_addr()
-        .map_err(|_| StartupError::ListenFailed)?;
-    println!("invictus-api public listener {address}");
-    axum::serve(listener, app)
-        .await
-        .map_err(|_| StartupError::ListenFailed)
+    let private = axum::serve(listener("private", private).await?, probes);
+    let (stop, mut stopping) = watch::channel(());
+    let public = axum::serve(listener("public", public).await?, app)
+        .with_graceful_shutdown(async move {
+            let _ = stopping.changed().await;
+        })
+        .into_future();
+    let private = private.into_future();
+    tokio::pin!(public, private);
+    tokio::select! {
+        _ = &mut public => return Err(StartupError::ListenFailed),
+        _ = &mut private => return Err(StartupError::ListenFailed),
+        asked = asked_to_stop() => asked?,
+    }
+    is_draining.store(true, Ordering::Release);
+    stop.send_replace(());
+    let limit = Duration::from_millis(settings.now().runtime.drain_timeout_ms.into());
+    tokio::select! {
+        drained = timeout(limit, public) => {
+            drained.map_err(|_| StartupError::DrainTimedOut)?.map_err(|_| StartupError::ListenFailed)
+        }
+        _ = &mut private => Err(StartupError::ListenFailed),
+    }
 }
 
 #[cfg(test)]

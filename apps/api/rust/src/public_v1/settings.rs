@@ -268,8 +268,8 @@ impl Setting for Idempotency {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Runtime {
-    /// Read for its validity only: this router does not drain itself.
-    drain_timeout_ms: u32,
+    /// How long a stopping process waits for the answers it has begun.
+    pub(super) drain_timeout_ms: u32,
     /// The largest request body read.
     pub(super) max_body_bytes: usize,
 }

@@ -37,13 +37,15 @@ that also moves the idle limit and asks whether the account may still hold a ses
 which a session ended by Rust would not reach, so the two never serve accounts side by side. Without `Accounts` every
 such operation answers 501.
 
-`runtime.rs` is the deployed binary, on the loopback behind the edge proxy. What is public is read as `readonly`, over
-a connection whose CA is pinned (`INVICTUS_PUBLIC_DB_*`). `INVICTUS_PUBLIC_WRITER_USER` and
+`runtime.rs` is the deployed binary, behind the edge proxy: on the loopback unless `INVICTUS_PUBLIC_HOST` says
+otherwise, with `/livez` and `/readyz` on a private listener (`HEALTH_HOST`, `HEALTH_PORT`), which `invictus-api check`
+asks in the image. A stop ends once every answer begun is sent, within `api.runtime.drainTimeoutMs`. What is public is
+read as `readonly`, over connections whose CA is pinned (`INVICTUS_PUBLIC_DB_*`). `INVICTUS_PUBLIC_WRITER_USER` and
 `INVICTUS_PUBLIC_WRITER_PASSWORD_FILE` name the login that reads and writes accounts, `api` or a member of it alone;
-with it `API_TRUST_PROXY` must name the proxy, or the audit log would hold the proxy's address. `sqlx` also trusts the
-operating system's roots, so an image should hold none. `PRIVY_APP_ID` with `PRIVY_JWKS_URL`, `PRIVY_APP_SECRET_FILE`
-and `TURNSTILE_SECRET_FILE` are each optional, and what needs an absent one answers 503. `runtime.test.ts` starts the
-binary as a deployment does.
+with it `API_TRUST_PROXY` must name the proxy, or the audit log would hold the proxy's address. Its certificate is
+checked by name and CA, but `sqlx` also trusts the public roots, which an image needs for calls to the vendor.
+`PRIVY_APP_ID` with `PRIVY_JWKS_URL`, `PRIVY_APP_SECRET_FILE` and `TURNSTILE_SECRET_FILE` are each optional, and what
+needs an absent one answers 503. `runtime.test.ts` starts the binary as a deployment does.
 
 A write goes through `write::answer`: the caller is checked before the input, the input before the `Idempotency-Key`.
 Its body is held to a `Shape` (`body.rs`), which gives the codes and messages of the contract's zod schemas. The key's

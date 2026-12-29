@@ -129,7 +129,7 @@ impl Store {
             }
             #[cfg(feature = "public-runtime")]
             Self::Pinned(reader) => {
-                let mut client = reader.client.lock().await;
+                let mut client = reader.connection().await;
                 let tx = reader.transaction(&mut client).await?;
                 if let Some(principal) = principal {
                     tx.batch_execute(ALLOW_POLICIES).await?;

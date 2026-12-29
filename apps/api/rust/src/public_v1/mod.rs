@@ -57,7 +57,7 @@ mod vendor;
 mod wallets;
 mod write;
 #[cfg(feature = "public-runtime")]
-pub use runtime::{StartupError, run};
+pub use runtime::{StartupError, is_ready, run};
 
 use std::{
     sync::Arc,
