@@ -3,10 +3,13 @@
 import { lazy, Suspense } from 'react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner.tsx';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PositionsSkeleton } from './positions-skeleton.tsx';
+
 import { ShellSkeleton } from './shell-skeleton.tsx';
 
 // Route-specific skeletons must not pull the chart, table and resizer dependencies into every screen.
+const PositionsSkeleton = lazy(() =>
+  import('./positions-skeleton.tsx').then((module) => ({ default: module.PositionsSkeleton })),
+);
 const DiscoverSkeleton = lazy(() =>
   import('./discover-skeleton.tsx').then((module) => ({ default: module.DiscoverSkeleton })),
 );
