@@ -2,6 +2,8 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 mod programs;
+#[cfg(test)]
+mod tests;
 use programs::*;
 const MAL: &str = "malformed";
 const UNKNOWN: &str = "unknown-program";
@@ -120,32 +122,112 @@ pub enum Act {
     Swap,
     Liquidity,
 }
+pub struct Confirmation<'a> {
+    pub bound: &'a V,
+    /// The base fee for the whole message, including all required signatures.
+    pub base_lamports: u64,
+    pub confirmed_lamports: u64,
+    pub cap_lamports: u64,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ReviewError {
+    Invalid(&'static str),
+    Decode(V),
+    Intent(V),
+    Simulation(&'static str),
+    DuplicateLimit,
+    DuplicatePrice,
+    MissingLimit,
+    AboveCap { lamports: u128 },
+    FeeChanged { lamports: u64 },
+}
+
+impl From<&'static str> for ReviewError {
+    fn from(reason: &'static str) -> Self {
+        Self::Invalid(reason)
+    }
+}
+
+type Review<T> = std::result::Result<T, ReviewError>;
+
+fn priority_fee(price: u64, units: u32) -> u128 {
+    // Legacy and v0 messages use the runtime's clamped limit, not actual units consumed.
+    (u128::from(price) * u128::from(units.min(1_400_000))).div_ceil(1_000_000)
+}
+
+// O(instructions), with exactly one value per compute budget setting.
+fn fee(leaves: &[V], confirmation: &Confirmation<'_>) -> Review<u64> {
+    let mut price = None;
+    let mut limit = None;
+    for ix in leaves.iter().filter(|ix| ix["program"] == BUDGET) {
+        match text(&ix["name"])? {
+            "setComputeUnitLimit" => {
+                let n = ix["args"]["units"].as_u32().ok_or(BAD)?;
+                if limit.replace(n).is_some() {
+                    return Err(ReviewError::DuplicateLimit);
+                }
+            }
+            "setComputeUnitPrice" => {
+                let n = text(&ix["args"]["microLamports"])?
+                    .parse::<u64>()
+                    .map_err(|_| BAD)?;
+                if price.replace(n).is_some() {
+                    return Err(ReviewError::DuplicatePrice);
+                }
+            }
+            _ => return Err(ReviewError::Invalid("unknown-budget")),
+        }
+    }
+    let priority = match price {
+        None | Some(0) => 0,
+        Some(p) => priority_fee(p, limit.ok_or(ReviewError::MissingLimit)?),
+    };
+    let total = u128::from(confirmation.base_lamports) + priority;
+    let over = ReviewError::AboveCap { lamports: total };
+    let lamports = u64::try_from(total).map_err(|_| over)?;
+    if lamports > confirmation.cap_lamports {
+        return Err(ReviewError::AboveCap { lamports: total });
+    }
+    if lamports != confirmation.confirmed_lamports {
+        return Err(ReviewError::FeeChanged { lamports });
+    }
+    Ok(lamports)
+}
+
 /// Registry and wallet come from the caller's trusted review context.
 pub fn review(
     act: Act,
     wire: &[u8],
     allowed: &HashSet<&str>,
     wallet: &str,
-    bound: &V,
+    confirmation: Confirmation<'_>,
     simulate: impl FnOnce(V) -> Result<V>,
-) -> Result<V> {
+) -> Review<V> {
     let decoded = decode(wire, allowed);
     if decoded["ok"] != true {
-        return Ok(object! {ok:false,stage:"decode",refusal:decoded["refusal"].clone()});
+        return Err(ReviewError::Decode(decoded["refusal"].clone()));
     }
-    let read = intent(act, list(&decoded["leaves"])?, wallet)?;
+    let leaves = list(&decoded["leaves"])?;
+    let read = intent(act, leaves, wallet)?;
     if read["ok"] != true {
-        return Ok(object! {ok:false,stage:"intent",reason:read["reason"].clone()});
+        return Err(ReviewError::Intent(read["reason"].clone()));
     }
     let (field, name) = if act == Act::Swap {
         ("swap", "swap")
     } else {
         ("intent", "liquidity")
     };
-    let mut result = match verify(act, &hex::encode(wire), &read[field], bound, simulate) {
-        Ok(result) => result,
-        Err(reason) => return Ok(object! {ok:false,stage:"simulation",reason:reason}),
-    };
+    let lamports = fee(leaves, &confirmation)?;
+    let mut result = verify(
+        act,
+        &hex::encode(wire),
+        &read[field],
+        confirmation.bound,
+        simulate,
+    )
+    .map_err(ReviewError::Simulation)?;
+    result["feeLamports"] = lamports.to_string().into();
     result[name] = read[field].clone();
     result["digest"] = wire_digest(wire).into();
     Ok(result)
