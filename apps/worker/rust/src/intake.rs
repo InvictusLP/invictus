@@ -13,6 +13,7 @@ mod fenced_enrich;
 pub mod queue;
 pub mod token_facts;
 pub mod fees;
+pub mod repair;
 pub use fenced_enrich::{DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation};
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome};
