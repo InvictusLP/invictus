@@ -20,6 +20,7 @@ pub mod receipts;
 #[cfg(feature = "live-store")]
 pub mod runner;
 pub mod runtime;
+pub mod solana;
 #[cfg(feature = "solana-clmm-rpc")]
 pub mod solana_clmm_rpc;
 #[cfg(feature = "live-store")]
