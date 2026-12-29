@@ -248,7 +248,15 @@ impl Intake {
         if !live {
             return Err(Error::ReceiptNotRecorded);
         }
+        // Portfolio and alert tables enforce worker policies even for the owner. Keep
+        // row security on for domain writes and retain the queue's fail-closed check.
+        sqlx::query("SET LOCAL row_security=on")
+            .execute(&mut *tx)
+            .await?;
         let output = effect(&mut tx).await?;
+        sqlx::query("SET LOCAL row_security=off")
+            .execute(&mut *tx)
+            .await?;
         let done = sqlx::query(
             "UPDATE worker_job.jobs SET state='done',lease_until=NULL,
            lease_owner=NULL,finished_at=clock_timestamp()
