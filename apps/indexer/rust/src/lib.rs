@@ -15,6 +15,10 @@ pub mod candles;
 pub mod evm;
 pub mod follow;
 pub mod fork;
+pub mod publish;
+pub mod receipts;
+#[cfg(feature = "live-store")]
+pub mod runner;
 pub mod runtime;
 #[cfg(feature = "solana-clmm-rpc")]
 pub mod solana_clmm_rpc;
