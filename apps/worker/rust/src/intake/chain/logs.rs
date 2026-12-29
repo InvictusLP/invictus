@@ -1,7 +1,7 @@
 //! Header-verified EVM history. Read only complete pages and check every log against
 //! the requested range, contract, topics and block hash before it reaches a writer.
 use crate::intake::*;
-use alloy_primitives::{Address, B256};
+use alloy_primitives::{Address, B256, U256};
 use invictus_protocols::{evm::Contract, uniswap::v3};
 use invictus_providers::http::Client;
 use serde_json::{Value, json};
@@ -48,6 +48,60 @@ fn prefixed(value: &Value, n: usize) -> Option<&str> {
 }
 pub(in crate::intake) fn height(value: &Value) -> Option<i64> {
     Some(parse_header(value, None)?.number)
+}
+/// Who paid for a transaction, how much, and the topics of what one contract logged in it.
+#[derive(Debug, PartialEq)]
+pub(in crate::intake) struct Receipt {
+    pub payer: Address,
+    /// In the chain's gas coin. None where the receipt does not say all of it.
+    pub fee: Option<U256>,
+    pub topics: Vec<Vec<String>>,
+}
+fn amount(value: &Value) -> Option<U256> {
+    let digits = value.as_str()?.strip_prefix("0x")?;
+    (!digits.is_empty()).then(|| U256::from_str_radix(digits, 16).ok())?
+}
+/// An OP Stack chain charges for its L1 data beside the gas, and may charge an operator fee whose formula depends on its
+/// version. Arbitrum's gas already includes the L1 part.
+fn fee(raw: &Value, chain: &str) -> Option<U256> {
+    let gas = amount(&raw["gasUsed"])?.checked_mul(amount(&raw["effectiveGasPrice"])?)?;
+    if chain != "eip155:8453" {
+        return Some(gas);
+    }
+    for key in ["operatorFeeScalar", "operatorFeeConstant"] {
+        if !raw[key].is_null() && amount(&raw[key])? != U256::ZERO {
+            return None;
+        }
+    }
+    gas.checked_add(amount(&raw["l1Fee"])?)
+}
+fn parse_receipt(
+    raw: &Value,
+    chain: &str,
+    contract: Address,
+    tx: B256,
+    block: i64,
+) -> Option<Receipt> {
+    if prefixed(&raw["transactionHash"], 32)?
+        .parse::<B256>()
+        .ok()?
+        != tx
+        || quantity(&raw["blockNumber"])? != block
+        || raw["status"] != "0x1"
+    {
+        return None;
+    }
+    let mut topics = vec![];
+    for log in raw["logs"].as_array()? {
+        if prefixed(&log["address"], 20)?.parse::<Address>().ok()? == contract {
+            topics.push(serde_json::from_value(log["topics"].clone()).ok()?);
+        }
+    }
+    Some(Receipt {
+        payer: prefixed(&raw["from"], 20)?.parse().ok()?,
+        fee: fee(raw, chain),
+        topics,
+    })
 }
 fn parse_header(value: &Value, expected: Option<i64>) -> Option<Header> {
     let number = quantity(&value["number"])?;
@@ -217,6 +271,7 @@ async fn read_headers(
 
 pub(in crate::intake) struct Stream<'a> {
     rpc: multicall::Reader<'a>,
+    chain: &'static str,
     headers: BTreeMap<i64, Header>,
     address: Address,
     step: i64,
@@ -240,6 +295,7 @@ impl<'a> Stream<'a> {
         }
         Ok(Self {
             rpc: endpoint.verified(client, true).await?,
+            chain: endpoint.chain,
             address,
             headers: BTreeMap::new(),
             step,
@@ -280,6 +336,11 @@ impl<'a> Stream<'a> {
     pub async fn call(&self, data: &str, block: i64) -> Result<Option<Vec<u8>>, Error> {
         self.check()?;
         self.rpc.call(self.address, data, block).await
+    }
+    pub async fn receipt(&self, tx: B256, block: i64) -> Result<Receipt, Error> {
+        self.check()?;
+        let raw = self.rpc.receipt(tx).await?;
+        parse_receipt(&raw, self.chain, self.address, tx, block).ok_or(Error::NotReady)
     }
     pub async fn pages(
         &mut self,
@@ -389,6 +450,47 @@ pub(in crate::intake) async fn replay(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_receipt_says_who_paid_and_all_of_it_or_nothing() {
+        let contract = Address::repeat_byte(0xc3);
+        let tx = B256::repeat_byte(7);
+        let raw = json!({"transactionHash":tx,"blockNumber":"0x64","status":"0x1","from":Address::repeat_byte(4),
+            "gasUsed":"0x5208","effectiveGasPrice":"0x3b9aca00","logs":[
+                {"address":Address::repeat_byte(1),"topics":[]},{"address":contract,"topics":["0xaa","0xbb"]}]});
+        let read = |raw: &Value, chain| parse_receipt(raw, chain, contract, tx, 100);
+        let gas = U256::from(21_000_000_000_000u64);
+        assert_eq!(
+            read(&raw, "eip155:1"),
+            Some(Receipt {
+                payer: Address::repeat_byte(4),
+                fee: Some(gas),
+                topics: vec![vec!["0xaa".into(), "0xbb".into()]],
+            })
+        );
+        let with = |key: &str, value: Value| {
+            let mut raw = raw.clone();
+            raw[key] = value;
+            raw
+        };
+        let base = |raw: &Value| read(raw, "eip155:8453").unwrap().fee;
+        assert_eq!(base(&raw), None);
+        let mut op = with("l1Fee", json!("0x10"));
+        assert_eq!(base(&op), Some(gas + U256::from(16)));
+        op["operatorFeeScalar"] = json!("0x0");
+        assert_eq!(base(&op), Some(gas + U256::from(16)));
+        op["operatorFeeConstant"] = json!("0x1");
+        assert_eq!(base(&op), None);
+        for (key, value) in [
+            ("status", json!("0x0")),
+            ("blockNumber", json!("0x65")),
+            ("transactionHash", json!(B256::ZERO)),
+            ("logs", Value::Null),
+        ] {
+            assert_eq!(read(&with(key, value), "eip155:1"), None);
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn backfill_rechecks_distinct_headers_in_parallel() {
         use std::cell::{Cell, RefCell};

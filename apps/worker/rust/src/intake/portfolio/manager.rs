@@ -64,6 +64,7 @@ fn decode(log: logs::Log) -> Option<ledger::Log> {
         tx: hex::encode(log.tx),
         at_s: log.at?,
         rates: None,
+        gas: None,
     })
 }
 
@@ -77,6 +78,37 @@ fn own(logs: Vec<logs::Log>, position_ref: &str) -> Result<Vec<ledger::Log>, Err
         }
     }
     Ok(out)
+}
+
+/// One position's part of a transaction's fee: the same for each that it moved. None when the fee is not known.
+fn share(
+    receipt: &logs::Receipt,
+    usd: Option<&str>,
+    decimals: Option<u8>,
+) -> Result<Option<ledger::Gas>, Error> {
+    let mut moved = BTreeSet::new();
+    for name in &EVENTS[1..] {
+        let topic = logs::topic(&POSITION_MANAGER, name)?;
+        for log in &receipt.topics {
+            if log.first() == Some(&topic) {
+                moved.insert(log.get(1).ok_or(Error::NotReady)?);
+            }
+        }
+    }
+    // The receipt is of a transaction that moved this one, so an empty one is not whole.
+    if moved.is_empty() {
+        return Err(Error::NotReady);
+    }
+    Ok(receipt.fee.map(|fee| {
+        let units = (fee / U256::from(moved.len())).to_string();
+        ledger::Gas {
+            payer: hex::encode(receipt.payer),
+            usd: usd
+                .zip(decimals)
+                .and_then(|(usd, decimals)| ledger::fed(&units, usd, decimals)),
+            units,
+        }
+    }))
 }
 
 /// Both answers belong to one block. No code at the address answers with nothing, which is before any mint.
@@ -175,9 +207,9 @@ struct Due {
     caip2: String,
     contract: String,
     pool: String,
-    /// Per token: what its feed is named by, and its decimals.
-    slugs: [Option<String>; 2],
-    decimals: [Option<u8>; 2],
+    /// Per token and then for the gas coin: what its feed is named by, and its decimals.
+    slugs: [Option<String>; 3],
+    decimals: [Option<u8>; 3],
     block_number: i64,
     revision: i64,
     through_block: i64,
@@ -416,7 +448,7 @@ impl<'a> Market<'a> {
     async fn rates(
         &mut self,
         pool: &logs::Stream<'_>,
-        slugs: &[Option<String>; 2],
+        slugs: &[Option<String>],
         block: i64,
         at: i64,
     ) -> Result<ledger::Rates, Error> {
@@ -475,12 +507,11 @@ pub(in crate::intake) async fn pass(
             streams: BTreeMap::new(),
         };
         // A move is valued once, so its tokens' decimals have to be known first.
-        let fed = due
-            .slugs
+        let fed = due.slugs[..ledger::GAS]
             .iter()
             .flatten()
             .any(|s| market.feeds.of(s).is_some());
-        if fed && due.decimals.contains(&None) {
+        if fed && due.decimals[..ledger::GAS].contains(&None) {
             return Err(Error::NotReady);
         }
         let stream = &stream;
@@ -495,9 +526,24 @@ pub(in crate::intake) async fn pass(
             let page = blocks.pages(block, block, vec![json!(topics)]).await?;
             let mut own = own(page, &due.position_ref)?;
             if let Some(at) = own.iter().find(|log| log.moves()).map(|log| log.at_s) {
-                let rates = market.rates(&pool, &due.slugs, block, at).await?;
+                let rates = market
+                    .rates(&pool, &due.slugs[..ledger::GAS], block, at)
+                    .await?;
                 for log in own.iter_mut().filter(|log| log.moves()) {
                     log.rates = Some(rates.clone());
+                }
+                let coin = match &due.slugs[ledger::GAS] {
+                    Some(slug) => market.usd(slug, at).await?,
+                    None => None,
+                };
+                let mut paid = String::new();
+                for log in own.iter_mut().filter(|log| log.moves()) {
+                    if log.tx != paid {
+                        paid.clone_from(&log.tx);
+                        let tx = log.tx.parse().map_err(|_| Error::InvalidConfig)?;
+                        let receipt = stream.receipt(tx, block).await?;
+                        log.gas = share(&receipt, coin.as_deref(), due.decimals[ledger::GAS])?;
+                    }
                 }
             }
             Ok(own)

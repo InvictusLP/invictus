@@ -80,8 +80,11 @@ then) or when a follower who owns it has no open holding; a later pass reads onl
   it stays unknown when a move has no value or the position arrived or left by transfer with liquidity in it.
 - `portfolio.days` and `portfolio.totals` are rebuilt from a principal's holdings each time one of its positions is
   stored. A day holds the positions closed on it (UTC). A total is partial while an owned position has no history yet.
+- Gas is the fee in the receipt of each transaction that moved the position, L1 data included, split evenly over the
+  positions it moved. Only gas the holder paid counts; an unknown fee leaves the net result unknown. Approvals, failed
+  transactions and swaps before a deposit are not in it.
 - Not covered: a position burned before its first read, a transfer away and back between two reads that changed nothing
-  else, other protocols, and gas.
+  else, and other protocols.
 
 `worker.position_history` in `system.settings` holds these limits.
 
