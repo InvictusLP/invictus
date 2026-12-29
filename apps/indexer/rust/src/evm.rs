@@ -392,10 +392,12 @@ impl<E: Endpoint> Source<E> {
     pub fn read(&mut self, cp: Block, margin: u64, step: u64) -> Result<Read> {
         let head = self.block(None)?;
         let high = head.header.block.height;
-        if self.sparse && self.last_head.is_some_and(|n| high < n) {
+        // Defer a regression for one poll. The next range still has to prove
+        // its cursor, even if the previous high-water mark was spurious.
+        let previous = self.last_head.replace(high);
+        if self.sparse && previous.is_some_and(|n| high < n) {
             return Ok(Read::Idle);
         }
-        self.last_head = Some(high);
         let Some(range @ Range { from, to }) = follow::next(
             Some(cp.height),
             high,

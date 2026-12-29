@@ -84,6 +84,25 @@ fn range_reads_check_cursor_tip_and_suspicious_empty_answers() {
 }
 
 #[test]
+fn a_single_inflated_head_cannot_pin_the_next_range() {
+    let cursor = Block {
+        height: 1,
+        hash: [1; 32],
+    };
+    let mut s = scripted(vec![
+        Ok(head(240, false)),
+        Ok(head(2, true)),
+        Ok(head(2, true)),
+        Ok(head(1, false)),
+        Ok(json!([log(2)])),
+    ])
+    .sparse();
+    assert!(matches!(s.read(cursor, 240, 1), Ok(Read::Idle)));
+    assert!(matches!(s.read(cursor, 0, 1), Ok(Read::Idle)));
+    assert!(matches!(s.read(cursor, 0, 1), Ok(Read::Ready { logs, .. }) if logs.len() == 1));
+}
+
+#[test]
 fn sparse_refuses_a_mixed_fork_and_splits_a_capped_answer() {
     let cursor = Block {
         height: 1,
