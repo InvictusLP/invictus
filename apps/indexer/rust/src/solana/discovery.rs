@@ -138,14 +138,14 @@ pub async fn discover(
                 .pools
                 .iter()
                 .map(|(key, pool)| {
-                    let &(slot, observed_ms) =
+                    let &(slot, created_ms) =
                         candidates.first.get(key).ok_or("missing observation")?;
                     Ok::<_, Error>(Registration {
                         key,
                         pool,
                         mints: &candidates.extra,
                         slot,
-                        observed_ms,
+                        created_ms,
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -217,7 +217,7 @@ pub async fn discover(
 struct Candidates {
     pools: BTreeMap<String, Account>,
     extra: BTreeMap<String, Account>,
-    first: BTreeMap<String, (u64, u64)>,
+    first: BTreeMap<String, (u64, Option<u64>)>,
     last: BTreeMap<String, (u64, String)>,
     swaps: Vec<(Swap, [u8; 32], u64)>,
 }
@@ -293,7 +293,9 @@ fn prepare(
                 .or(o.time)
                 .and_then(|s| s.checked_mul(1000))
                 .ok_or("missing block time")?;
-            c.first.entry(key.clone()).or_insert((slot, ms));
+            c.first
+                .entry(key.clone())
+                .or_insert((slot, (!swap).then_some(ms)));
             c.last.insert(key.clone(), (slot, o.tx.signature.clone()));
             if !swap {
                 continue;

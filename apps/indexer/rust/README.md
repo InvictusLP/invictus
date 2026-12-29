@@ -10,21 +10,11 @@ After migrations, set `DATABASE_URL` to the seed connection and run `invictus-in
 Run again after configuration changes. Existing rows keep their settings and removed deployments
 become retired. Use the indexer role for normal operation.
 
-With Solana selected in `INDEXER_CHAINS`, discovery follows finalized signatures of active programs.
-It checks outer and inner swap and creation instructions against the pinned IDLs, including loaded
-addresses. It makes no program account scan. A fresh start reads one signature page per active
-program (four by default). For each program it reads one transaction per successful signature,
-up to `swapPage`. For U unknown pools and A distinct mint and CPMM configuration accounts,
-it makes ceil(U / 100) + ceil(A / 100) account reads and one block read per distinct candidate
-slot. These counts exclude retries and the separate account tail. RPC concurrency uses
-`swapConcurrency`. Subsequent polls must find the previous signature within `swapPages`.
-
-The first signature page pins its oldest signature until the first commit. Missing transactions,
-accounts, blocks or time hold that program's cursor. A gap requires restoring access to the
-missing signatures or increasing the page budget. A pool that fails decoding or has an unsupported
-mint owner is counted by reason. Each program commits new pools, pairs, tokens, outbox events,
-swaps and checkpoints together. The account tail still follows at most `maxTailed` pools.
-Discovery starts at the first page and does not backfill inactive pools.
+The live Solana loop follows registered pools only. Program discovery is isolated in
+`solana::discovery::discover` for offline replay pending selection of a transaction source.
+The replay resolves swap and creation instructions from the pinned IDLs. It runs registration,
+token discovery notifications, swaps and checkpoints in one transaction per program.
+A swap does not establish the pool's age. Only a creation instruction supplies that timestamp.
 
 ## Replay
 

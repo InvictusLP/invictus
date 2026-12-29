@@ -182,6 +182,13 @@ async fn discovery() {
     let mut db = PgConnection::connect_with(&config.options([("role", "indexer")]))
         .await
         .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT current_user::text")
+            .fetch_one(&mut db)
+            .await
+            .unwrap(),
+        "indexer"
+    );
     let chain = sqlx::query_scalar("SELECT chain_no FROM network.chains WHERE vm='svm'")
         .fetch_one(&mut db)
         .await
@@ -255,6 +262,29 @@ async fn discovery() {
             .unwrap();
         assert!(report.refused.is_empty(), "{:?}", report.refused);
         assert_eq!((report.registered, report.swaps), (4, 3));
+        // A transaction containing a swap only proves the pool already existed.
+        let ages: Vec<(String, Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT v.slug,p.created_block,extract(epoch FROM p.created_on_chain_at)::bigint
+             FROM market.pools p JOIN dex.variants v USING(variant_id) ORDER BY v.slug",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(ages.len(), 4);
+        let replay = Replay::new();
+        let created = replay.transactions[&Variant::Damm.program().to_string()]
+            .tx
+            .slot;
+        for (variant, height, time) in ages {
+            if variant == "damm-v2" {
+                assert_eq!(
+                    (height, time),
+                    (Some(created.try_into().unwrap()), Some(1700000001))
+                );
+            } else {
+                assert_eq!((height, time), (None, None));
+            }
+        }
         let first = snapshot(&mut tx).await;
         let again = discover(&mut tx, chain, &mut Replay::new(), &limits, || true)
             .await

@@ -16,7 +16,8 @@ pub struct Registration<'a> {
     pub pool: &'a Account,
     pub mints: &'a BTreeMap<String, Account>,
     pub slot: u64,
-    pub observed_ms: u64,
+    /// Set only when the instruction at this slot created the pool.
+    pub created_ms: Option<u64>,
 }
 #[derive(Default)]
 pub struct Report {
@@ -129,7 +130,7 @@ pub(super) async fn register_in(
         accepted.push(json!({"pool_ref":store::bytes(&reference),"vm":"svm","deployment_id":row.try_get::<i32,_>(1)?,
             "variant_id":row.try_get::<i16,_>(2)?,"family":row.try_get::<String,_>(3)?,"pool_model":row.try_get::<String,_>(4)?,
             "chain":row.try_get::<String,_>(5)?,"t0":a,"t1":b,"standard0":sa,"standard1":sb,"key0":named.mints[0],
-            "key1":named.mints[1],"height":read.slot,"ms":read.observed_ms,"bin_step":named.step,"tick_spacing":named.spacing}));
+            "key1":named.mints[1],"height":read.slot,"ms":read.created_ms,"bin_step":named.step,"tick_spacing":named.spacing}));
     }
     if !accepted.is_empty() {
         let rows = serde_json::to_string(&accepted).map_err(|_| "invalid pool registration")?;

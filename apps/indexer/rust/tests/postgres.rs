@@ -430,7 +430,7 @@ async fn registered() {
             pool: &account,
             mints: &accounts,
             slot: 1,
-            observed_ms: 0,
+            created_ms: Some(0),
         };
         let report = register(&mut db, 8, &[read]).await.unwrap();
         if let Some(n) = expected {
