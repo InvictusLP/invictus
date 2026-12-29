@@ -1,0 +1,51 @@
+{
+  "cases": [
+    [
+      { "ok": true, "data": "0x204e616d65200000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x2057455448200000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x0000000000000000000000000000000000000000000000000000000000000012" }
+    ],
+    [
+      { "ok": true, "data": "0x436f6e74726f6c01696e73696465000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x205a45524f200000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x0000000000000000000000000000000000000000000000000000000000000000" }
+    ],
+    [
+      { "ok": true, "data": "0x4d697373696e6700000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x4241440000000000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x0000000000000000000000000000000000000000000000000000000000000025" }
+    ],
+    [{ "ok": false }, { "ok": false }, { "ok": false }],
+    [
+      { "ok": true, "data": "0x4c61726765000000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x4d41580000000000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x0000000000000000000000000000000000000000000000000000000000000024" }
+    ]
+  ],
+  "results": [
+    {
+      "facts": [
+        { "tokenId": "1", "decimals": 18, "symbol": "WETH", "name": "Name" },
+        { "tokenId": "2", "decimals": 0, "symbol": "ZERO", "name": null },
+        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" }
+      ],
+      "report": { "chain": "eip155:8453", "taken": 5, "stored": 3, "unreadable": 2, "cursor": "5" }
+    },
+    {
+      "facts": [
+        { "tokenId": "1", "decimals": 18, "symbol": "WETH", "name": "Name" },
+        { "tokenId": "2", "decimals": 0, "symbol": "ZERO", "name": null },
+        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" }
+      ],
+      "report": { "chain": "eip155:8453", "taken": 5, "stored": 3, "unreadable": 2, "cursor": "5" }
+    },
+    {
+      "facts": [
+        { "tokenId": "1", "decimals": 18, "symbol": "WETH", "name": "Name" },
+        { "tokenId": "2", "decimals": 0, "symbol": "ZERO", "name": null },
+        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" }
+      ],
+      "report": { "chain": "eip155:8453", "taken": 3, "stored": 3, "unreadable": 0, "cursor": "5" }
+    }
+  ]
+}
