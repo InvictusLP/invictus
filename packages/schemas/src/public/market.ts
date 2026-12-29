@@ -1,6 +1,6 @@
 // `GET /v1/search`, `/v1/tokens`, `/v1/tokens/{chain}/{address}`, `/v1/network`, `/v1/announcements` and
 // `/v1/rates`: the same answer for every user, read from what the API stored. A request never causes an upstream call.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { chainSlug, count, decimal, measured, sourceStampSchema, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
 import { tokenSecuritySchema } from './pool-detail.ts';
 import { circulatingNeedsReview, poolSummaryObject } from './pools.ts';

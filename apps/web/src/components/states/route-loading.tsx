@@ -40,9 +40,10 @@ export function RouteLoading({ variant = 'table' }: { variant?: SkeletonVariant 
       ? ['All', 'In range', 'Near edge', 'Out of range']
       : rewards
         ? ['Profile', 'Leaderboard', 'Benefits']
-        : ['All', 'Top', 'Trending', 'New'];
+        : ['All'];
   return (
     <main aria-busy="true" className="responsive-discover flex min-h-0 flex-1 flex-col overflow-hidden">
+      {variant === 'table' && <h1 className="sr-only">Discover</h1>}
       <div
         aria-hidden
         className="mobile-discovery-nav flex h-auto shrink-0 flex-col items-stretch gap-0 border-line border-b px-3 md:h-13 md:flex-row md:items-center md:justify-between md:gap-4 md:px-5"
@@ -68,6 +69,7 @@ export function RouteLoading({ variant = 'table' }: { variant?: SkeletonVariant 
       >
         <ContentSkeleton variant={content} />
       </div>
+      {variant === 'table' && <div aria-hidden className="h-12 shrink-0" />}
     </main>
   );
 }

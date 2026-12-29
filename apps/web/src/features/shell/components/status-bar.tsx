@@ -207,7 +207,7 @@ export function StatusBar() {
     if (!lost && wasLost.current) notices.connectionBack();
     wasLost.current = lost;
   }, [lost]);
-  if (!wide) return null;
+  if (!wide) return <div aria-hidden className="hidden h-8.5 shrink-0 lg:block" />;
   return (
     // On a phone the bar gives its row back to the page; its gas and round trip are in the menu (`NetworkLine`). It
     // stays mounted, so a lost connection is still told.

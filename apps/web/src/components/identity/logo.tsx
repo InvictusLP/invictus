@@ -1,5 +1,4 @@
 import { cva, type VariantProps } from 'class-variance-authority';
-import Image from 'next/image';
 import { cn } from '@/lib/cn';
 import { logoSrcOf } from '@/lib/origins.mjs';
 
@@ -37,7 +36,18 @@ export function Logo({ name, src, shape, size, className }: LogoProps) {
   return (
     <span className={cn(logoVariants({ shape, size }), !logoSrc && 'inset-ring inset-ring-line', className)}>
       {logoSrc ? (
-        <Image src={logoSrc} alt="" width={pixels} height={pixels} className="size-full object-cover" />
+        // Static export with a validated URL and fixed dimensions. Keep icons behind the list request.
+        // biome-ignore lint/performance/noImgElement: the static export has no image optimizer.
+        <img
+          decoding="async"
+          fetchPriority="low"
+          loading="lazy"
+          src={logoSrc}
+          alt=""
+          width={pixels}
+          height={pixels}
+          className="size-full object-cover"
+        />
       ) : (
         // Its own font and a line as tall as the letter, so the capital sits in the middle of the shape whatever the
         // text around it (the letter sat low); a faint ring draws the edge on a dark field.

@@ -32,7 +32,7 @@ ARG SECURITY_CONTACT
 ARG SECURITY_EXPIRES
 RUN pnpm --filter @invictus/web build
 
-# No dependencies: the server and the two modules it imports.
+# No dependencies: the server and the modules it imports.
 # The runtime needs only Node: npm, corepack and yarn (with their own dependencies, which the scan would report) go.
 FROM ${NODE_IMAGE} AS runtime
 # Links the GitHub Container Registry package to this repository and describes it there.
@@ -47,7 +47,7 @@ RUN apt-get update \
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /repo/apps/web/out out
-COPY --from=build /repo/apps/web/scripts/preview.mjs /repo/apps/web/scripts/shells.mjs scripts/
+COPY --from=build /repo/apps/web/scripts/preview.mjs /repo/apps/web/scripts/shells.mjs /repo/apps/web/scripts/encoding.mjs scripts/
 COPY --from=build /repo/apps/web/src/lib/origins.mjs src/lib/
 USER node
 EXPOSE 3000

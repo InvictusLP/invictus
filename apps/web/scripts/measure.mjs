@@ -33,7 +33,11 @@ function largestModules(route) {
 
 const host = '127.0.0.1';
 const origin = 'http://127.0.0.1:4175';
-const preview = spawn(process.execPath, ['scripts/preview.mjs'], { env: { ...process.env, PORT: '4176' } });
+const preview = spawn(
+  process.execPath,
+  ['scripts/preview.mjs', ...(process.argv.includes('--brotli4') ? ['--brotli4'] : [])],
+  { env: { ...process.env, PORT: '4176' } },
+);
 const mock = spawn(process.execPath, ['--import', './mocks/alias.ts', 'mocks/server.ts'], {
   env: { ...process.env, MOCK_PORT: '4177', MOCK_ALLOWED_ORIGIN: origin, MOCK_FROZEN: 'true' },
 });
@@ -157,9 +161,21 @@ try {
       css: sum('.css'),
       requests: requests.length,
       resources,
-      modules: largestModules(route),
+      modules: sum('.js') ? largestModules(route) : [],
     };
     if (route === '/') {
+      if (!baseline) {
+        if (await page.getByRole('dialog').count()) throw Error('Release notes interrupted a first visit');
+        if (requests.filter((path) => path === '/v1/pools').length !== 1) throw Error('Expected a single pool request');
+        if (
+          !(await page.evaluate(() =>
+            performance
+              .getEntriesByType('resource')
+              .some((r) => new URL(r.name).pathname === '/v1/pools' && r.initiatorType === 'link'),
+          ))
+        )
+          throw Error('Pool request did not start from HTML');
+      }
       if (await page.getByRole('dialog').count()) {
         await page.keyboard.press('Escape');
         await page.waitForTimeout(600);
@@ -188,6 +204,18 @@ try {
         await page.getByRole('dialog').waitFor({ state: 'hidden' });
       }
       if (errors.length) throw Error(`Opening dialogs raised ${errors.join(', ')}`);
+      // A previous release in the same browser should still trigger the dialog once.
+      await page.evaluate(() => {
+        const key = 'invictus:announcements';
+        const seen = JSON.parse(localStorage.getItem(key) ?? 'null');
+        if (!seen?.version) throw Error('First release was not recorded');
+        localStorage.setItem(key, JSON.stringify({ ...seen, version: 'previous' }));
+      });
+      await page.reload();
+      await page.getByRole('dialog', { name: "What's new" }).waitFor();
+      if (!(await page.locator('a[href^="/pool/"]').count())) throw Error('Release dialog preceded the list');
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       checked = true;
     }
     if (!baseline && route === '/pool/') {

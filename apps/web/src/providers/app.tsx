@@ -1,24 +1,23 @@
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
-import { Toaster } from '@/components/ui/toaster';
+import { ToastHost } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ConsentGate } from '@/features/shell/components/consent-gate';
-import { AccountSettings } from './account-settings';
+import { demoAvailable } from '@/lib/env';
+import { AccountGate } from './account-gate';
 import { AuthProvider } from './auth';
 import { PreferencesProvider } from './preferences';
 import { QueryProvider } from './query';
 
-/** The one component the root layout renders: every provider, in the order they depend on each other. */
-export function AppProviders({ children, demoAvailable = false }: { children: ReactNode; demoAvailable?: boolean }) {
+/** Interactive screens share the terminal providers. Static documents never need a session. */
+export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <NuqsAdapter>
       <QueryProvider>
         <PreferencesProvider>
           <TooltipProvider>
             <AuthProvider demoAvailable={demoAvailable}>
-              <AccountSettings />
-              <ConsentGate>{children}</ConsentGate>
-              <Toaster />
+              <AccountGate>{children}</AccountGate>
+              <ToastHost />
             </AuthProvider>
           </TooltipProvider>
         </PreferencesProvider>

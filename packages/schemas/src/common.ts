@@ -1,7 +1,7 @@
 // The building blocks every shape of the contract uses: numbers as text, the value-state envelope, token references
 // with their decimals, identities and pages. Schema construction is pure, so unused shapes drop out of a bundle.
 import { CHAIN_SLUGS, chainIdOf, createPoolIdentity, DECIMAL_PATTERN, isUnits, UNITS_PATTERN } from '@invictus/core';
-import { z } from 'zod';
+import * as z from './builders.ts';
 
 /** Prices, USD and percents: exact decimal text. Never a binary float, and never a token amount (that is `units`). */
 export const decimal = /* @__PURE__ */ z
