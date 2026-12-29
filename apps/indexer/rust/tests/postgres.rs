@@ -1085,13 +1085,24 @@ async fn rollup() {
     .fetch_all(&mut db)
     .await
     .unwrap();
+    let repair: Vec<String> = sqlx::query_scalar(concat!(
+        "EXPLAIN (ANALYZE,BUFFERS) ",
+        include_str!("../src/store/minutes.sql")
+    ))
+    .bind([2i64].as_slice())
+    .bind([1_800_000_000i64 - 60].as_slice())
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
     // A pool's frames must never be found by walking every pool's minutes.
     assert!(!plan.iter().any(|line| line.contains("starts_at_idx")));
-    for line in plan
-        .iter()
-        .filter(|s| s.starts_with("Execution Time") || s.starts_with("  Buffers:"))
-    {
-        eprintln!("512 pool frame read: {line}");
+    for (label, lines) in [("512 pool frame read", plan), ("one minute repair", repair)] {
+        for line in lines
+            .iter()
+            .filter(|s| s.starts_with("Execution Time") || s.starts_with("  Buffers:"))
+        {
+            eprintln!("{label}: {line}");
+        }
     }
     let clock = std::time::Instant::now();
     windows::refresh(&mut db, 7).await.unwrap();
