@@ -60,7 +60,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   const [interval, setInterval] = useRememberedQuery('interval', INTERVAL, '15m');
   const [zap] = useQueryState('zap', parseAsInteger);
   const shown = detail.intervals.includes(interval) ? interval : (detail.intervals[0] ?? '15m');
-  const live = usePoolLive(identity, shown);
+  const live = usePoolLive(identity, shown, detail.asOf);
   const wide = useMediaQuery('(width >= 1024px)');
   const roomy = useMediaQuery('(width >= 1280px)');
   const base = detail.pool.base.symbol;

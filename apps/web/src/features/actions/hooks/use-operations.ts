@@ -19,7 +19,7 @@ import { operations, type Tracked } from '../model/operations';
 import { stepUp } from '../model/step-up';
 import { subjectKey } from '../model/subjects';
 
-/** How often an operation in flight is read: the `critical` lane (P0), on even while the tab is hidden. */
+/** How often an operation in flight is read: the foreground `critical` lane. */
 const WATCH_MS = LANES.critical.everyMs;
 const NONE: readonly Tracked[] = [];
 
@@ -45,6 +45,7 @@ const operationOptions = (account: string | null, id: string | null) =>
     enabled: id !== null && account !== null,
     refetchInterval: (query) => (query.state.data && isFinal(query.state.data.status) ? false : WATCH_MS),
     refetchIntervalInBackground: LANES.critical.background,
+    refetchOnWindowFocus: (query) => !query.state.data || !isFinal(query.state.data.status),
     staleTime: 0,
     // A missing operation will not appear by asking again; a network or server failure is tried by the next read.
     retry: (failures, error) => failures < 2 && error instanceof ApiError && error.kind !== 'rejected',
