@@ -15,6 +15,10 @@
     "tooling/depcruise/fixtures/**"
   ],
   "workspaces": {
+    // The bootstrap image of infra/compose/rust.yaml runs it.
+    ".": {
+      "entry": ["infra/compose/logins.mjs"]
+    },
     // Standalone generators replay TypeScript behavior for Rust tests.
     // The Rust tests start the fakes with Node.
     "apps/telegram": {
