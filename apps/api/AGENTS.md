@@ -14,7 +14,40 @@ every later import. `src/routes.ts` holds the route table: operations with a han
 pnpm --filter @invictus/api check-types
 pnpm --filter @invictus/api start
 pnpm --filter @invictus/api test
+pnpm --filter @invictus/api test:parity    # builds the Rust router and compares both APIs; Docker and Cargo must run
 ```
+
+## The Rust router
+
+`rust/src/public_v1` serves the operations that are ported; `unserved.rs` lists the rest, each answered 501. The
+TypeScript API is its specification: `tests/parity` runs both on one seeded database and compares status, headers and
+body. Porting an operation moves its id from `unserved.rs` to `tests/parity/coverage.ts` with cases for each branch.
+The two deliberate differences of the shared layer are named in `tests/parity/servers.ts`. Two more fail closed
+where TypeScript breaks: `quoteSwap` refuses a slippage outside 0 to 100 percent (its minimum would pass the output or
+fall below zero), and `estimatePoolRange` answers `unavailable` for a range too narrow at its price to hold any worth.
+
+Every read runs with `row_security = off`, so a policy that would hide rows is an error, never a shorter answer; only a
+statement built with `Statement::policed` may read a table with policies. Not there yet: `getPool` and `searchPools` do
+not ask for a stale pool's figures again (that needs a Redis client).
+
+An operation of a signed-in account goes through `account::answer`: the caller first, then the input, then a read by
+`Store::read_as`, which turns row security on and sets `app.principal_id` for its transaction. Sessions are looked up
+behind the `Sessions` trait. `runtime.rs` gives the router none until there is a Redis client, and without one every
+such operation answers 501; only the comparison in `tests/parity` gives it sessions.
+
+A write goes through `write::answer`: the caller is checked before the input, the input before the `Idempotency-Key`.
+Its body is held to a `Shape` (`body.rs`), which gives the codes and messages of the contract's zod schemas. The key's
+claim, the change, its audit record and the kept answer are **one transaction**, so a crash leaves all of them or none
+and a copy that arrives meanwhile waits and is given the first answer; TypeScript uses three and answers that copy 409.
+An audited write needs the client's address (`Client`, a request extension the listener sets) and is refused without
+it. `tests/parity/writes.test.ts` sends each write to both APIs on two copies of one database and compares the answers
+and every row of the account's tables; a ported write's id goes to `PORTED_WRITES` with its steps.
+
+A stored JSON document (a review, an alert rule, preferences) is read into types built from `document.rs`, never passed
+through: a field the contract does not name is left out, and a document that breaks the contract is refused whole.
+
+`settings.rs` reads the `system.settings` rows this router uses at the start and every 30 seconds, with the bounds and
+defaults of `src/settings.ts`: a new key or bound changes in both. A router does not start until it has read them once.
 
 ## Rules here
 

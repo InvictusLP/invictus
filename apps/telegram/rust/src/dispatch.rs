@@ -46,8 +46,11 @@ impl LinkRequest {
 }
 
 fn crockford_code(value: &str) -> bool {
-    value.len() == 8 && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' |
-        b'A'..=b'H' | b'J' | b'K' | b'M' | b'N' | b'P'..=b'T' | b'V'..=b'Z'))
+    value.len() == 8
+        && value.bytes().all(|byte| {
+            matches!(byte, b'0'..=b'9' |
+        b'A'..=b'H' | b'J' | b'K' | b'M' | b'N' | b'P'..=b'T' | b'V'..=b'Z')
+        })
 }
 
 /// Plan only. An admitted update does not authorize account reads or code redemption on its own.
@@ -59,12 +62,14 @@ pub fn plan(update: AdmittedUpdate) -> Dispatch {
         Some(Command::Start) => Dispatch::Start(StatusRequest(message.telegram_user())),
         Some(Command::Help) => Dispatch::Help,
         Some(Command::Status) => Dispatch::Status(StatusRequest(message.telegram_user())),
-        Some(Command::Link(code)) if crockford_code(code.as_str()) => Dispatch::Redeem(LinkRequest {
-            code: code.as_str().into(),
-            telegram_user: message.telegram_user(),
-            chat_id: message.chat_id(),
-            idempotency_key: message.idempotency_key(),
-        }),
+        Some(Command::Link(code)) if crockford_code(code.as_str()) => {
+            Dispatch::Redeem(LinkRequest {
+                code: code.as_str().into(),
+                telegram_user: message.telegram_user(),
+                chat_id: message.chat_id(),
+                idempotency_key: message.idempotency_key(),
+            })
+        }
         Some(Command::Link(_)) => Dispatch::Unavailable,
         None => Dispatch::LinkInstruction,
     }

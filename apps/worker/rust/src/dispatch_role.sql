@@ -22,7 +22,7 @@ WITH login AS (
        ARRAY['singleton','owner']::text[], ARRAY[]::text[], ARRAY['lock_marker']::text[]),
       ('worker_job', 'jobs',
        ARRAY['kind','key','outbox_id','payload','state','terminal_code']::text[],
-       ARRAY['kind','key','outbox_id','payload','state','terminal_code']::text[], ARRAY[]::text[]),
+       ARRAY['kind','key','outbox_id','payload','state','terminal_code','finished_at']::text[], ARRAY[]::text[]),
       ('worker_job', 'rejected',
        ARRAY['outbox_id','code']::text[], ARRAY['outbox_id','code']::text[], ARRAY[]::text[])
 ), domain_schema AS (

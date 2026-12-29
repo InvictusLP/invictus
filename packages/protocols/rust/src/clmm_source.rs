@@ -63,11 +63,19 @@ pub fn observed_deltas(
             let (a, b) = (i128::from(event.amount0), i128::from(event.amount1));
             let (amount0, amount1) = if event.zero_for_one { (a, -b) } else { (-a, b) };
             Ok(ObservedDelta {
-                position: Position { signature, transaction_index, log_index, event_ordinal },
+                position: Position {
+                    signature,
+                    transaction_index,
+                    log_index,
+                    event_ordinal,
+                },
                 pool: event.pool_state.to_bytes(),
                 amount0,
                 amount1,
-                sqrt_price_x96: event.sqrt_price_x64.checked_mul(1 << 32).ok_or(InvalidPrice)?,
+                sqrt_price_x96: event
+                    .sqrt_price_x64
+                    .checked_mul(1 << 32)
+                    .ok_or(InvalidPrice)?,
             })
         })
         .collect()

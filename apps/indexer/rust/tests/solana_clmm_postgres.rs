@@ -122,7 +122,7 @@ async fn persist_fixture(
         .await?;
     let (last, last_hash) = checkpoint(&mut tx).await?;
     let replay = last == slot && last_hash == block.block_hash;
-    if !replay && !(last == parent && last_hash == block.previous_block_hash) {
+    if !(replay || last == parent && last_hash == block.previous_block_hash) {
         tx.rollback().await?;
         return Ok(Outcome::Held);
     }

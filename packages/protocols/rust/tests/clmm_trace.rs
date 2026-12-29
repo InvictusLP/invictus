@@ -62,11 +62,26 @@ fn recorded_clmm_attribution_matches_separate_archive_without_slot_admission() {
         panic!("wrong event variant");
     };
     assert!(!event.zero_for_one);
-    assert_eq!(event.amount1.to_string(), expected["amountIn"].as_str().unwrap());
-    assert_eq!(event.amount0.to_string(), expected["amountOut"].as_str().unwrap());
-    assert_eq!(event.tick, i32::try_from(expected["after"]["tickCurrent"].as_i64().unwrap()).unwrap());
-    assert_eq!(event.sqrt_price_x64.to_string(), expected["after"]["sqrtPriceX64"].as_str().unwrap());
-    assert_eq!(event.liquidity.to_string(), expected["after"]["liquidity"].as_str().unwrap());
+    assert_eq!(
+        event.amount1.to_string(),
+        expected["amountIn"].as_str().unwrap()
+    );
+    assert_eq!(
+        event.amount0.to_string(),
+        expected["amountOut"].as_str().unwrap()
+    );
+    assert_eq!(
+        event.tick,
+        i32::try_from(expected["after"]["tickCurrent"].as_i64().unwrap()).unwrap()
+    );
+    assert_eq!(
+        event.sqrt_price_x64.to_string(),
+        expected["after"]["sqrtPriceX64"].as_str().unwrap()
+    );
+    assert_eq!(
+        event.liquidity.to_string(),
+        expected["after"]["liquidity"].as_str().unwrap()
+    );
 }
 
 #[test]
@@ -107,7 +122,10 @@ fn complete_quiet_trace_is_not_missing_malformed_or_unknown_evidence() {
     unknown[0] ^= 1;
     let mut source = logs(&trace);
     source[44] = format!("Program data: {}", STANDARD.encode(unknown));
-    assert_eq!(inspect_recorded_trace(&source, false), Err(TraceError::UnsupportedEvent));
+    assert_eq!(
+        inspect_recorded_trace(&source, false),
+        Err(TraceError::UnsupportedEvent)
+    );
 }
 
 #[test]
@@ -143,14 +161,19 @@ fn archived_swap_keeps_its_log_offset_but_cannot_supply_checkpoint_order() {
         panic!("expected the independently retained archive event");
     };
     assert_eq!(event.full_log_index, 44);
-    assert_eq!(logs[44].strip_prefix("Program data: "), expected["event"].as_str());
+    assert_eq!(
+        logs[44].strip_prefix("Program data: "),
+        expected["event"].as_str()
+    );
     assert!(expected["slotBefore"].as_u64().unwrap() < slot);
     assert!(expected["slotAfter"].as_u64().unwrap() > slot);
     assert_eq!(
         transaction.into_checkpoint_order(),
-        Err(ArchiveAdmissionRefusal::MissingOrderedFinalizedSlotWitness {
-            reported_slot: slot,
-        })
+        Err(
+            ArchiveAdmissionRefusal::MissingOrderedFinalizedSlotWitness {
+                reported_slot: slot,
+            }
+        )
     );
 }
 
@@ -173,17 +196,23 @@ fn quiet_archive_does_not_close_a_slot_and_missing_trace_is_not_quiet() {
     assert!(transaction.observed_events().is_empty());
     assert_eq!(
         transaction.into_checkpoint_order(),
-        Err(ArchiveAdmissionRefusal::MissingOrderedFinalizedSlotWitness {
-            reported_slot: slot,
-        })
+        Err(
+            ArchiveAdmissionRefusal::MissingOrderedFinalizedSlotWitness {
+                reported_slot: slot,
+            }
+        )
     );
     assert_eq!(
         inspect_archived_transaction(slot, signature, &[], false),
-        Err(ArchiveError::Trace(TraceError::Frame(FrameError::UnstableLogs)))
+        Err(ArchiveError::Trace(TraceError::Frame(
+            FrameError::UnstableLogs
+        )))
     );
     assert_eq!(
         inspect_archived_transaction(slot, signature, &quiet[..2], false),
-        Err(ArchiveError::Trace(TraceError::Frame(FrameError::UnstableLogs)))
+        Err(ArchiveError::Trace(TraceError::Frame(
+            FrameError::UnstableLogs
+        )))
     );
     assert_eq!(
         inspect_archived_transaction(0, signature, &quiet, false),
@@ -236,10 +265,7 @@ fn malformed_data_marker_aliases_are_not_quiet_archive_coverage() {
             !matches!(&inspected, Ok(rows) if !rows.is_empty()),
             "noncanonical marker must never emit an event"
         );
-        matches!(
-            inspected,
-            Err(TraceError::Frame(FrameError::UnstableLogs))
-        )
+        matches!(inspected, Err(TraceError::Frame(FrameError::UnstableLogs)))
     });
     assert_eq!(results, [true; 3], "a malformed marker must not look quiet");
 
@@ -249,7 +275,11 @@ fn malformed_data_marker_aliases_are_not_quiet_archive_coverage() {
         format!("Program log: Program data : {wire}"),
         format!("Program {p} success"),
     ];
-    assert!(inspect_recorded_trace(&application_log, false).unwrap().is_empty());
+    assert!(
+        inspect_recorded_trace(&application_log, false)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -273,7 +303,10 @@ fn runtime_return_markers_must_belong_to_the_active_logged_invocation() {
             Err(TraceError::Frame(FrameError::Attribution))
         )
     });
-    assert_eq!(results, [true; 2], "mismatched or orphan return attribution");
+    assert_eq!(
+        results, [true; 2],
+        "mismatched or orphan return attribution"
+    );
 
     let quiet = [
         format!("Program {target} invoke [1]"),

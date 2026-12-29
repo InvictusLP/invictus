@@ -78,10 +78,18 @@ struct Trace<'a> {
     inner: Vec<InnerFrame<'a>>,
 }
 
-fn walk(logs: &[impl AsRef<str>]) -> Result<Trace<'_>, TraceError> {
+fn walk<'a>(
+    logs: &'a [impl AsRef<str>],
+    strict_target: Option<&str>,
+) -> Result<Trace<'a>, TraceError> {
     if logs.len() > MAX_LINES {
         return Err(TraceError::Budget);
     }
+    let max_depth = if strict_target.is_some() {
+        16
+    } else {
+        MAX_DEPTH
+    };
     let mut bytes = 0_usize;
     let mut stack: Vec<Frame<'_>> = Vec::new();
     let mut trace = Trace {
@@ -132,7 +140,7 @@ fn walk(logs: &[impl AsRef<str>]) -> Result<Trace<'_>, TraceError> {
                 .and_then(|s| s.strip_suffix(']'))
                 .filter(|s| !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit()))
                 .and_then(|s| s.parse::<usize>().ok());
-            if !key(id) || depth != Some(stack.len() + 1) || stack.len() == MAX_DEPTH {
+            if !key(id) || depth != Some(stack.len() + 1) || stack.len() == max_depth {
                 return Err(TraceError::Invocation(i));
             }
             let inner_start = trace.inner.len();
@@ -160,6 +168,9 @@ fn walk(logs: &[impl AsRef<str>]) -> Result<Trace<'_>, TraceError> {
                 .ok_or(TraceError::Return(i))?;
             if !ok {
                 // A failed outer instruction is incompatible with successful metadata.
+                if strict_target == Some(id) {
+                    return Err(TraceError::Return(i));
+                }
                 if stack.is_empty() {
                     return Err(TraceError::FailedRoot(i));
                 }
@@ -186,6 +197,20 @@ fn canonical_data(encoded: &str, index: usize) -> Result<Vec<u8>, TraceError> {
     Ok(data)
 }
 
+/// A normalized transaction must account for every target payload, even an
+/// unknown discriminator, and cannot prove a failed target invocation.
+pub fn transaction_data(logs: &[String], target: &str) -> Result<Vec<Vec<u8>>, TraceError> {
+    if logs.is_empty() {
+        return Err(TraceError::Truncated);
+    }
+    walk(logs, Some(target))?
+        .logged
+        .into_iter()
+        .filter(|log| log.program == target)
+        .map(|log| canonical_data(log.data, log.index))
+        .collect()
+}
+
 /// Extracts Raydium events from successful frames; the two families share the discriminator.
 pub fn swaps(
     program: Raydium,
@@ -196,7 +221,7 @@ pub fn swaps(
         return Ok(Vec::new());
     }
     let mut events = Vec::new();
-    for log in walk(logs)?
+    for log in walk(logs, None)?
         .logged
         .into_iter()
         .filter(|l| l.program == program.program())
@@ -262,7 +287,7 @@ pub fn cpi_swaps(
     if transaction_failed {
         return Ok(Vec::new());
     }
-    let archive = walk(logs)?;
+    let archive = walk(logs, None)?;
     if inner.len() != archive.inner.len() {
         return Err(TraceError::InnerCount);
     }

@@ -19,6 +19,7 @@ WITH required(schema_name, relation_name, column_name, privilege) AS (
         ('worker_job','jobs','payload','INSERT'),
         ('worker_job','jobs','state','INSERT'),
         ('worker_job','jobs','terminal_code','INSERT'),
+        ('worker_job','jobs','finished_at','INSERT'),
         ('worker_job','rejected','outbox_id','INSERT'),
         ('worker_job','rejected','code','INSERT'),
         ('worker_job','rejected','outbox_id','SELECT'),

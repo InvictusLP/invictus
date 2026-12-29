@@ -36,10 +36,16 @@ pub async fn read_overview(
         tx.rollback().await.map_err(|_| SessionUnavailable)?;
         return Ok(None);
     }
-    let row = tx.query_one(QUERY, &[]).await.map_err(|_| SessionUnavailable)?;
+    let row = tx
+        .query_one(QUERY, &[])
+        .await
+        .map_err(|_| SessionUnavailable)?;
     let count = |name| {
         let n: i64 = row.try_get(name).map_err(|_| SessionUnavailable)?;
-        (0..=MAX_EXACT_JSON_INTEGER).contains(&n).then_some(n).ok_or(SessionUnavailable)
+        (0..=MAX_EXACT_JSON_INTEGER)
+            .contains(&n)
+            .then_some(n)
+            .ok_or(SessionUnavailable)
     };
     let as_of: String = row.try_get("as_of").map_err(|_| SessionUnavailable)?;
     if as_of.len() != 24 {

@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use invictus_chain_proof::solana_trace::{Raydium, TraceError, swaps};
+use invictus_chain_proof::solana_trace::{Raydium, TraceError, swaps, transaction_data};
 use serde_json::Value;
 
 fn archive() -> Vec<Value> {
@@ -91,10 +91,15 @@ fn rolls_back_nested_events_but_keeps_the_next_committed_log_index() {
         [7]
     );
     assert!(swaps(program, true, &trace).unwrap().is_empty());
+    assert_eq!(
+        transaction_data(&trace, id).unwrap(),
+        [accepted[0].data.clone()]
+    );
     let mut one = trace;
     one[4] = format!("Program {id} failed: target rollback");
     one[5] = format!("Program {OUTER} success");
     assert_eq!(swaps(program, false, &one).unwrap().len(), 1);
+    assert_eq!(transaction_data(&one, id), Err(TraceError::Return(4)));
 }
 
 #[test]

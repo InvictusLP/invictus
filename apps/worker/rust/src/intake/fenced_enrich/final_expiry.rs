@@ -42,7 +42,8 @@ const EXPIRE: &str = concat!(
     "ORDER BY lease_until,outbox_id LIMIT $2 FOR UPDATE OF j SKIP LOCKED
      ), parked AS (
        UPDATE worker_job.jobs j
-          SET state='dead',lease_until=NULL,terminal_code='final_lease_expired'
+          SET state='dead',lease_until=NULL,lease_owner=NULL,finished_at=clock_timestamp(),
+              last_error='lease_expired',terminal_code='final_lease_expired'
          FROM expired e
         WHERE j.kind='enrich' AND j.key=e.key AND j.outbox_id=e.outbox_id
           AND j.payload=e.payload AND j.attempts=5 AND j.due_at=e.due_at
@@ -78,7 +79,12 @@ pub(super) async fn park_final_leases(
     rows.into_iter()
         .map(|(key, id, payload, due, marked)| {
             if marked == Some(true) {
-                Ok(FinalReceipt { key, id, payload, due })
+                Ok(FinalReceipt {
+                    key,
+                    id,
+                    payload,
+                    due,
+                })
             } else {
                 Err(Error::ReceiptNotRecorded)
             }

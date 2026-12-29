@@ -158,22 +158,22 @@ async fn verify_after_commit(pool: &PgPool) {
         }),
         ChartBucket::Traded(_) => panic!("this fixture exports gap and checked quiet only"),
     };
-    if std::env::var_os("INVICTUS_SOLANA_RESTART_VERIFY").is_some() {
-        if let Some(out) = std::env::var_os("INVICTUS_SOLANA_WIRE") {
-            let ordinary = [
-                encode(660, chart_bucket(660, 60, &evidence, None::<&str>)),
-                encode(720, chart_bucket(720, 60, &evidence, Some("stored"))),
-            ];
-            let aggregate = [encode(
-                600,
-                chart_bucket(600, 300, &evidence, Some("provider")),
-            )];
-            std::fs::write(
-                out,
-                serde_json::json!([ordinary.as_slice(), aggregate.as_slice()]).to_string(),
-            )
-            .unwrap();
-        }
+    if std::env::var_os("INVICTUS_SOLANA_RESTART_VERIFY").is_some()
+        && let Some(out) = std::env::var_os("INVICTUS_SOLANA_WIRE")
+    {
+        let ordinary = [
+            encode(660, chart_bucket(660, 60, &evidence, None::<&str>)),
+            encode(720, chart_bucket(720, 60, &evidence, Some("stored"))),
+        ];
+        let aggregate = [encode(
+            600,
+            chart_bucket(600, 300, &evidence, Some("provider")),
+        )];
+        std::fs::write(
+            out,
+            serde_json::json!([ordinary.as_slice(), aggregate.as_slice()]).to_string(),
+        )
+        .unwrap();
     }
 }
 

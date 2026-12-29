@@ -25,7 +25,10 @@ fn canonical_program(s: &str) -> bool {
 /// Accepts only attributed generated events in a complete, well-formed trace.
 /// A successful empty result means no target event observed in those supplied
 /// logs, not chain coverage. This type carries no block hash or finality claim.
-pub fn inspect_recorded_trace(logs: &[String], failed: bool) -> Result<Vec<TraceEvent>, TraceError> {
+pub fn inspect_recorded_trace(
+    logs: &[String],
+    failed: bool,
+) -> Result<Vec<TraceEvent>, TraceError> {
     let program = Variant::Clmm.program();
     let data = successful_data(logs, failed, &program.to_string(), canonical_program)
         .map_err(TraceError::Frame)?;
@@ -40,8 +43,8 @@ pub fn inspect_recorded_trace(logs: &[String], failed: bool) -> Result<Vec<Trace
             if STANDARD.encode(&bytes) != wire {
                 return Err(TraceError::UnsupportedEvent);
             }
-            let event = decode(Variant::Clmm, program, &bytes)
-                .map_err(|_| TraceError::UnsupportedEvent)?;
+            let event =
+                decode(Variant::Clmm, program, &bytes).map_err(|_| TraceError::UnsupportedEvent)?;
             Ok(TraceEvent {
                 full_log_index,
                 event,
@@ -85,9 +88,11 @@ impl<'a> ArchivedTransaction<'a> {
     pub fn into_checkpoint_order(
         self,
     ) -> Result<std::convert::Infallible, ArchiveAdmissionRefusal> {
-        Err(ArchiveAdmissionRefusal::MissingOrderedFinalizedSlotWitness {
-            reported_slot: self.reported_slot,
-        })
+        Err(
+            ArchiveAdmissionRefusal::MissingOrderedFinalizedSlotWitness {
+                reported_slot: self.reported_slot,
+            },
+        )
     }
 }
 

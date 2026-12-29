@@ -1,0 +1,8 @@
+[
+  ["ZREMRANGEBYSCORE", "local:att:hot:eip155:8453", "-inf", "1700000000123"],
+  ["ZREMRANGEBYSCORE", "local:att:warm:eip155:8453", "-inf", "1700000000123"],
+  ["ZREMRANGEBYSCORE", "local:att:cooling:eip155:8453", "-inf", "1700000000123"],
+  ["ZRANGEBYSCORE", "local:att:hot:eip155:8453", "(1700000000123", "+inf", "LIMIT", "5", "5"],
+  ["ZRANGEBYSCORE", "local:att:warm:eip155:8453", "(1700000000123", "+inf", "LIMIT", "5", "5"],
+  ["ZRANGEBYSCORE", "local:att:cooling:eip155:8453", "(1700000000123", "+inf", "LIMIT", "5", "5"]
+]

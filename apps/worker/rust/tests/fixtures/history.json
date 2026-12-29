@@ -1,0 +1,61 @@
+[
+  {
+    "input": { "now": 8640000, "replayDays": 7, "providerDays": 30, "held": { "history": [], "provider": [] } },
+    "expected": { "replay": [], "provider": [] }
+  },
+  {
+    "input": {
+      "now": 8640000,
+      "replayDays": 7,
+      "providerDays": 30,
+      "held": { "history": [], "provider": [] },
+      "ownStart": 7779600
+    },
+    "expected": { "replay": [{ "from": 7171200, "to": 7776000 }], "provider": [{ "from": 6048000, "to": 7171200 }] }
+  },
+  {
+    "input": {
+      "now": 8640000,
+      "replayDays": 7,
+      "providerDays": 30,
+      "held": { "history": [], "provider": [] },
+      "ownStart": 7776000,
+      "createdAt": 7516805
+    },
+    "expected": { "replay": [{ "from": 7603200, "to": 7776000 }], "provider": [] }
+  },
+  {
+    "input": {
+      "now": 8640000,
+      "replayDays": 7,
+      "providerDays": 30,
+      "held": { "history": [{ "from": 7344000, "to": 7776000 }], "provider": [{ "from": 6480000, "to": 6912000 }] },
+      "ownStart": 7776000
+    },
+    "expected": {
+      "replay": [{ "from": 7171200, "to": 7344000 }],
+      "provider": [{ "from": 6048000, "to": 6480000 }, { "from": 6912000, "to": 7171200 }]
+    }
+  },
+  {
+    "input": {
+      "now": 8640000,
+      "replayDays": 7,
+      "providerDays": 30,
+      "held": { "history": [{ "from": 6048000, "to": 6912000 }], "provider": [{ "from": 6307200, "to": 7776000 }] },
+      "ownStart": 7776000
+    },
+    "expected": { "replay": [{ "from": 7171200, "to": 7776000 }], "provider": [] }
+  },
+  {
+    "input": {
+      "now": 8640000,
+      "replayDays": 7,
+      "providerDays": 30,
+      "held": { "history": [], "provider": [] },
+      "ownStart": 7776010,
+      "createdAt": 7776000
+    },
+    "expected": { "replay": [], "provider": [] }
+  }
+]

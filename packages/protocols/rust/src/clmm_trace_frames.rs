@@ -59,7 +59,9 @@ pub(super) fn successful_data<'a>(
             continue;
         }
         if let Some(return_data) = line.strip_prefix("Program return: ") {
-            let (program, bytes) = return_data.split_once(' ').ok_or(FrameError::UnstableLogs)?;
+            let (program, bytes) = return_data
+                .split_once(' ')
+                .ok_or(FrameError::UnstableLogs)?;
             if program.is_empty() || bytes.is_empty() || bytes.contains(char::is_whitespace) {
                 return Err(FrameError::UnstableLogs);
             }
@@ -82,7 +84,10 @@ pub(super) fn successful_data<'a>(
         else {
             continue;
         };
-        if let Some(depth) = status.strip_prefix("invoke [").and_then(|s| s.strip_suffix(']')) {
+        if let Some(depth) = status
+            .strip_prefix("invoke [")
+            .and_then(|s| s.strip_suffix(']'))
+        {
             if top_failed
                 || active.len() == 32
                 || depth.starts_with('0')

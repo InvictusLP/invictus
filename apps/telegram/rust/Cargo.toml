@@ -36,9 +36,9 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "tok
 url = "=2.5.9"
 hyper = { version = "=1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "=0.1.22", features = ["tokio"] }
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 rustls-native-certs = "=0.8.5"
-chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
+time = { version = "=0.3.55", default-features = false, features = ["std"] }
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt", "signal", "time", "sync"] }
 
 [dev-dependencies]

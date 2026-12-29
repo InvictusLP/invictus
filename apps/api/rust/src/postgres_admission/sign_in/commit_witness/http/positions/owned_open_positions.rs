@@ -18,7 +18,10 @@ pub(crate) enum ReadPositions {
 
 // Deliberately not serializable. Internal holding UUID and value_state from the
 // incumbent worker are not an API capability or proof of present/finalized valuation.
-#[expect(dead_code, reason = "Retain exact archived row shape; unverified source fields never reach JSON.")]
+#[expect(
+    dead_code,
+    reason = "Retain exact archived row shape; unverified source fields never reach JSON."
+)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct RecordedPosition {
@@ -92,7 +95,11 @@ pub(crate) async fn read_open_positions(
             if usize::try_from(limit).map_or(true, |size| rows.len() > size) {
                 return ReadPositions::Unavailable;
             }
-            ReadPositions::Ready { rows, next_internal_holding_id: next_id, next_wire_cursor }
+            ReadPositions::Ready {
+                rows,
+                next_internal_holding_id: next_id,
+                next_wire_cursor,
+            }
         }
         Ok("scope_missing") => ReadPositions::ScopeMissing,
         Ok("invalid_cursor") => ReadPositions::InvalidCursor,

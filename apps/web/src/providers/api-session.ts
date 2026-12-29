@@ -1,10 +1,6 @@
 import { type Account as ApiAccount, accountSchema } from '@invictus/schemas';
 import { post, remove } from '@/api';
-import {
-  POSITIONS_BINDING_RESPONSE,
-  positionsBindingEnabled,
-  validPositionsBinding,
-} from '@/api/positions-binding';
+import { POSITIONS_BINDING_RESPONSE, positionsBindingEnabled, validPositionsBinding } from '@/api/positions-binding';
 import { turnstileToken } from '@/lib/turnstile';
 
 /**
@@ -29,7 +25,14 @@ export async function openSession(
   const account = await post('/v1/session', { privyToken, turnstileToken: turnstile }, accountSchema, {
     idempotencyKey: `session-${crypto.randomUUID()}`,
     ...(signal ? { signal } : {}),
-    ...(bound ? { boundSession: true, afterAccepted: (headers: Headers) => { binding = headers.get(POSITIONS_BINDING_RESPONSE); } } : {}),
+    ...(bound
+      ? {
+          boundSession: true,
+          afterAccepted: (headers: Headers) => {
+            binding = headers.get(POSITIONS_BINDING_RESPONSE);
+          },
+        }
+      : {}),
   });
   if (!bound) return account;
   if (!validPositionsBinding(binding)) throw new Error('The API did not confirm the Positions account.');

@@ -81,7 +81,8 @@ impl Service {
             let mut edit = body.clone();
             edit["message_id"] = json!(id);
             let answer = bot.request("editMessageText", edit).await;
-            let gone = matches!(&answer, Some((StatusCode::BAD_REQUEST, bytes)) if !unchanged(bytes));
+            let gone =
+                matches!(&answer, Some((StatusCode::BAD_REQUEST, bytes)) if !unchanged(bytes));
             if !gone {
                 return self.card_result(answer).await;
             }

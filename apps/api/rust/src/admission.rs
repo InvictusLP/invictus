@@ -191,14 +191,15 @@ pub async fn admit<'a, T: AdmissionTransaction>(
         if page.count > WALLET_PAGE_SIZE || (page.count != 0) != page.last.is_some() {
             return Err(Refusal::StorageUnavailable);
         }
-        if let (WalletPageRequest::After(previous), Some(last)) = (after, page.last) {
-            if last <= previous {
-                return Err(Refusal::StorageUnavailable);
-            }
+        if let (WalletPageRequest::After(previous), Some(last)) = (after, page.last)
+            && last <= previous
+        {
+            return Err(Refusal::StorageUnavailable);
         }
         if page.count == 0
             && (page.has_sanctioned_address
-                || matches!(after, WalletPageRequest::After(_)) && (page.has_allow_rule || page.has_ban_rule))
+                || matches!(after, WalletPageRequest::After(_))
+                    && (page.has_allow_rule || page.has_ban_rule))
         {
             return Err(Refusal::StorageUnavailable);
         }

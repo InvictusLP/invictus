@@ -129,9 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode; demoAvailable?
     <AuthContext.Provider value={value}>
       <PrivateCache>{children}</PrivateCache>
       <SessionTransition />
-      {vendorEnabled && privyAppId ? (
-        <VendorProvider loginRequest={loginRequest} onState={acceptVendor} />
-      ) : null}
+      {vendorEnabled && privyAppId ? <VendorProvider loginRequest={loginRequest} onState={acceptVendor} /> : null}
     </AuthContext.Provider>
   );
 }

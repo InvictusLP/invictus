@@ -1,11 +1,11 @@
 //! All user-visible text. Only trusted markup is interpolated unescaped.
 use crate::env::public;
-use chrono::DateTime;
 use invictus_telegram::{
     delivery::Delivery,
     outcome::{LinkReport, StatusReport},
 };
 use serde_json::{Value, json};
+use time::OffsetDateTime;
 use url::Url;
 
 fn escape(text: &str) -> String {
@@ -150,6 +150,20 @@ pub fn home(web: &Url, status: StatusReport, linked: bool) -> Value {
     screen(&text, rows)
 }
 
+/// `15 Jan 2027, 08:00 UTC`: what a client without Telegram's own time format shows.
+fn date(seconds: u64) -> Option<String> {
+    let t = OffsetDateTime::from_unix_timestamp(seconds.try_into().ok()?).ok()?;
+    let month = t.month().to_string();
+    Some(format!(
+        "{:02} {} {}, {:02}:{:02} UTC",
+        t.day(),
+        &month[..3],
+        t.year(),
+        t.hour(),
+        t.minute()
+    ))
+}
+
 pub fn delivery(web: &Url, item: &Delivery, plain: bool) -> Value {
     let mut body =
         json!({"chat_id":item.telegram_user(),"link_preview_options":{"is_disabled":true}});
@@ -163,8 +177,7 @@ pub fn delivery(web: &Url, item: &Delivery, plain: bool) -> Value {
             suffix = format!("\n{path}")
         }
     }
-    let date = DateTime::from_timestamp(item.created_at() as i64, 0)
-        .map(|t| t.format("%d %b %Y, %H:%M UTC").to_string());
+    let date = date(item.created_at());
     let saved = date
         .as_ref()
         .map_or(String::new(), |s| format!("\n\nSaved {s}"));
@@ -228,6 +241,14 @@ pub fn setup(web: &Url) -> [(&'static str, Value); 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dates_are_read_in_utc() {
+        assert_eq!(date(0).unwrap(), "01 Jan 1970, 00:00 UTC");
+        assert_eq!(date(1_800_000_000).unwrap(), "15 Jan 2027, 08:00 UTC");
+        assert_eq!(date(1_709_251_199).unwrap(), "29 Feb 2024, 23:59 UTC");
+        assert!(date(u64::MAX).is_none());
+    }
 
     #[test]
     fn local_buttons_become_paths() {

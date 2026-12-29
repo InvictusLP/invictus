@@ -81,12 +81,15 @@ describe('account-bound session opening', () => {
     vi.stubEnv('NEXT_PUBLIC_POSITIONS_BOUND_SESSION', 'true');
     vi.stubEnv('NEXT_PUBLIC_API_ORIGIN', 'https://api.example.test');
     const binding = 'b'.repeat(64);
-    const fetcher = vi.fn(async (_url: string, init: RequestInit) => init.method === 'DELETE'
-      ? new Response(null, { status: 204 })
-      : Response.json(account, { status: 201, headers: { 'Invictus-Account-Binding': binding } }));
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) =>
+      init.method === 'DELETE'
+        ? new Response(null, { status: 204 })
+        : Response.json(account, { status: 201, headers: { 'Invictus-Account-Binding': binding } }),
+    );
     vi.stubGlobal('fetch', fetcher);
     await expect(openSession(async () => 'privy-token', 'site-key')).resolves.toMatchObject({
-      id: account.id, positionsBinding: binding,
+      id: account.id,
+      positionsBinding: binding,
     });
     await closeSession();
     expect(fetcher.mock.calls.map(([url, init]) => [url, init.method, init.mode, init.redirect])).toEqual([
@@ -99,10 +102,15 @@ describe('account-bound session opening', () => {
     'does not accept successful account JSON without exactly one valid marker',
     async (binding) => {
       vi.stubEnv('NEXT_PUBLIC_POSITIONS_BOUND_SESSION', 'true');
-      vi.stubGlobal('fetch', vi.fn(async () => Response.json(account, {
-        status: 201,
-        ...(binding ? { headers: { 'Invictus-Account-Binding': binding } } : {}),
-      })));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json(account, {
+            status: 201,
+            ...(binding ? { headers: { 'Invictus-Account-Binding': binding } } : {}),
+          }),
+        ),
+      );
       await expect(openSession(async () => 'privy-token', 'site-key')).rejects.toThrow('confirm the Positions account');
     },
   );
@@ -110,13 +118,16 @@ describe('account-bound session opening', () => {
   it('discards an old response even if fetch finishes after cancellation', async () => {
     vi.stubEnv('NEXT_PUBLIC_POSITIONS_BOUND_SESSION', 'true');
     const controller = new AbortController();
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      controller.abort();
-      return Response.json(account, {
-        status: 201,
-        headers: { 'Invictus-Account-Binding': 'e'.repeat(64) },
-      });
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        controller.abort();
+        return Response.json(account, {
+          status: 201,
+          headers: { 'Invictus-Account-Binding': 'e'.repeat(64) },
+        });
+      }),
+    );
     await expect(openSession(async () => 'privy-token', 'site-key', controller.signal)).rejects.toMatchObject({
       name: 'AbortError',
     });

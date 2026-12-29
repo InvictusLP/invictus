@@ -111,7 +111,11 @@ fn swap_row(
     }
     let decoded = Swap::decode_log_validate(log.log).map_err(|_| BatchError::InvalidSwap)?;
     let s = decoded.data;
-    let tick = s.tick.to_string().parse::<i32>().map_err(|_| BatchError::InvalidSwap)?;
+    let tick = s
+        .tick
+        .to_string()
+        .parse::<i32>()
+        .map_err(|_| BatchError::InvalidSwap)?;
     if s.sqrtPriceX96.is_zero() || !(-887_272..=887_272).contains(&tick) {
         return Err(BatchError::InvalidSwap);
     }
@@ -176,12 +180,17 @@ pub fn prepare_base_v3_swaps(
             return Err(BatchError::Bounds);
         }
     }
-    let logs = verify_base_block(canonical, header, transactions, receipts)
-        .map_err(BatchError::Proof)?;
-    let block = BlockPoint { height, hash: canonical };
+    let logs =
+        verify_base_block(canonical, header, transactions, receipts).map_err(BatchError::Proof)?;
+    let block = BlockPoint {
+        height,
+        hash: canonical,
+    };
     let rows = logs
         .iter()
-        .filter(|log| log.log.address == pool && log.log.topics().first() == Some(&Swap::SIGNATURE_HASH))
+        .filter(|log| {
+            log.log.address == pool && log.log.topics().first() == Some(&Swap::SIGNATURE_HASH)
+        })
         .map(|log| swap_row(log, pool, block, timestamp))
         .collect::<Result<Vec<_>, _>>()?;
     let mut key = b"invictus/base/uniswap-v3/raw-swaps/v1\0".to_vec();
@@ -191,7 +200,10 @@ pub fn prepare_base_v3_swaps(
     key.extend_from_slice(&DECODER_REV.to_be_bytes());
 
     Ok(MarketBatch {
-        parent: BlockPoint { height: height - 1, hash: header.parent_hash },
+        parent: BlockPoint {
+            height: height - 1,
+            hash: header.parent_hash,
+        },
         block,
         pool,
         receipt: keccak256(key),
@@ -219,11 +231,18 @@ impl MarketBatch {
         let next = Cursor {
             pool: self.pool,
             block: self.block,
-            revision: expected.revision.checked_add(1).ok_or(BatchError::StaleCursor)?,
+            revision: expected
+                .revision
+                .checked_add(1)
+                .ok_or(BatchError::StaleCursor)?,
         };
         if current == expected {
             return match retained {
-                Retained::Vacant => Ok(Admission::Commit { expected, next, receipt: self.receipt }),
+                Retained::Vacant => Ok(Admission::Commit {
+                    expected,
+                    next,
+                    receipt: self.receipt,
+                }),
                 Retained::Present { .. } => Err(BatchError::UncommittedTarget),
             };
         }
@@ -231,8 +250,13 @@ impl MarketBatch {
             return Err(BatchError::StaleCursor);
         }
         match retained {
-            Retained::Vacant | Retained::Present { receipt: None, .. } => Err(BatchError::IncompleteReplay),
-            Retained::Present { receipt: Some(receipt), rows } => {
+            Retained::Vacant | Retained::Present { receipt: None, .. } => {
+                Err(BatchError::IncompleteReplay)
+            }
+            Retained::Present {
+                receipt: Some(receipt),
+                rows,
+            } => {
                 if receipt != self.receipt || rows != self.rows.as_slice() {
                     return Err(BatchError::ConflictingReplay);
                 }

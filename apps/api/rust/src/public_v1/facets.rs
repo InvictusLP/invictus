@@ -1,200 +1,180 @@
+//! `GET /v1/pools/facets`: what each filter can be set to, from the counts the worker stored.
 use std::collections::BTreeMap;
 
-use axum::{extract, response::Response};
-use serde::{Deserialize, Serialize};
+use axum::{
+    extract::{RawQuery, State},
+    http::HeaderMap,
+    response::{IntoResponse, Response},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
 
-use super::{ReadError, State, Store, answer, read_transaction};
+use super::{
+    ReadError,
+    http::{Policy, Problem, cached},
+    input::Input,
+    measurement::{bounded_text, nonnegative_integer},
+    store::{Param, Statement, parse},
+};
 
-const READ: &str = include_str!("facets.sql");
-const MAX_SAFE: u64 = 9_007_199_254_740_991;
-const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
-pub(super) const PROTOCOLS: [&str; 7] = ["uniswap", "pancake", "aerodrome", "ramses", "meteora", "raydium", "metric"];
-const TAGS: [&str; 3] = ["new", "dynamic-fee", "rwa"];
+pub(super) const PROTOCOLS: [&str; 7] = [
+    "uniswap",
+    "pancake",
+    "aerodrome",
+    "ramses",
+    "meteora",
+    "raydium",
+    "metric",
+];
+pub(super) const TAGS: [&str; 3] = ["new", "dynamic-fee", "rwa"];
+const POLICY: Policy = Policy {
+    operation: "getPoolFacets",
+    max_age: 5,
+    stale: 30,
+};
+const COUNTS: &str = "
+SELECT d.total, d.facets, extract(epoch FROM d.as_of)::bigint AS as_of
+FROM market.directory_counts d
+LEFT JOIN network.chains c USING (chain_no)
+WHERE d.tab = 'all' AND c.caip2 IS NOT DISTINCT FROM $1::text";
+const LAUNCHPADS: &str = "SELECT slug, name FROM asset.launchpads";
 
-struct Query {
-    chain: Option<&'static str>,
-    tab: &'static str,
-}
-
-fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
-    let raw = raw.as_deref().unwrap_or_default();
-    if raw.len() > 2_048 {
-        return Err(ReadError::InvalidInput);
-    }
-    let mut chain = None;
-    let mut tab = None;
-    for (name, value) in url::form_urlencoded::parse(raw.as_bytes()) {
-        match name.as_ref() {
-            "chain" if chain.is_none() => {
-                let chains = super::discover_chains(&value).ok_or(ReadError::InvalidInput)?;
-                // Separate counters cannot witness one common generation across chains.
-                if chains.len() > 1 {
-                    return Err(ReadError::Unavailable);
-                }
-                chain = chains.first().copied();
-            }
-            "tab" if tab.is_none() && value == "all" => tab = Some("all"),
-            "chain" | "tab" => return Err(ReadError::InvalidInput),
-            _ => {} // The incumbent Zod pick strips unknown keys.
-        }
-    }
-    Ok(Query { chain, tab: tab.unwrap_or("all") })
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Snapshot {
-    total: u64,
-    as_of: u64,
-    facets: Option<Stored>,
-    launchpads: Vec<Launchpad>,
+/// The stored counts of one chain, or of every chain.
+pub(super) fn counts(chain: Option<&str>) -> Statement {
+    Statement::new(COUNTS, vec![Param::Text(chain.map(str::to_owned))])
 }
 
 #[derive(Deserialize)]
-struct Stored {
-    hooked: Option<u64>,
-    #[serde(default)]
-    protocols: BTreeMap<String, u64>,
-    #[serde(default)]
-    variants: BTreeMap<String, u64>,
-    #[serde(default)]
-    tags: BTreeMap<String, u64>,
-    #[serde(default)]
-    launchpads: BTreeMap<String, u64>,
+pub(super) struct Counts {
+    pub(super) total: u64,
+    facets: Value,
+    as_of: i64,
 }
 
 #[derive(Deserialize)]
 struct Launchpad {
-    id: String,
+    slug: String,
     name: String,
 }
 
-#[derive(Debug, Serialize)]
-struct Choice {
-    id: String,
-    count: u64,
-}
-
-#[derive(Debug, Serialize)]
-struct NamedChoice {
-    id: String,
-    name: String,
-    count: u64,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Facets {
-    protocols: Vec<Choice>,
-    variants: Vec<Choice>,
-    launchpads: Vec<NamedChoice>,
-    tags: Vec<Choice>,
-    hooked: u64,
-    total: u64,
-    as_of: u64,
-}
-
-fn known(map: &BTreeMap<String, u64>, keys: &[&str]) -> Vec<Choice> {
-    keys.iter()
-        .filter_map(|&id| map.get(id).map(|&count| Choice { id: id.to_owned(), count }))
+/// The whole counts of a slug-to-count map; anything else stored in it is no count.
+fn tally(facets: &Value, name: &str) -> BTreeMap<String, u64> {
+    facets[name]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(slug, count)| Some((slug.clone(), count.as_u64()?)))
         .collect()
 }
 
-fn project(snapshot: Snapshot) -> Result<Facets, ReadError> {
-    let stored = snapshot.facets.ok_or(ReadError::InvalidOutput)?;
-    let hooked = stored.hooked.ok_or(ReadError::Unavailable)?;
-    if snapshot.total > MAX_SAFE || snapshot.as_of > MAX_SAFE || hooked > snapshot.total
-        || stored.variants.len() > 64 || snapshot.launchpads.len() > 64
-        || [&stored.protocols, &stored.tags, &stored.variants, &stored.launchpads]
-            .into_iter().flat_map(|map| map.values()).any(|&count| count > snapshot.total)
-        || stored.variants.keys().any(|id| id.encode_utf16().count() > 32)
-        || snapshot.launchpads.iter().any(|l| l.name.encode_utf16().count() > 64)
-    {
+fn choices(ids: &[&str], counts: &BTreeMap<String, u64>) -> Vec<Value> {
+    ids.iter()
+        .filter_map(|id| Some(json!({"id": id, "count": counts.get(*id)?})))
+        .collect()
+}
+
+/// The stored counts in the contract's shape; a slug the registry does not know is left out.
+fn project(counts: Option<&Counts>, launchpads: &[Launchpad]) -> Result<Value, ReadError> {
+    let missing = |title| Problem::unavailable(title);
+    let counts =
+        counts.ok_or_else(|| missing("No counts are stored for this chain and tab yet"))?;
+    let facets = &counts.facets;
+    // A count the worker has not stored is absent, never zero: the answer waits for a complete row.
+    let hooked = facets["hooked"]
+        .as_u64()
+        .ok_or_else(|| missing("The counts are not complete yet"))?;
+    let variants = tally(facets, "variants");
+    let launched = tally(facets, "launchpads");
+    let launchpads: Vec<Value> = launchpads
+        .iter()
+        .filter_map(|Launchpad { slug, name }| {
+            Some(json!({"id": slug, "name": name, "count": launched.get(slug)?}))
+        })
+        .collect();
+    if variants.len() > 64 || launchpads.len() > 64 {
         return Err(ReadError::InvalidOutput);
     }
-    // The same census cannot prove an empty directory for either list or facets.
-    if snapshot.total == 0 {
-        return Err(ReadError::Unavailable);
+    // The order the stored object has its keys in: shorter first, then by their text.
+    let mut variants: Vec<(String, u64)> = variants.into_iter().collect();
+    variants.sort_by(|(a, _), (b, _)| (a.len(), a).cmp(&(b.len(), b)));
+    for (id, _) in &variants {
+        bounded_text(id, 32)?;
     }
-    let protocols = known(&stored.protocols, &PROTOCOLS);
-    let tags = known(&stored.tags, &TAGS);
-    let variants = stored.variants.into_iter().map(|(id, count)| Choice { id, count }).collect();
-    let launchpads = snapshot.launchpads.into_iter().filter_map(|l| {
-        stored.launchpads.get(&l.id).copied().map(|count| NamedChoice { id: l.id, name: l.name, count })
-    }).collect();
-    Ok(Facets { protocols, variants, launchpads, tags, hooked, total: snapshot.total, as_of: snapshot.as_of })
+    Ok(json!({
+        "protocols": choices(&PROTOCOLS, &tally(facets, "protocols")),
+        "variants": variants
+            .iter()
+            .map(|(id, count)| json!({"id": id, "count": count}))
+            .collect::<Vec<_>>(),
+        "launchpads": launchpads,
+        "tags": choices(&TAGS, &tally(facets, "tags")),
+        "hooked": hooked,
+        "total": counts.total,
+        "asOf": nonnegative_integer(counts.as_of)?,
+    }))
 }
 
 pub(super) async fn handle(
-    extract::State(state): extract::State<State>,
-    extract::RawQuery(raw): extract::RawQuery,
+    State(state): State<super::State>,
+    RawQuery(raw): RawQuery,
+    headers: HeaderMap,
 ) -> Response {
-    answer(async {
-        let query = parse_query(raw)?;
-        read(&state.store, query).await
-    }, "Pool filter counts unavailable").await
-}
-
-async fn read(store: &Store, query: Query) -> Result<Facets, ReadError> {
-    let snapshot: Option<String> = match store {
-        Store::Sqlx(pool) => {
-            let mut tx = read_transaction(pool).await?;
-            sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
-            let snapshot = sqlx::query_scalar(READ)
-                .bind(query.chain)
-                .bind(query.tab)
-                .fetch_optional(&mut *tx)
-                .await?;
-            tx.commit().await?;
-            snapshot
-        }
-        #[cfg(feature = "public-runtime")]
-        Store::Pinned(reader) => {
-            let mut client = reader.client.lock().await;
-            let tx = reader.transaction(&mut client).await?;
-            tx.batch_execute(REFUSE_FILTERING).await?;
-            let snapshot = tx.query_opt(READ, &[&query.chain, &query.tab]).await?
-                .map(|row| row.try_get(0))
-                .transpose()?;
-            tx.commit().await?;
-            snapshot
-        }
+    let parsed = Input::query(raw.as_deref()).and_then(|mut input| {
+        input.choice("tab", &["all"], Some("all"));
+        let chain = input.some_chain();
+        Ok((chain, input.finish()?))
+    });
+    let (chain, input) = match parsed {
+        Ok(parsed) => parsed,
+        Err(problem) => return problem.into_response(),
     };
-    let snapshot = snapshot.ok_or(ReadError::Unavailable)?;
-    project(serde_json::from_str(&snapshot).map_err(|_| ReadError::InvalidOutput)?)
+    let input = json!({ "query": input });
+    cached(&state.cache, &headers, POLICY, &input, async {
+        let [stored, launchpads] = state
+            .store
+            .read([counts(chain), Statement::new(LAUNCHPADS, Vec::new())])
+            .await?;
+        project(parse(&stored)?.first(), &parse::<Launchpad>(&launchpads)?)
+    })
+    .await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn decoded(raw: &str) -> Result<Facets, ReadError> {
-        project(serde_json::from_str(raw).map_err(|_| ReadError::InvalidOutput)?)
-    }
-
     #[test]
-    fn directory_zero_cannot_be_admitted_without_coverage() {
-        let raw = r#"{"total":0,"asOf":10,"facets":{"hooked":0,"protocols":{"uniswap":0}},"launchpads":[]}"#;
-        assert!(matches!(decoded(raw), Err(ReadError::Unavailable)));
-    }
-
-    #[test]
-    fn preserves_explicit_zero_but_never_invents_a_missing_count() {
-        let data = decoded(r#"{"total":5,"asOf":10,"facets":{"hooked":0,
-            "protocols":{"uniswap":0,"alien":3},"tags":{"new":1}},"launchpads":[]}"#).unwrap();
-        assert_eq!(data.hooked, 0);
-        assert_eq!(data.protocols.len(), 1);
-        assert_eq!(data.protocols[0].count, 0);
-        assert!(data.variants.is_empty());
-        assert_eq!(data.tags[0].id, "new");
-
-        for (raw, expected) in [
-            (r#"{"total":5,"asOf":10,"facets":{},"launchpads":[]}"#, ReadError::Unavailable),
-            (r#"{"total":0,"asOf":10,"facets":null,"launchpads":[]}"#, ReadError::InvalidOutput),
-            (r#"{"total":0,"asOf":10,"facets":{"hooked":1},"launchpads":[]}"#, ReadError::InvalidOutput),
-            (r#"{"total":1,"asOf":10,"facets":{"hooked":0,"tags":{"new":-1}},"launchpads":[]}"#, ReadError::InvalidOutput),
-        ] {
-            assert_eq!(decoded(raw).unwrap_err(), expected);
-        }
+    fn a_count_that_is_not_stored_is_absent_and_an_incomplete_row_waits() {
+        let stored = |facets: Value| Counts {
+            total: 3,
+            facets,
+            as_of: 10,
+        };
+        let row = stored(json!({
+            "protocols": {"uniswap": 2, "unknown": 9, "metric": "x"},
+            "launchpads": {"pump": 1},
+            "hooked": 0,
+        }));
+        let pump = Launchpad {
+            slug: "pump".to_owned(),
+            name: "Pump".to_owned(),
+        };
+        assert_eq!(
+            project(Some(&row), &[pump]),
+            Ok(json!({
+                "protocols": [{"id": "uniswap", "count": 2}],
+                "variants": [],
+                "launchpads": [{"id": "pump", "name": "Pump", "count": 1}],
+                "tags": [],
+                "hooked": 0,
+                "total": 3,
+                "asOf": 10,
+            }))
+        );
+        assert!(matches!(
+            project(Some(&stored(json!({}))), &[]),
+            Err(ReadError::Refused(_))
+        ));
+        assert!(matches!(project(None, &[]), Err(ReadError::Refused(_))));
     }
 }

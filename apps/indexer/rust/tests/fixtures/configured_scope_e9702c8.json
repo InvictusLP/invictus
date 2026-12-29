@@ -5,11 +5,7 @@
   "source_commit": "e9702c86dab81d98dd4a0abf3bb078acfae346a6",
   "source_tree": "3ae64535e496701ccfe4b7538d62e560bab25bb2",
   "scope_boundary": "Static catalog, explicit selection and wired follower declarations only. No chain, provider, deployed runtime, data writer, exchange data or per-cell E2E evidence. No input may be treated as verified runtime coverage.",
-  "cell_key_fields": [
-    "chain",
-    "protocol",
-    "variant"
-  ],
+  "cell_key_fields": ["chain", "protocol", "variant"],
   "target_cells": [
     {
       "chain": "eip155:1",
@@ -365,14 +361,7 @@
   "expected_cases": {
     "incumbent_default_without_explicit_selection": {
       "selection": null,
-      "selected_chain_ids": [
-        "eip155:1",
-        "eip155:56",
-        "eip155:8453",
-        "eip155:4663",
-        "eip155:5042",
-        "eip155:999"
-      ],
+      "selected_chain_ids": ["eip155:1", "eip155:56", "eip155:8453", "eip155:4663", "eip155:5042", "eip155:999"],
       "solana_selected": false,
       "configured_cell_count": 29,
       "target_cell_count": 35,
@@ -412,22 +401,8 @@
       "unexpected_cells": []
     },
     "explicit_six_evm": {
-      "selection": [
-        "eip155:1",
-        "eip155:56",
-        "eip155:8453",
-        "eip155:4663",
-        "eip155:5042",
-        "eip155:999"
-      ],
-      "selected_chain_ids": [
-        "eip155:1",
-        "eip155:56",
-        "eip155:8453",
-        "eip155:4663",
-        "eip155:5042",
-        "eip155:999"
-      ],
+      "selection": ["eip155:1", "eip155:56", "eip155:8453", "eip155:4663", "eip155:5042", "eip155:999"],
+      "selected_chain_ids": ["eip155:1", "eip155:56", "eip155:8453", "eip155:4663", "eip155:5042", "eip155:999"],
       "solana_selected": false,
       "configured_cell_count": 29,
       "target_cell_count": 35,

@@ -1,12 +1,21 @@
 use std::collections::HashMap;
 
-use axum::{extract, response::Response};
-use serde::Serialize;
-use sqlx::{PgPool, Row, postgres::PgRow};
+use axum::{extract, http::HeaderMap, response::Response};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::{
-    ReadError, State, Store, answer, read_transaction, unix_seconds,
+    ReadError, State, Store,
+    http::{Policy, cached},
     measurement::{Freshness, Measured, bounded_text, decimal, nonnegative_integer, unavailable},
+    store::{Param, Statement, parse},
+    unix_seconds,
+};
+
+const POLICY: Policy = Policy {
+    operation: "getNetworkStatus",
+    max_age: 2,
+    stale: 10,
 };
 
 const MAX_RETURNED_CHAINS: usize = 32;
@@ -27,7 +36,7 @@ LEFT JOIN asset.prices p ON p.token_id = t.token_id
 LEFT JOIN network.heads h ON h.chain_no = c.chain_no
 WHERE c.enabled
 ORDER BY c.chain_no
-LIMIT $1";
+LIMIT $1::bigint";
 
 const RPCS: &str = "
 SELECT c.caip2, r.provider AS id, r.name, r.latency_ms, extract(epoch FROM r.checked_at)::bigint AS at
@@ -35,8 +44,9 @@ FROM network.rpc_health r
 JOIN network.chains c USING (chain_no)
 WHERE c.enabled
 ORDER BY c.chain_no, r.latency_ms NULLS LAST, r.provider
-LIMIT $1";
+LIMIT $1::bigint";
 
+#[derive(Deserialize)]
 struct ChainRow {
     caip2: String,
     symbol: Option<String>,
@@ -48,6 +58,7 @@ struct ChainRow {
     gas_at: Option<i64>,
 }
 
+#[derive(Deserialize)]
 struct RpcRow {
     caip2: String,
     id: String,
@@ -87,94 +98,30 @@ struct NetworkStatus {
     as_of: u64,
 }
 
-pub(super) async fn handle(extract::State(state): extract::State<State>) -> Response {
-    answer(read(&state.store, state.settings.network), "Network data unavailable").await
+pub(super) async fn handle(
+    extract::State(state): extract::State<State>,
+    headers: HeaderMap,
+) -> Response {
+    let read = read(
+        &state.store,
+        state.settings.now().network.stale_after_seconds,
+    );
+    cached(&state.cache, &headers, POLICY, &json!({}), read).await
 }
 
 async fn read(store: &Store, stale_after: u64) -> Result<NetworkStatus, ReadError> {
-    let (chains, rpcs) = match store {
-        Store::Sqlx(pool) => sqlx_snapshot(pool).await?,
-        #[cfg(feature = "public-runtime")]
-        Store::Pinned(reader) => pinned_snapshot(reader).await?,
-    };
-    if chains.len() > MAX_CHAIN_ROWS as usize || rpcs.len() > MAX_RPC_ROWS as usize {
+    let bound = |max: i64| vec![Param::Integer(max + 1)];
+    let [chains, rpcs] = store
+        .read([
+            Statement::new(CHAINS, bound(MAX_CHAIN_ROWS)),
+            Statement::new(RPCS, bound(MAX_RPC_ROWS)),
+        ])
+        .await?;
+    let (chains, rpcs): (Vec<ChainRow>, Vec<RpcRow>) = (parse(&chains)?, parse(&rpcs)?);
+    if chains.len() as i64 > MAX_CHAIN_ROWS || rpcs.len() as i64 > MAX_RPC_ROWS {
         return Err(ReadError::InvalidOutput);
     }
     project(&chains, &rpcs, unix_seconds()?, stale_after)
-}
-
-async fn sqlx_snapshot(pool: &PgPool) -> Result<(Vec<ChainRow>, Vec<RpcRow>), ReadError> {
-    let mut tx = read_transaction(pool).await?;
-    let chains = sqlx::query(CHAINS)
-        .bind(MAX_CHAIN_ROWS + 1)
-        .try_map(chain_row)
-        .fetch_all(&mut *tx)
-        .await?;
-    let rpcs = sqlx::query(RPCS)
-        .bind(MAX_RPC_ROWS + 1)
-        .try_map(rpc_row)
-        .fetch_all(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok((chains, rpcs))
-}
-
-macro_rules! read_chain {
-    ($row:expr) => {
-        Ok(ChainRow {
-            caip2: $row.try_get("caip2")?,
-            symbol: $row.try_get("symbol")?,
-            price: $row.try_get("price")?,
-            price_state: $row.try_get("price_state")?,
-            price_reason: $row.try_get("price_reason")?,
-            price_at: $row.try_get("price_at")?,
-            gas: $row.try_get("gas")?,
-            gas_at: $row.try_get("gas_at")?,
-        })
-    };
-}
-
-macro_rules! read_rpc {
-    ($row:expr) => {{
-        let latency: Option<i32> = $row.try_get("latency_ms")?;
-        Ok(RpcRow {
-            caip2: $row.try_get("caip2")?,
-            id: $row.try_get("id")?,
-            name: $row.try_get("name")?,
-            latency_ms: latency.map(i64::from),
-            at: $row.try_get("at")?,
-        })
-    }};
-}
-
-fn chain_row(row: PgRow) -> Result<ChainRow, sqlx::Error> {
-    read_chain!(row)
-}
-
-fn rpc_row(row: PgRow) -> Result<RpcRow, sqlx::Error> {
-    read_rpc!(row)
-}
-
-#[cfg(feature = "public-runtime")]
-async fn pinned_snapshot(
-    reader: &super::runtime::Reader,
-) -> Result<(Vec<ChainRow>, Vec<RpcRow>), ReadError> {
-    let mut client = reader.client.lock().await;
-    let tx = reader.transaction(&mut client).await?;
-    let chains = tx
-        .query(CHAINS, &[&(MAX_CHAIN_ROWS + 1)])
-        .await?
-        .into_iter()
-        .map(|row| read_chain!(row))
-        .collect::<Result<Vec<_>, tokio_postgres::Error>>()?;
-    let rpcs = tx
-        .query(RPCS, &[&(MAX_RPC_ROWS + 1)])
-        .await?
-        .into_iter()
-        .map(|row| read_rpc!(row))
-        .collect::<Result<Vec<_>, tokio_postgres::Error>>()?;
-    tx.commit().await?;
-    Ok((chains, rpcs))
 }
 
 fn price(row: &ChainRow, fresh: Freshness) -> Result<Measured<String>, ReadError> {
@@ -186,11 +133,6 @@ fn price(row: &ChainRow, fresh: Freshness) -> Result<Measured<String>, ReadError
         (Some(value), Some(at), Some("stale")) => fresh.seen(decimal(value)?, at, true),
         _ => unavailable("sources disagree"),
     }
-}
-
-fn slug(caip2: &str) -> Result<&'static str, ReadError> {
-    super::CHAINS.iter().find_map(|&(slug, id)| (id == caip2).then_some(slug))
-        .ok_or(ReadError::UnknownChain)
 }
 
 /// Project the two ordered SQL row sets. Callers must preserve chain_no and RPC
@@ -216,7 +158,7 @@ fn project(
         if visible.len() >= MAX_RETURNED_CHAINS {
             return Err(ReadError::InvalidOutput);
         }
-        let chain = slug(&row.caip2)?;
+        let chain = super::chain_slug(&row.caip2)?;
         bounded_text(symbol, 16)?;
         let native = Native {
             symbol: symbol.clone(),
@@ -278,13 +220,15 @@ mod tests {
 
     #[test]
     fn network_uses_stored_precise_values_then_ages_them_without_relabeling() {
-        let rpcs: Vec<_> = (0..11).map(|i| RpcRow {
-            caip2: "eip155:8453".to_owned(),
-            id: format!("rpc-{i}"),
-            name: "Label".to_owned(),
-            latency_ms: Some(i),
-            at: 10_000,
-        }).collect();
+        let rpcs: Vec<_> = (0..11)
+            .map(|i| RpcRow {
+                caip2: "eip155:8453".to_owned(),
+                id: format!("rpc-{i}"),
+                name: "Label".to_owned(),
+                latency_ms: Some(i),
+                at: 10_000,
+            })
+            .collect();
         for (now, state) in [(10_120, "exact"), (10_121, "stale")] {
             let body = to_value(project(&[base()], &rpcs, now, 120).unwrap()).unwrap();
             assert_eq!(body["asOf"], now);
@@ -321,6 +265,9 @@ mod tests {
         );
         let mut row = base();
         row.caip2 = "eip155:777777".to_owned();
-        assert!(matches!(project(&[row], &[], 10_000, 120), Err(ReadError::UnknownChain)));
+        assert!(matches!(
+            project(&[row], &[], 10_000, 120),
+            Err(ReadError::UnknownChain)
+        ));
     }
 }

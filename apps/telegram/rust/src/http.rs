@@ -14,7 +14,7 @@ use tokio::{
 };
 use tokio_rustls::{
     TlsConnector,
-    rustls::{ClientConfig, RootCertStore, pki_types::ServerName},
+    rustls::{ClientConfig, RootCertStore, crypto::aws_lc_rs, pki_types::ServerName},
 };
 use url::Url;
 
@@ -39,11 +39,13 @@ impl Client {
             if roots.is_empty() {
                 return Err("Missing trusted roots");
             }
-            Some(TlsConnector::from(Arc::new(
-                ClientConfig::builder()
-                    .with_root_certificates(roots)
-                    .with_no_client_auth(),
-            )))
+            // Named, not left to the default: in the workspace other crates enable a second backend and the default panics.
+            let tls = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                .with_safe_default_protocol_versions()
+                .map_err(|_| "TLS unavailable")?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            Some(TlsConnector::from(Arc::new(tls)))
         } else {
             None
         };

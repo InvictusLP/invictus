@@ -16,7 +16,8 @@ use axum::{
     routing::get,
 };
 use rustls::{
-    ClientConfig, RootCertStore, crypto::ring,
+    ClientConfig, RootCertStore,
+    crypto::aws_lc_rs,
     pki_types::{CertificateDer, ServerName, pem::PemObject},
 };
 use sha2::{Digest, Sha256};
@@ -30,7 +31,8 @@ use tokio_postgres::{Client, Config, Transaction, config::SslMode};
 use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::{
-    REQUEST_LIMIT, ReadError, SET_READ_ONLY, SET_STATEMENT_TIMEOUT, Settings, State, Store, routes,
+    REFUSE_FILTERING, REQUEST_LIMIT, ReadError, SET_READ_ONLY, SET_STATEMENT_TIMEOUT, State, Store,
+    routes, serve, settings::Settings, web_origin,
 };
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(2);
@@ -57,8 +59,15 @@ impl StartupError {
 }
 
 impl From<tokio_postgres::Error> for ReadError {
-    fn from(_: tokio_postgres::Error) -> Self {
-        Self::Unavailable
+    fn from(error: tokio_postgres::Error) -> Self {
+        if error
+            .code()
+            .is_some_and(|state| state.code().starts_with("22"))
+        {
+            Self::RefusedValue
+        } else {
+            Self::Unavailable
+        }
     }
 }
 
@@ -77,6 +86,7 @@ impl Reader {
         let tx = client.transaction().await?;
         tx.batch_execute(SET_READ_ONLY).await?;
         tx.batch_execute(SET_STATEMENT_TIMEOUT).await?;
+        tx.batch_execute(REFUSE_FILTERING).await?;
         let permitted: bool = tx
             .query_one(PRIVILEGES, &[&&*self.user, &&*self.database])
             .await?
@@ -106,7 +116,11 @@ fn value(name: &str) -> Result<String, StartupError> {
 }
 
 fn digest(text: &str) -> Option<[u8; 32]> {
-    if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+    if text.len() != 64
+        || !text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         return None;
     }
     let mut out = [0; 32];
@@ -145,8 +159,13 @@ fn approved_roots(pem: &[u8], expected: [u8; 32]) -> Option<RootCertStore> {
 
 fn pg_name(text: &str) -> bool {
     (1..=63).contains(&text.len())
-        && text.bytes().next().is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
-        && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && text
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 struct Connector {
@@ -160,9 +179,12 @@ impl Connector {
             .await
             .map_err(|_| StartupError::ReaderUnavailable)?
             .map_err(|_| StartupError::ReaderUnavailable)?;
-        Ok((client, tokio::spawn(async move {
-            let _ = driver.await;
-        })))
+        Ok((
+            client,
+            tokio::spawn(async move {
+                let _ = driver.await;
+            }),
+        ))
     }
 
     async fn maintain(self, reader: Reader, mut driver: JoinHandle<()>) {
@@ -174,7 +196,10 @@ impl Connector {
                 let Ok((mut candidate, candidate_driver)) = self.open().await else {
                     continue;
                 };
-                if !matches!(timeout(REQUEST_LIMIT, reader.check(&mut candidate)).await, Ok(Ok(()))) {
+                if !matches!(
+                    timeout(REQUEST_LIMIT, reader.check(&mut candidate)).await,
+                    Ok(Ok(()))
+                ) {
                     drop(candidate);
                     candidate_driver.abort();
                     continue;
@@ -209,18 +234,18 @@ async fn connect() -> Result<Reader, StartupError> {
     }
 
     let file = value("INVICTUS_PUBLIC_DB_PASSWORD_FILE")?;
-    let password = read_regular(Path::new(&file), MAX_PASSWORD_BYTES)
-        .ok_or(StartupError::InvalidSettings)?;
+    let password =
+        read_regular(Path::new(&file), MAX_PASSWORD_BYTES).ok_or(StartupError::InvalidSettings)?;
     let password = password.strip_suffix(b"\n").unwrap_or(&password);
     if password.is_empty() || password.iter().any(|&b| matches!(b, 0 | b'\r' | b'\n')) {
         return Err(StartupError::InvalidSettings);
     }
     let file = value("INVICTUS_PUBLIC_DB_CA_FILE")?;
     let pem = read_regular(Path::new(&file), MAX_CA_BYTES).ok_or(StartupError::InvalidSettings)?;
-    let expected = digest(&value("INVICTUS_PUBLIC_DB_CA_SHA256")?)
-        .ok_or(StartupError::InvalidSettings)?;
+    let expected =
+        digest(&value("INVICTUS_PUBLIC_DB_CA_SHA256")?).ok_or(StartupError::InvalidSettings)?;
     let roots = approved_roots(&pem, expected).ok_or(StartupError::InvalidSettings)?;
-    let tls = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let tls = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .map_err(|_| StartupError::InvalidSettings)?
         .with_root_certificates(roots)
@@ -238,7 +263,10 @@ async fn connect() -> Result<Reader, StartupError> {
     if let Some(addr) = addr {
         config.hostaddr(addr);
     }
-    let connector = Connector { config, tls: MakeRustlsConnect::new(tls) };
+    let connector = Connector {
+        config,
+        tls: MakeRustlsConnect::new(tls),
+    };
     let (client, driver) = connector.open().await?;
     let reader = Reader {
         client: Arc::new(Mutex::new(client)),
@@ -259,7 +287,9 @@ async fn ready(reader: &Reader) -> bool {
 
 fn health(status: StatusCode) -> Response {
     let mut response = status.into_response();
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
@@ -268,7 +298,11 @@ async fn readiness(extract::State(state): extract::State<State>) -> Response {
         Store::Pinned(reader) => ready(&reader).await,
         Store::Sqlx(_) => false,
     };
-    health(if admitted { StatusCode::NO_CONTENT } else { StatusCode::SERVICE_UNAVAILABLE })
+    health(if admitted {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    })
 }
 
 /// Construct the feature-gated local ingress. Deployments must review their own edge/routing.
@@ -276,17 +310,27 @@ pub async fn run() -> Result<(), StartupError> {
     let port: u16 = value("INVICTUS_PUBLIC_PORT")?
         .parse()
         .map_err(|_| StartupError::InvalidSettings)?;
-    let reader = connect().await?;
-    let app = routes()
+    let origin =
+        web_origin(&value("INVICTUS_PUBLIC_WEB_ORIGIN")?).ok_or(StartupError::InvalidSettings)?;
+    let store = Store::Pinned(connect().await?);
+    let settings = Settings::kept(store.clone())
+        .await
+        .map_err(|_| StartupError::ReaderUnavailable)?;
+    let probed = routes()
         .route("/livez", get(|| async { health(StatusCode::NO_CONTENT) }))
-        .route("/readyz", get(readiness))
-        .with_state(State { store: Store::Pinned(reader), settings: Settings::default() });
+        .route("/readyz", get(readiness));
+    let app =
+        serve(probed, store, settings, origin, None).map_err(|_| StartupError::InvalidSettings)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .await
         .map_err(|_| StartupError::ListenFailed)?;
-    let address = listener.local_addr().map_err(|_| StartupError::ListenFailed)?;
+    let address = listener
+        .local_addr()
+        .map_err(|_| StartupError::ListenFailed)?;
     println!("invictus-api public listener {address}");
-    axum::serve(listener, app).await.map_err(|_| StartupError::ListenFailed)
+    axum::serve(listener, app)
+        .await
+        .map_err(|_| StartupError::ListenFailed)
 }
 
 #[cfg(test)]

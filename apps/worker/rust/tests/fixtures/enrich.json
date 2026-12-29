@@ -1,0 +1,31 @@
+[
+  {
+    "gecko": 200,
+    "trust": 200,
+    "retry": false,
+    "rows": [
+      { "source": "geckoterminal", "extra": { "description": "Shown", "links": [], "socials": [] }, "at": 1700000000 },
+      { "source": "trust-wallet", "extra": { "description": "Listed", "links": [], "socials": [] }, "at": 1700000000 }
+    ]
+  },
+  {
+    "gecko": 200,
+    "trust": 404,
+    "retry": false,
+    "rows": [
+      { "source": "geckoterminal", "extra": { "description": "Shown", "links": [], "socials": [] }, "at": 1700000000 }
+    ]
+  },
+  {
+    "gecko": 404,
+    "trust": 200,
+    "retry": false,
+    "rows": [
+      { "source": "trust-wallet", "extra": { "description": "Listed", "links": [], "socials": [] }, "at": 1700000000 }
+    ]
+  },
+  { "gecko": 404, "trust": 404, "retry": false, "rows": [] },
+  { "gecko": 429, "trust": 200, "retry": true, "rows": [] },
+  { "gecko": 200, "trust": 502, "retry": true, "rows": [] },
+  { "gecko": 503, "trust": 404, "retry": true, "rows": [] }
+]

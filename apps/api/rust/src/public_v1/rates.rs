@@ -1,13 +1,30 @@
 use std::collections::HashSet;
 
-use axum::{extract, response::Response};
-use serde::Serialize;
-use sqlx::PgPool;
+use axum::{
+    extract,
+    http::HeaderMap,
+    response::{IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::{
-    ReadError, State, Store, answer, read_transaction, unix_seconds,
+    ReadError, State, Store,
+    http::{Policy, Problem, cached_as},
     measurement::{Freshness, Measured, decimal},
+    store::{Param, Statement, parse},
+    unix_seconds,
 };
+
+const POLICY: Policy = Policy {
+    operation: "getExchangeRates",
+    max_age: 300,
+    stale: 300,
+};
+/// The stored rates' revision: the worker writes a row with a new observation time, and a removed row changes the count.
+const REVISION: &str = "
+SELECT coalesce(extract(epoch FROM max(observed_at))::bigint, 0)::text AS latest, count(*)::text AS rows
+FROM asset.fiat_rates";
 
 const MAX_RATES: usize = 32;
 // Same source/ordering as the incumbent /v1/rates. Detect overflow rather than hiding rows.
@@ -16,7 +33,7 @@ SELECT currency, rate::text AS rate, extract(epoch FROM observed_at)::bigint AS 
 FROM asset.fiat_rates
 WHERE rate NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)
 ORDER BY currency
-LIMIT $1";
+LIMIT $1::bigint";
 
 #[derive(Serialize)]
 enum Base {
@@ -75,43 +92,49 @@ fn project(rows: Vec<Row>, now: i64, stale_after: u64) -> Result<ExchangeRates, 
     })
 }
 
-pub(super) async fn handle(extract::State(state): extract::State<State>) -> Response {
-    answer(read(&state.store, state.settings.fx), "Exchange rates unavailable").await
+#[derive(Deserialize)]
+struct Revision {
+    latest: String,
+    rows: String,
+}
+
+#[derive(Deserialize)]
+struct Stored {
+    currency: String,
+    rate: String,
+    at: i64,
+}
+
+/// The revision tells a rate changed; the epoch tells a rate aged past the stale bound.
+async fn version(store: &Store) -> Result<String, ReadError> {
+    let [rows] = store.read([Statement::new(REVISION, Vec::new())]).await?;
+    let Revision { latest, rows } = parse(&rows)?.pop().ok_or(ReadError::InvalidOutput)?;
+    let epoch = unix_seconds()?.unsigned_abs() / POLICY.max_age;
+    Ok(format!("{latest}.{rows}.{epoch}"))
+}
+
+pub(super) async fn handle(
+    extract::State(state): extract::State<State>,
+    headers: HeaderMap,
+) -> Response {
+    let version = match tokio::time::timeout(super::REQUEST_LIMIT, version(&state.store)).await {
+        Ok(Ok(version)) => version,
+        Ok(Err(error)) => return Problem::from(error).into_response(),
+        Err(_) => return Problem::from(ReadError::Unavailable).into_response(),
+    };
+    let stale_after = state.settings.now().market.rates_stale_after_seconds;
+    let read = read(&state.store, stale_after);
+    cached_as(&state.cache, &headers, POLICY, &json!({}), &version, read).await
 }
 
 async fn read(store: &Store, stale_after: u64) -> Result<ExchangeRates, ReadError> {
-    let rows = match store {
-        Store::Sqlx(pool) => sqlx_rows(pool).await?,
-        #[cfg(feature = "public-runtime")]
-        Store::Pinned(reader) => pinned_rows(reader).await?,
-    };
-    project(rows, unix_seconds()?, stale_after)
-}
-
-async fn sqlx_rows(pool: &PgPool) -> Result<Vec<Row>, ReadError> {
-    let mut tx = read_transaction(pool).await?;
-    let rows = sqlx::query_as::<_, Row>(RATES)
-        .bind((MAX_RATES + 1) as i64)
-        .fetch_all(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(rows)
-}
-
-#[cfg(feature = "public-runtime")]
-async fn pinned_rows(reader: &super::runtime::Reader) -> Result<Vec<Row>, ReadError> {
-    let mut client = reader.client.lock().await;
-    let tx = reader.transaction(&mut client).await?;
-    let rows = tx
-        .query(RATES, &[&((MAX_RATES + 1) as i64)])
-        .await?
+    let limit = vec![Param::Integer((MAX_RATES + 1) as i64)];
+    let [rows] = store.read([Statement::new(RATES, limit)]).await?;
+    let rows = parse::<Stored>(&rows)?
         .into_iter()
-        .map(|row| {
-            Ok((row.try_get("currency")?, row.try_get("rate")?, row.try_get("at")?))
-        })
-        .collect::<Result<Vec<_>, tokio_postgres::Error>>()?;
-    tx.commit().await?;
-    Ok(rows)
+        .map(|Stored { currency, rate, at }| (currency, rate, at))
+        .collect();
+    project(rows, unix_seconds()?, stale_after)
 }
 
 #[cfg(test)]
@@ -141,7 +164,10 @@ mod tests {
             vec![("EUR".to_owned(), "0.9200".to_owned(), 10_000); 2],
             vec![("EUR".to_owned(), "0.9200".to_owned(), 10_000); MAX_RATES + 1],
         ] {
-            assert!(matches!(project(rows, 10_000, 120), Err(ReadError::InvalidOutput)));
+            assert!(matches!(
+                project(rows, 10_000, 120),
+                Err(ReadError::InvalidOutput)
+            ));
         }
     }
 }

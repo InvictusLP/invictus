@@ -13,12 +13,16 @@ async fn main() -> ExitCode {
     let port = args
         .next()
         .and_then(|arg| arg.to_str()?.parse::<u16>().ok());
-    let Some(port) = port.filter(|_| flag.as_deref() == Some("--liveness-only".as_ref()) && args.next().is_none()) else {
+    let Some(port) = port
+        .filter(|_| flag.as_deref() == Some("--liveness-only".as_ref()) && args.next().is_none())
+    else {
         eprintln!("usage: invictus-telegram-liveness --liveness-only <port>");
         return ExitCode::from(2);
     };
 
-    let Ok(listener) = tokio::net::TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)).await else {
+    let Ok(listener) =
+        tokio::net::TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)).await
+    else {
         eprintln!("telegram liveness listener unavailable");
         return ExitCode::FAILURE;
     };
@@ -27,9 +31,12 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     println!("telegram liveness only: {address}");
-    if axum::serve(listener, invictus_telegram::with_liveness(axum::Router::new()))
-        .await
-        .is_err()
+    if axum::serve(
+        listener,
+        invictus_telegram::with_liveness(axum::Router::new()),
+    )
+    .await
+    .is_err()
     {
         eprintln!("telegram liveness server stopped");
         return ExitCode::FAILURE;
