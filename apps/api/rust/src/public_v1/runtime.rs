@@ -539,7 +539,7 @@ async fn asked_to_stop() -> Result<(), StartupError> {
         let mut term =
             signal(SignalKind::terminate()).map_err(|_| StartupError::InvalidSettings)?;
         tokio::select! {
-            _ = term.recv() => return Ok(()),
+            _ = term.recv() => Ok(()),
             asked = tokio::signal::ctrl_c() => asked.map_err(|_| StartupError::InvalidSettings),
         }
     }
