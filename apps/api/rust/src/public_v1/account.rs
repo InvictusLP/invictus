@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
 use super::{
-    REQUEST_LIMIT, ReadError, State,
+    REQUEST_LIMIT, ReadError, State, Store,
     http::{JSON, Problem},
     input::Input,
     session::{self, Session},
@@ -117,6 +117,11 @@ pub(super) async fn answer<Q, F: Future<Output = Result<Value, ReadError>>>(
     let answer = async {
         let caller = caller(&state, &accounts, headers).await?;
         let query = query()?;
+        // The policies show an account's rows to the role that writes them, and the role of public reads none.
+        let state = State {
+            store: Store::Sqlx(accounts.writer),
+            ..state
+        };
         read(state, caller, query).await.map_err(Problem::from)
     };
     match tokio::time::timeout(REQUEST_LIMIT, answer).await {

@@ -34,8 +34,16 @@ An operation of a signed-in account goes through `account::answer`: the caller f
 `Store::read_as`, which turns row security on and sets `app.principal_id` for its transaction. Whose session a cookie
 is comes from `users.sessions` on every request (`session.rs`), one statement by its unique index; at most once a minute
 that also moves the idle limit and asks whether the account may still hold a session. TypeScript asks a copy in Redis,
-which a session ended by Rust would not reach, so the two never serve accounts side by side. `runtime.rs` gives the
-router no `Accounts` yet, and without them every such operation answers 501.
+which a session ended by Rust would not reach, so the two never serve accounts side by side. Without `Accounts` every
+such operation answers 501.
+
+`runtime.rs` is the deployed binary, on the loopback behind the edge proxy. What is public is read as `readonly`, over
+a connection whose CA is pinned (`INVICTUS_PUBLIC_DB_*`). `INVICTUS_PUBLIC_WRITER_USER` and
+`INVICTUS_PUBLIC_WRITER_PASSWORD_FILE` name the login that reads and writes accounts, `api` or a member of it alone;
+with it `API_TRUST_PROXY` must name the proxy, or the audit log would hold the proxy's address. `sqlx` also trusts the
+operating system's roots, so an image should hold none. `PRIVY_APP_ID` with `PRIVY_JWKS_URL`, `PRIVY_APP_SECRET_FILE`
+and `TURNSTILE_SECRET_FILE` are each optional, and what needs an absent one answers 503. `runtime.test.ts` starts the
+binary as a deployment does.
 
 A write goes through `write::answer`: the caller is checked before the input, the input before the `Idempotency-Key`.
 Its body is held to a `Shape` (`body.rs`), which gives the codes and messages of the contract's zod schemas. The key's
@@ -48,8 +56,8 @@ and every row of the account's tables; a ported write's id goes to `PORTED_WRITE
 A write that must hear from the wallet vendor (`createWallet`, `syncIdentities`) goes through `write::answer_after`: no
 transaction is open while the vendor is asked, and a kept answer is given without asking. The vendor is behind the
 traits of `vendor.rs`, each optional; without one its operations answer 503. `privy.rs` is Privy, for tokens and
-logins, and `turnstile.rs` the challenge of the sign-in form; neither is wired yet. A step-up can be started and its
-proof spent; answering one (`finishStepUp`) waits for a library that recovers an EVM signer without an open advisory.
+logins, and `turnstile.rs` the challenge of the sign-in form. A step-up can be started and its proof spent; answering
+one (`finishStepUp`) waits for a library that recovers an EVM signer without an open advisory.
 
 A sign-in (`sign_in.rs`) asks for the challenge and then the token with no transaction open, and then makes the account
 and its session, or refuses, in one. A refusal rolls all of it back, leaves the session the request came with, and is

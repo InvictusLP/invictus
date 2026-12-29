@@ -44,12 +44,13 @@ pub(super) async fn find(
     token_hash: String,
 ) -> Result<Session, ReadError> {
     // One statement by a unique index: every request of an account pays for it.
-    let found: Option<(String, bool, bool)> = sqlx::query_as(FIND)
+    let find = sqlx::query_as(FIND)
         .bind(&token_hash)
         .bind(gate.session_idle_ms)
         .bind(gate.session_absolute_ms)
-        .fetch_optional(pool)
-        .await?;
+        .fetch_optional(pool);
+    // Boxed for the reason `begin` is.
+    let found: Option<(String, bool, bool)> = Box::pin(find).await?;
     let Some((principal, is_live, is_due)) = found else {
         return Ok(Session::Unknown);
     };

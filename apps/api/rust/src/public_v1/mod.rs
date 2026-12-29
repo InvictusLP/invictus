@@ -329,8 +329,14 @@ impl From<sqlx::Error> for ReadError {
     }
 }
 
+/// A transaction on a connection of the pool. The future is boxed: it holds a whole TLS handshake, which every request
+/// would else carry on its stack.
+async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, ReadError> {
+    Ok(Box::pin(pool.begin()).await?)
+}
+
 async fn read_transaction(pool: &PgPool) -> Result<Transaction<'static, Postgres>, ReadError> {
-    let mut tx = pool.begin().await?;
+    let mut tx = begin(pool).await?;
     sqlx::query(SET_READ_ONLY).execute(&mut *tx).await?;
     sqlx::query(SET_STATEMENT_TIMEOUT).execute(&mut *tx).await?;
     sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;

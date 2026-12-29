@@ -18,7 +18,7 @@ use sqlx::{AssertSqlSafe, PgPool, Postgres, Transaction};
 use super::{
     ALLOW_POLICIES, REQUEST_LIMIT, ReadError, SET_STATEMENT_TIMEOUT, State,
     account::{self, Accounts, Caller, PRIVATE},
-    address, body,
+    address, begin, body,
     http::{JSON, Problem},
     path::Parts,
     store::{Param, SET_PRINCIPAL, Statement, parse},
@@ -187,7 +187,7 @@ impl Write {
         caller: Caller,
         client: Option<IpAddr>,
     ) -> Result<Self, ReadError> {
-        let mut tx = pool.begin().await?;
+        let mut tx = begin(pool).await?;
         for setting in [SET_STATEMENT_TIMEOUT, ALLOW_POLICIES] {
             sqlx::query(setting).execute(&mut *tx).await?;
         }

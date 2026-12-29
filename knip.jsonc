@@ -1,5 +1,7 @@
 // Unused files, exports and dependencies fail CI. Workspaces come from pnpm-workspace.yaml.
 {
+  // The system's own, which makes the certificates of a test.
+  "ignoreBinaries": ["openssl"],
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // dependency-cruiser loads @swc/core by name from its `parser` option; pino loads pino-opentelemetry-transport by
   // name from a log transport target.

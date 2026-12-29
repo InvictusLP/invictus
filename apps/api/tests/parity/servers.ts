@@ -155,6 +155,7 @@ export async function startRust(
   return {
     port: Number(String(line).split(':').at(-1)),
     stop: async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
       const gone = once(child, 'exit');
       child.kill();
       await gone;
