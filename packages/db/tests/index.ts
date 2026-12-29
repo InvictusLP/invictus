@@ -1,6 +1,7 @@
 // Test helpers other workspaces import through `@invictus/db/tests`, only from their tests.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { Kysely, PostgresDialect } from 'kysely';
@@ -128,6 +129,12 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
     pool: (config = {}) => pools.open({ ...config, connectionString: target.href }),
     drop: async () => {
       await pools.close();
+      // A pool the test opened itself may still be closing its sockets: ending one by force is an unhandled error.
+      for (let i = 0; i < 100; i += 1) {
+        const open = await admin.query('SELECT 1 FROM pg_stat_activity WHERE datname = $1 LIMIT 1', [name]);
+        if (open.rowCount === 0) break;
+        await setTimeout(20);
+      }
       await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       await admin.end();
     },
