@@ -24,6 +24,7 @@ async fn stored_pool_states_become_stored_prices() {
     let role = "price_fixture_worker";
     let pool = PgPoolOptions::new()
         .max_connections(2)
+        .acquire_timeout(std::time::Duration::from_secs(3))
         .connect_with(
             PgConnectOptions::new_without_pgpass()
                 .host("127.0.0.1")
