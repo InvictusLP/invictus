@@ -1,31 +1,65 @@
 //! Opt-in public read cohort. The calling process owns database identity and TLS.
+mod account;
+mod address;
+mod alerts;
+mod analytics;
 mod announcements;
+mod calendar;
+mod candles;
+mod card;
+mod depth;
+mod detail;
+mod document;
 mod facets;
+mod history;
+mod http;
+mod inbox;
+mod input;
+mod me;
 mod measurement;
 mod network;
+mod operations;
+mod path;
+mod performance;
 mod pools;
+mod positions;
+mod preferences;
+mod profile;
+mod range;
 mod rates;
+mod ratio;
+mod replay;
+mod results;
+mod review;
+mod rewards;
 #[cfg(feature = "public-runtime")]
 mod runtime;
+mod settings;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
+mod stats;
+mod store;
+mod summary;
+mod swap;
+mod token;
 mod tokens;
+mod unserved;
+mod wallets;
 #[cfg(feature = "public-runtime")]
 pub use runtime::{StartupError, run};
 
 use std::{
-    future::Future,
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use axum::{
-    Json, Router,
-    http::{HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
-    routing::get,
-};
-use serde::Serialize;
+use axum::{Router, http::HeaderValue, middleware::from_fn_with_state, routing::get};
 use sqlx::{PgPool, Postgres, Transaction};
+
+pub use account::{Found, Session, Sessions, SessionsAway};
+
+use http::{Browser, Cache, Problem};
+use settings::Settings;
 
 // Migration mirror of packages/core/src/chain/slug.ts. Never guess a chain id.
 const CHAINS: [(&str, &str); 7] = [
@@ -44,49 +78,29 @@ fn chain_id(slug: &str) -> Option<&'static str> {
         .find_map(|&(name, id)| (name == slug).then_some(id))
 }
 
-// Discover list/drawer scope only; identity and private routes remain scalar.
-fn discover_chains(value: &str) -> Option<Vec<&'static str>> {
-    let mut ids = Vec::new();
-    for slug in value.split(',') {
-        let id = chain_id(slug)?;
-        if ids.len() == CHAINS.len() || ids.contains(&id) {
-            return None;
-        }
-        ids.push(id);
-    }
-    ids.sort_unstable();
-    Some(ids)
+fn chain_slug(caip2: &str) -> Result<&'static str, ReadError> {
+    CHAINS
+        .iter()
+        .find_map(|&(slug, id)| (id == caip2).then_some(slug))
+        .ok_or(ReadError::UnknownChain)
 }
 
 const REQUEST_LIMIT: Duration = Duration::from_secs(2);
 const SET_READ_ONLY: &str = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY";
 const SET_STATEMENT_TIMEOUT: &str = "SET LOCAL statement_timeout = '1000ms'";
 
-/// Freshness windows in seconds; matches the pinned API settings admission/defaults.
-#[derive(Clone, Copy)]
-pub struct Settings {
-    network: u64,
-    fx: u64,
-}
+/// A read a row security policy would filter is refused, never answered as if the rows did not exist.
+const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
+const ALLOW_POLICIES: &str = "SET LOCAL row_security = on";
 
-impl Settings {
-    pub fn new(network_seconds: u64, fx_seconds: u64) -> Option<Self> {
-        ((1..=86_400).contains(&network_seconds) && (1..=604_800).contains(&fx_seconds)).then_some(
-            Self {
-                network: network_seconds,
-                fx: fx_seconds,
-            },
-        )
-    }
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            network: 120,
-            fx: 7_200,
-        }
-    }
+/// The only origin a browser may read answers from. `None` for text that is not an origin.
+fn web_origin(origin: &str) -> Option<url::Url> {
+    let parsed = url::Url::parse(origin).ok()?;
+    let exact = parsed.origin().ascii_serialization() == origin;
+    let secure = parsed.scheme() == "https"
+        || (parsed.scheme() == "http"
+            && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1")));
+    (exact && secure).then_some(parsed)
 }
 
 #[derive(Clone)]
@@ -99,42 +113,160 @@ enum Store {
 #[derive(Clone)]
 struct State {
     store: Store,
-    settings: Settings,
+    settings: Arc<Settings>,
+    cache: Arc<Cache>,
+    sessions: account::Known,
+    /// The web's own origin, which a link in an answer stays on.
+    web: Arc<url::Url>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouterError {
+    /// The web origin is not an origin a browser sends.
+    WebOrigin,
+    /// `system.settings` could not be read.
+    Settings,
 }
 
 /// The pool must be independently provisioned and reviewed for read-only grants and TLS.
-/// This API does not accept a DSN, mutate pool configuration, or provide fallback data.
-pub fn router(pool: PgPool, settings: Settings) -> Router {
-    routes().with_state(State {
-        store: Store::Sqlx(pool),
-        settings,
-    })
+/// This API does not accept a DSN, mutate pool configuration, or provide fallback data. Without `sessions` it answers
+/// 501 for every operation of an account.
+pub async fn router(
+    pool: PgPool,
+    origin: &str,
+    sessions: Option<Arc<dyn Sessions>>,
+) -> Result<Router, RouterError> {
+    let origin = web_origin(origin).ok_or(RouterError::WebOrigin)?;
+    let store = Store::Sqlx(pool);
+    let settings = Settings::kept(store.clone())
+        .await
+        .map_err(|_| RouterError::Settings)?;
+    serve(routes(), store, settings, origin, sessions)
+}
+
+fn serve(
+    routes: Router<State>,
+    store: Store,
+    settings: Arc<Settings>,
+    web: url::Url,
+    sessions: account::Known,
+) -> Result<Router, RouterError> {
+    let browser = Browser {
+        origin: HeaderValue::from_str(&web.origin().ascii_serialization())
+            .map_err(|_| RouterError::WebOrigin)?,
+        max_age: settings.now().cors.max_age_seconds.into(),
+    };
+    let routes = routes
+        .fallback(not_found)
+        .method_not_allowed_fallback(not_found)
+        .with_state(State {
+            store,
+            cache: Arc::new(Cache::new(Arc::clone(&settings))),
+            settings,
+            sessions,
+            web: Arc::new(web),
+        });
+    // Around the whole router, not each route: a router adds `allow` to an answer after a route's own layers.
+    Ok(Router::new()
+        .fallback_service(routes)
+        .layer(from_fn_with_state(browser, http::shell)))
+}
+
+async fn not_found() -> Problem {
+    Problem::not_found("Not found")
 }
 
 fn routes() -> Router<State> {
-    Router::new()
+    let served = Router::new()
         .route("/v1/network", get(network::handle))
         .route("/v1/rates", get(rates::handle))
         .route("/v1/tokens", get(tokens::handle))
         .route("/v1/pools", get(pools::handle))
         .route("/v1/pools/facets", get(facets::handle))
-        .route("/v1/announcements", get(announcements::handle))
+        .route("/v1/tokens/{chain}/{address}", get(token::handle))
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/stats",
+            get(stats::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}",
+            get(detail::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/analytics",
+            get(analytics::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/candles",
+            get(candles::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/depth",
+            get(depth::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/range-estimate",
+            get(range::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/swap-quote",
+            get(swap::handle),
+        )
+        .route("/v1/me", get(me::handle))
+        .route("/v1/me/settings", get(preferences::handle))
+        .route("/v1/me/wallets", get(wallets::list_wallets))
+        .route(
+            "/v1/me/wallets/{id}/approvals",
+            get(wallets::list_approvals),
+        )
+        .route("/v1/me/alerts", get(alerts::handle))
+        .route("/v1/operations", get(operations::list_operations))
+        .route("/v1/operations/{id}", get(operations::get_operation))
+        .route("/v1/me/positions", get(positions::handle))
+        .route("/v1/me/positions/{id}/replay", get(replay::handle))
+        .route("/v1/me/portfolio/summary", get(summary::handle))
+        .route("/v1/me/portfolio/performance", get(performance::handle))
+        .route("/v1/me/portfolio/history", get(history::handle))
+        .route("/v1/me/portfolio/calendar", get(calendar::handle))
+        .route("/v1/me/profile", get(profile::get_profile))
+        .route("/v1/me/handles/check", get(profile::check_handle))
+        .route("/v1/me/sessions", get(profile::list_sessions))
+        .route("/v1/me/inbox", get(inbox::handle))
+        .route("/v1/me/rewards/leaderboard", get(rewards::list_leaderboard))
+        .route("/v1/me/rewards/referred", get(rewards::list_referred))
+        .route("/v1/me/rewards/claims", get(rewards::list_claims))
+        .route("/v1/announcements", get(announcements::handle));
+    unserved::routes(served)
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum ReadError {
+    /// The store did not answer in time, or at all.
     Unavailable,
     UnknownChain,
-    InvalidInput,
-    InvalidPoolQuery,
-    InvalidTokenQuery,
-    UnsupportedScope,
+    /// Postgres refused a value of the request for its type (SQLSTATE class 22).
+    RefusedValue,
+    /// A stored row holds what this read has no way to state. It is never guessed.
+    Unstated,
+    /// A stored row breaks the contract. It is never sent.
     InvalidOutput,
+    Refused(Box<Problem>),
+}
+
+impl From<Problem> for ReadError {
+    fn from(problem: Problem) -> Self {
+        Self::Refused(Box::new(problem))
+    }
 }
 
 impl From<sqlx::Error> for ReadError {
-    fn from(_: sqlx::Error) -> Self {
-        Self::Unavailable
+    fn from(error: sqlx::Error) -> Self {
+        let state = error.as_database_error().and_then(|error| error.code());
+        if state.is_some_and(|state| state.starts_with("22")) {
+            Self::RefusedValue
+        } else {
+            Self::Unavailable
+        }
     }
 }
 
@@ -142,6 +274,7 @@ async fn read_transaction(pool: &PgPool) -> Result<Transaction<'static, Postgres
     let mut tx = pool.begin().await?;
     sqlx::query(SET_READ_ONLY).execute(&mut *tx).await?;
     sqlx::query(SET_STATEMENT_TIMEOUT).execute(&mut *tx).await?;
+    sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
     Ok(tx)
 }
 
@@ -152,159 +285,168 @@ fn unix_seconds() -> Result<i64, ReadError> {
     i64::try_from(now.as_secs()).map_err(|_| ReadError::Unavailable)
 }
 
-async fn answer<T: Serialize>(
-    read: impl Future<Output = Result<T, ReadError>>,
-    unavailable_title: &'static str,
-) -> Response {
-    let mut response = match tokio::time::timeout(REQUEST_LIMIT, read).await {
-        Ok(Ok(body)) => Json(body).into_response(),
-        Ok(Err(ReadError::UnknownChain)) => problem(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Internal error",
-            "internal_error",
-        ),
-        Ok(Err(ReadError::InvalidInput)) => problem(
-            StatusCode::BAD_REQUEST,
-            "Invalid pool filter",
-            "invalid_input",
-        ),
-        Ok(Err(ReadError::InvalidTokenQuery)) => problem(
-            StatusCode::BAD_REQUEST,
-            "Invalid token registry query",
-            "invalid_input",
-        ),
-        Ok(Err(ReadError::InvalidPoolQuery)) => problem(
-            StatusCode::BAD_REQUEST,
-            "Invalid pool list query",
-            "invalid_input",
-        ),
-        Ok(Err(ReadError::UnsupportedScope)) => problem(
-            StatusCode::NOT_IMPLEMENTED,
-            "Pool list scope is not available",
-            "unsupported_scope",
-        ),
-        Ok(Err(ReadError::InvalidOutput)) => problem(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Internal error",
-            "invalid_output",
-        ),
-        _ => problem(
-            StatusCode::SERVICE_UNAVAILABLE,
-            unavailable_title,
-            "unavailable",
-        ),
-    };
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-fn problem(status: StatusCode, title: &'static str, code: &'static str) -> Response {
-    #[derive(Serialize)]
-    struct Problem {
-        #[serde(rename = "type")]
-        kind: &'static str,
-        title: &'static str,
-        status: u16,
-        code: &'static str,
-    }
-    (
-        status,
-        [(header::CONTENT_TYPE, "application/problem+json")],
-        Json(Problem {
-            kind: "about:blank",
-            title,
-            status: status.as_u16(),
-            code,
-        }),
-    )
-        .into_response()
-}
-
 #[cfg(test)]
 mod tests {
     use axum::{
         body::{Body, to_bytes},
-        http::{Method, Request},
+        http::{Method, Request, header, response::Parts},
     };
-    use serde_json::{Value, json};
+    use serde_json::Value;
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
     use tower::ServiceExt;
 
     use super::*;
 
+    const TRACEPARENT: &str = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
+    const WEB: &str = "https://app.invictus.test";
+
+    fn closed(pool: PgPool) -> Router {
+        let origin = web_origin(WEB).unwrap();
+        serve(routes(), Store::Sqlx(pool), Arc::default(), origin, None).unwrap()
+    }
+
     #[tokio::test]
-    async fn router_claims_only_public_read_cohort_and_does_not_fallback() {
+    async fn no_router_without_a_first_read_of_the_settings() {
         let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
         pool.close().await;
-        let app = router(pool, Settings::default());
-        for (path, title) in [
-            ("/v1/network", "Network data unavailable"),
-            ("/v1/rates", "Exchange rates unavailable"),
-            ("/v1/tokens?chain=base", "Token registry unavailable"),
-            ("/v1/pools", "Pool data unavailable"),
-            ("/v1/pools/facets", "Pool filter counts unavailable"),
-            ("/v1/announcements", "Announcements unavailable"),
+        let made = router(pool.clone(), WEB, None).await;
+        assert_eq!(made.err(), Some(RouterError::Settings));
+        assert_eq!(
+            router(pool, "*", None).await.err(),
+            Some(RouterError::WebOrigin)
+        );
+    }
+
+    async fn send(app: &Router, method: Method, path: &str) -> (Parts, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("traceparent", TRACEPARENT)
+            .body(Body::empty())
+            .unwrap();
+        let (head, body) = app.clone().oneshot(request).await.unwrap().into_parts();
+        let body = to_bytes(body, 4096).await.unwrap();
+        (head, serde_json::from_slice(&body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn every_refusal_is_a_problem_that_names_its_trace() {
+        let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
+        pool.close().await;
+        let app = closed(pool);
+        let pool_path = format!("/v1/pools/base/uniswap/v3/base/0x{}", "11".repeat(20));
+        for (method, path, status, code) in [
+            // The store is closed: a read is unavailable, never an empty answer.
+            (Method::GET, "/v1/network".to_owned(), 503, "unavailable"),
+            (Method::GET, "/v1/rates".to_owned(), 503, "unavailable"),
+            (
+                Method::GET,
+                "/v1/tokens?chain=base".to_owned(),
+                503,
+                "unavailable",
+            ),
+            (Method::GET, "/v1/pools".to_owned(), 503, "unavailable"),
+            (
+                Method::GET,
+                "/v1/pools/facets".to_owned(),
+                503,
+                "unavailable",
+            ),
+            (
+                Method::GET,
+                "/v1/announcements".to_owned(),
+                503,
+                "unavailable",
+            ),
+            (
+                Method::GET,
+                format!("{pool_path}/stats"),
+                503,
+                "unavailable",
+            ),
+            (
+                Method::GET,
+                format!("{pool_path}/zap-quote"),
+                501,
+                "not_implemented",
+            ),
+            (Method::GET, "/v1/me".to_owned(), 501, "not_implemented"),
+            // Ported, but this router was given no sessions.
+            (
+                Method::GET,
+                "/v1/me/profile".to_owned(),
+                501,
+                "not_implemented",
+            ),
+            (
+                Method::GET,
+                "/v1/pools?chain=bad".to_owned(),
+                400,
+                "invalid_input",
+            ),
+            (
+                Method::GET,
+                "/v1/tokens/base/nope".to_owned(),
+                404,
+                "not_found",
+            ),
+            (
+                Method::GET,
+                "/v1/network/extra".to_owned(),
+                404,
+                "not_found",
+            ),
+            (Method::POST, "/v1/rates".to_owned(), 404, "not_found"),
         ] {
-            let req = Request::get(path).body(Body::empty()).unwrap();
-            let (head, body) = app.clone().oneshot(req).await.unwrap().into_parts();
-            assert_eq!(head.status, StatusCode::SERVICE_UNAVAILABLE);
+            let (head, body) = send(&app, method, &path).await;
+            assert_eq!(head.status.as_u16(), status, "{path}");
+            assert_eq!(body["code"], code, "{path}");
+            assert_eq!(body["status"], status, "{path}");
+            assert_eq!(
+                body["instance"],
+                "urn:trace:4bf92f3577b34da6a3ce929d0e0e4736"
+            );
             assert_eq!(head.headers[header::CACHE_CONTROL], "no-store");
             assert_eq!(
                 head.headers[header::CONTENT_TYPE],
-                "application/problem+json"
+                "application/problem+json; charset=utf-8"
             );
-            let body: Value = serde_json::from_slice(&to_bytes(body, 1024).await.unwrap()).unwrap();
-            assert_eq!(
-                body,
-                json!({"type":"about:blank","title":title,"status":503,"code":"unavailable"})
-            );
-        }
-        for (method, path, status) in [
-            (Method::POST, "/v1/rates", StatusCode::METHOD_NOT_ALLOWED),
-            (Method::POST, "/v1/network", StatusCode::METHOD_NOT_ALLOWED),
-            (Method::GET, "/v1/network/extra", StatusCode::NOT_FOUND),
-            (Method::GET, "/v1/me", StatusCode::NOT_FOUND),
-            (
-                Method::GET,
-                "/v1/pools/facets?chain=eip155:1",
-                StatusCode::BAD_REQUEST,
-            ),
-            (
-                Method::GET,
-                "/v1/pools/facets?chain=base&chain=ethereum",
-                StatusCode::BAD_REQUEST,
-            ),
-            (
-                Method::POST,
-                "/v1/pools/facets",
-                StatusCode::METHOD_NOT_ALLOWED,
-            ),
-            (
-                Method::POST,
-                "/v1/announcements",
-                StatusCode::METHOD_NOT_ALLOWED,
-            ),
-        ] {
-            let req = Request::builder()
-                .method(method)
-                .uri(path)
-                .body(Body::empty())
-                .unwrap();
-            assert_eq!(app.clone().oneshot(req).await.unwrap().status(), status);
+            assert_eq!(head.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         }
     }
 
-    #[test]
-    fn public_settings_use_incumbent_limits_and_defaults() {
-        let default = Settings::default();
-        assert_eq!((default.network, default.fx), (120, 7_200));
-        assert!(Settings::new(1, 1).is_some());
-        assert!(Settings::new(86_400, 604_800).is_some());
-        assert!(Settings::new(0, 1).is_none());
-        assert!(Settings::new(1, 0).is_none());
-        assert!(Settings::new(86_401, 1).is_none());
-        assert!(Settings::new(1, 604_801).is_none());
+    #[tokio::test]
+    async fn only_the_web_origin_is_answered_across_origins() {
+        let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
+        pool.close().await;
+        let web = WEB;
+        let app = closed(pool);
+        for (origin, allowed) in [(web, true), ("https://evil.test", false)] {
+            let request = Request::get("/v1/network")
+                .header(header::ORIGIN, origin)
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            let headers = response.headers();
+            assert_eq!(
+                headers
+                    .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                    .is_some_and(|value| value == web),
+                allowed
+            );
+            assert_eq!(
+                headers.contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS),
+                allowed
+            );
+        }
+        for bad in [
+            "*",
+            "https://app.invictus.test/",
+            "http://app.test",
+            "app.test",
+        ] {
+            assert!(web_origin(bad).is_none(), "{bad}");
+        }
     }
 }

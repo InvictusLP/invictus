@@ -244,7 +244,8 @@ fn position_id(row: &RecordedPosition) -> Result<String, WireError> {
     // No bigint dependency in this locked scratch. Refuse unsupported >128-bit ids
     // instead of truncating. Uint256 token amounts below have no such restriction.
     let len = row.position_ref_hex.len();
-    if len == 0 || len > 32 || len % 2 != 0 || !lowercase_hex(&row.position_ref_hex, len) {
+    if len == 0 || len > 32 || !len.is_multiple_of(2) || !lowercase_hex(&row.position_ref_hex, len)
+    {
         return Err(WireError::Identity);
     }
     let nft = u128::from_str_radix(&row.position_ref_hex, 16).map_err(|_| WireError::Identity)?;

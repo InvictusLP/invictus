@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use crate::update::safe_integer;
 
 // 50 deliveries at the maximum escaped JSON string sizes fit within this budget.
-const PAGE_BYTES: usize = 1_500_000;
+pub const PAGE_BYTES: usize = 1_500_000;
 const MAX_DELIVERIES: usize = 50;
 
 #[derive(Debug, Eq, PartialEq)]
@@ -99,7 +99,7 @@ fn valid_ref(value: &str) -> bool {
         && !value.chars().any(|c| c.is_control() || c == '\\')
 }
 
-fn item(value: Box<RawValue>) -> Option<Delivery> {
+fn item(value: &RawValue) -> Option<Delivery> {
     if !value.get().starts_with('{') {
         return None;
     }
@@ -146,7 +146,11 @@ fn parse(body: &[u8]) -> Option<DeliveryPage> {
     {
         return None;
     }
-    let items: Vec<_> = wire.items.into_iter().map(item).collect::<Option<_>>()?;
+    let items: Vec<_> = wire
+        .items
+        .iter()
+        .map(|value| item(value))
+        .collect::<Option<_>>()?;
     let mut ids = HashSet::new();
     if items.iter().any(|delivery| !ids.insert(delivery.id())) {
         return None;

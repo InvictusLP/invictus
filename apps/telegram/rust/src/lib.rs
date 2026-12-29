@@ -1,4 +1,4 @@
-//! Liveness for the Rust Telegram service; not a readiness or webhook implementation.
+//! Telegram webhook and delivery contracts.
 
 use axum::{Router, http::StatusCode, routing::get};
 

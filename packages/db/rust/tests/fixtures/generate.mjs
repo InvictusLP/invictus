@@ -1,29 +1,12 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import * as queries from '../../../src/index.ts';
-import { createTestDatabase } from '../../../tests/index.ts';
+import { createTestDatabase, startPostgres } from '../../../tests/index.ts';
 
-// The checkout may be mode 0600. Give the in-container PostgreSQL user read access to this copy.
-const compose = readFileSync(new URL('../../../../../infra/compose/compose-base.yaml', import.meta.url), 'utf8');
-const image = /^ {2}postgres:\n(?: {4}.*\n|\n)*? {4}image: (\S+)/m.exec(compose)?.[1];
-if (!image) throw new Error('Missing Compose postgres image');
-const postgres = await new PostgreSqlContainer(image)
-  .withDatabase('invictus_test')
-  .withUsername('postgres')
-  .withSharedMemorySize(256 * 1024 * 1024)
-  .withCommand(['postgres', '-c', 'timescaledb.max_background_workers=0'])
-  .withCopyContentToContainer([
-    {
-      content: readFileSync(new URL('../../../bootstrap/roles.sql', import.meta.url)),
-      mode: 0o644,
-      target: '/docker-entrypoint-initdb.d/100_roles.sql',
-    },
-  ])
-  .start();
+const postgres = await startPostgres();
 async function seeded() {
-  const db = await createTestDatabase(postgres.getConnectionUri());
+  const db = await createTestDatabase(postgres.url);
   await db.pool().query(readFileSync(new URL('./seed.sql', import.meta.url), 'utf8'));
   return db;
 }

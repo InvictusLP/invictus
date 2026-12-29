@@ -22,6 +22,18 @@ echo "rust=$(any "$RUST_FILES|$PROTOCOL_ABI_IDL|$SOLANA_REPLAY_FIXTURES|^\.githu
 echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tooling/scripts/check-(licenses|audit-ignores)\.mjs$')"
 echo "schemas=$(any '^packages/schemas/')"
 echo "compose=$(any '^(compose[^/]*|infra/compose/[^/]*)\.ya?ml$')"
+# The test suites a change can reach, a JSON array for a CI matrix: an app's own when it, any package or something every
+# suite runs on changed, and `rest` for every other package. Turborepo then skips the packages a suite has no need to run.
+suites=
+if [ "$(any '.' "(\\.md$|^\\.github/ISSUE_TEMPLATE/|$RUST_FILES)")" = true ]; then
+  for app in api worker indexer; do
+    if [ "$(any "^(apps/$app/|packages/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|package\.json$|\.nvmrc$|infra/compose/|\.github/(workflows/ci\.yml$|actions/)|tooling/scripts/changes\.sh$)" "\\.md$|$RUST_FILES")" = true ]; then
+      suites="$suites${suites:+,}\"$app\""
+    fi
+  done
+  suites="$suites${suites:+,}\"rest\""
+fi
+echo "suites=[$suites]"
 # The apps whose image a change can alter: the app, any package (a workspace package can be any app's dependency), the
 # lockfile and workspace settings, the build context rules and the entrypoint script. A JSON array, for a CI matrix.
 images=

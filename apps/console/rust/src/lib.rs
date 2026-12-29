@@ -36,12 +36,11 @@ impl SessionHeaders {
                 if part == COOKIE {
                     return None;
                 }
-                if let Some((name, value)) = part.split_once('=') {
-                    if name.trim() == COOKIE {
-                        if name != COOKIE || token.replace(value).is_some() {
-                            return None;
-                        }
-                    }
+                if let Some((name, value)) = part.split_once('=')
+                    && name.trim() == COOKIE
+                    && (name != COOKIE || token.replace(value).is_some())
+                {
+                    return None;
                 }
             }
         }

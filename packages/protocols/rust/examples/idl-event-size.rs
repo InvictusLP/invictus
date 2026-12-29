@@ -236,6 +236,18 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn pinned_idls_and_generated_code_match() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for line in include_str!("../decoder.sha256").lines() {
+            let (expected, path) = line.split_once("  ").unwrap();
+            let bytes = std::fs::read(root.join(path)).unwrap();
+            let actual = alloy_primitives::hex::encode(Sha256::digest(bytes));
+            assert_eq!(actual, expected, "{path}");
+        }
+        check_recorded(root).unwrap();
+    }
+
     fn fixture(fields: Value) -> Value {
         json!({
             "events": [{"name": "Swap"}],

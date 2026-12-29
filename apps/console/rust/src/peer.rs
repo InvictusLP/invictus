@@ -49,14 +49,14 @@ impl DirectPeerGate {
         let state = windows
             .get_mut(&ip.to_canonical())
             .ok_or(PeerRefusal::Forbidden)?;
-        if let Some(window) = state {
-            if at.saturating_duration_since(window.start) < WINDOW {
-                if window.count == self.per_minute {
-                    return Err(PeerRefusal::RateLimited);
-                }
-                window.count += 1;
-                return Ok(());
+        if let Some(window) = state
+            && at.saturating_duration_since(window.start) < WINDOW
+        {
+            if window.count == self.per_minute {
+                return Err(PeerRefusal::RateLimited);
             }
+            window.count += 1;
+            return Ok(());
         }
         *state = Some(Window {
             start: at,

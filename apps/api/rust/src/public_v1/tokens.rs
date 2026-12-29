@@ -1,319 +1,233 @@
-use std::collections::BTreeSet;
-
-use axum::{extract, response::Response};
+//! `GET /v1/tokens`: the trusted token registry of one chain.
+use axum::{
+    extract::{RawQuery, State},
+    http::HeaderMap,
+    response::{IntoResponse, Response},
+};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use unicode_normalization::UnicodeNormalization;
 
 use super::{
-    ReadError, State, Store, answer, chain_id,
-    measurement::{Freshness, Measured, bounded_text, decimal, nonnegative_integer, unavailable},
-    read_transaction, unix_seconds,
+    ReadError, address,
+    card::{self, StoredToken, TokenRef},
+    http::{Policy, Problem, cached},
+    input::Input,
+    measurement::{Freshness, Measured},
+    store::{Param, Statement, parse},
+    unix_seconds,
 };
 
-const READ: &str = include_str!("tokens.sql");
-const REQUIRE_NATIVE: &str = "
-SELECT EXISTS (
-    SELECT 1 FROM asset.tokens t JOIN network.chains ch USING (chain_no)
-    WHERE ch.caip2=$1 AND ch.enabled AND t.standard='native' AND t.address IS NULL
-        AND char_length(t.symbol) BETWEEN 1 AND 64 AND char_length(t.name) BETWEEN 1 AND 128
-        AND t.decimals BETWEEN 0 AND 36
-)";
-const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
-const MARKET_STALE_SECONDS: u64 = 900; // Pinned api.market settings default, same as pool measurements.
+const POLICY: Policy = Policy {
+    operation: "listTokens",
+    max_age: 30,
+    stale: 300,
+};
+const REGISTRY: &str = "
+SELECT encode(t.address, 'hex') AS address, t.symbol, t.name, t.logo_url AS logo, t.decimals, t.standard,
+       t.trust_tier, g.class AS group_class, p.price_usd::text AS price, p.state, p.reason,
+       extract(epoch FROM p.observed_at)::bigint AS at
+FROM asset.tokens t
+JOIN network.chains ch ON ch.chain_no = t.chain_no AND ch.enabled
+LEFT JOIN asset.groups g ON g.group_id = t.group_id
+LEFT JOIN asset.prices p ON p.token_id = t.token_id
+WHERE ch.caip2 = $1::text AND (t.standard = 'native' OR t.trust_tier = 'trusted')
+  AND t.symbol IS NOT NULL AND t.name IS NOT NULL AND t.decimals IS NOT NULL
+  AND ($2::text IS NULL OR t.symbol ILIKE $2 OR t.name ILIKE $2 OR encode(t.address, 'hex') LIKE $3::text
+       OR t.address = $5::bytea)
+ORDER BY (t.standard = 'native') DESC, coalesce(g.class = 'stable', false) DESC, t.symbol, t.token_id
+LIMIT $4::bigint";
 
-#[derive(Debug)]
-struct Query {
-    slug: &'static str,
-    chain: &'static str,
-    containing: Option<String>,
-    hex_prefix: Option<String>,
-    limit: i64,
-    mint: Option<Vec<u8>>,
-}
-
-fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
-    let raw = raw.as_deref().unwrap_or_default();
-    if raw.len() > 4096 {
-        return Err(ReadError::InvalidTokenQuery);
-    }
-    let mut slug = None;
-    let mut search = None;
-    let mut limit = 50;
-    let mut seen = BTreeSet::new();
-    for (name, value) in url::form_urlencoded::parse(raw.as_bytes()) {
-        if !seen.insert(name.to_string()) {
-            return Err(ReadError::InvalidTokenQuery);
-        }
-        match name.as_ref() {
-            "chain" => slug = Some(value.into_owned()),
-            "q" if value.encode_utf16().count() <= 80 && !value.contains('\0') => {
-                search = Some(value.into_owned())
-            }
-            "limit" => {
-                limit = value
-                    .parse()
-                    .ok()
-                    .filter(|n| (1..=100).contains(n))
-                    .ok_or(ReadError::InvalidTokenQuery)?
-            }
-            "q" => return Err(ReadError::InvalidTokenQuery),
-            _ => {} // The incumbent Zod object strips unknown keys.
-        }
-    }
-    let selected = slug.ok_or(ReadError::InvalidTokenQuery)?;
-    let chain = chain_id(&selected).ok_or(ReadError::InvalidTokenQuery)?;
-    let slug = super::CHAINS
-        .iter()
-        .find_map(|&(slug, id)| (id == chain).then_some(slug))
-        .ok_or(ReadError::InvalidTokenQuery)?;
-    let search: String = search
-        .as_deref()
-        .unwrap_or_default()
-        .trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+/// The text compared in search: trimmed, in Unicode compatibility composition (NFKC). The stored text stays raw.
+pub(super) fn search_text(text: &str) -> String {
+    // What JavaScript's `trim` takes off: Unicode's white space and the byte order mark, but not U+0085.
+    text.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
         .nfkc()
-        .collect();
-    let containing = (!search.is_empty()).then(|| {
-        let mut escaped = String::from("%");
-        for ch in search.chars() {
-            if matches!(ch, '\\' | '%' | '_') {
-                escaped.push('\\');
-            }
-            escaped.push(ch);
-        }
-        escaped.push('%');
-        escaped
-    });
-    let lowered = search.to_lowercase();
-    let prefix = lowered.strip_prefix("0x").unwrap_or(&lowered);
-    let hex_prefix = (!prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_hexdigit()))
-        .then(|| format!("{prefix}%"));
-    let mint = if slug == "solana" {
-        bs58::decode(&search)
-            .into_vec()
-            .ok()
-            .filter(|value| value.len() == 32)
-    } else {
-        None
-    };
-    Ok(Query {
-        slug,
-        chain,
-        containing,
-        hex_prefix,
-        limit,
-        mint,
-    })
+        .collect()
 }
 
+/// A `LIKE` pattern's own `%`, `_` and `\` taken literally.
+pub(super) fn literal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A stored token with its registry standing and price, as `asset.tokens`, `asset.groups` and `asset.prices` hold it.
 #[derive(Deserialize)]
-struct Row {
+pub(super) struct Row {
     address: Option<String>,
-    symbol: String,
-    name: String,
+    symbol: Option<String>,
+    name: Option<String>,
     logo: Option<String>,
-    decimals: u8,
+    decimals: Option<u8>,
     standard: String,
+    trust_tier: String,
     group_class: Option<String>,
     price: Option<String>,
     state: Option<String>,
     reason: Option<String>,
-    observed: Option<i64>,
-    future: Option<bool>,
+    at: Option<i64>,
+}
+
+impl Row {
+    pub(super) fn token(&self, chain: &'static str) -> Result<Option<TokenRef>, ReadError> {
+        StoredToken {
+            address: self.address.as_deref(),
+            symbol: self.symbol.as_deref(),
+            name: self.name.as_deref(),
+            logo: self.logo.as_deref(),
+            decimals: self.decimals,
+        }
+        .wire(chain)
+    }
+
+    /// Why the token is on the registry; `None` when it is not.
+    pub(super) fn tier(&self) -> Option<&'static str> {
+        if self.standard == "native" {
+            Some("native")
+        } else if self.trust_tier != "trusted" {
+            None
+        } else if self.group_class.as_deref() == Some("stable") {
+            Some("stable")
+        } else {
+            Some("trusted")
+        }
+    }
+
+    pub(super) fn price(&self, fresh: Freshness) -> Result<Measured<String>, ReadError> {
+        card::price(
+            self.price.as_deref(),
+            self.at,
+            self.state.as_deref(),
+            self.reason.as_deref(),
+            fresh,
+        )
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ListedToken {
-    chain: &'static str,
-    address: Option<String>,
-    symbol: String,
-    name: String,
-    logo: Option<String>,
-    decimals: u8,
+struct Listed {
+    #[serde(flatten)]
+    token: TokenRef,
     tier: &'static str,
     price_usd: Measured<String>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TokenList {
+struct Query {
+    slug: &'static str,
     chain: &'static str,
-    tokens: Vec<ListedToken>,
-    as_of: u64,
+    text: String,
+    limit: i64,
 }
 
-fn lowercase_hex(text: &str, length: usize) -> bool {
-    text.len() == length
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+fn parse_query(raw: Option<&str>) -> Result<(Query, Value), Problem> {
+    let mut input = Input::query(raw)?;
+    let chain = input.chain();
+    let text = input.text("q", 0, 80, Some("")).unwrap_or_default();
+    let limit = input.integer("limit", 1, 100, 50);
+    let parsed = input.finish()?;
+    let (slug, chain) = chain.ok_or_else(|| Problem::invalid(Vec::new()))?;
+    Ok((
+        Query {
+            slug,
+            chain,
+            text: search_text(&text),
+            limit,
+        },
+        parsed,
+    ))
 }
 
-fn token_address(hex: &str, solana: bool) -> Result<String, ReadError> {
-    if !lowercase_hex(hex, if solana { 64 } else { 40 }) {
-        return Err(ReadError::InvalidOutput);
-    }
-    if !solana {
-        return Ok(format!("0x{hex}"));
-    }
-    let mint = (0..hex.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| ReadError::InvalidOutput)?;
-    Ok(bs58::encode(mint).into_string())
-}
-
-impl Row {
-    fn project(self, rank: &'static str, fresh: Freshness) -> Result<ListedToken, ReadError> {
-        bounded_text(&self.symbol, 64)?;
-        bounded_text(&self.name, 128)?;
-        if self.decimals > 36 || (self.standard == "native") != self.address.is_none() {
-            return Err(ReadError::InvalidOutput);
-        }
-        let tier = if self.standard == "native" {
-            "native"
-        } else if self.group_class.as_deref() == Some("stable") {
-            "stable"
-        } else {
-            "trusted"
-        };
-        let price_usd = match (self.price.as_deref(), self.observed, self.state.as_deref()) {
-            (Some(value), Some(at), Some(state @ ("exact" | "stale"))) => {
-                if self.future == Some(true) || nonnegative_integer(at)? > fresh.now {
-                    unavailable("price observation is in the future")?
-                } else {
-                    fresh.seen(decimal(value)?, at, state == "stale")?
-                }
-            }
-            (None, _, _) | (_, None, _) => {
-                unavailable(self.reason.as_deref().unwrap_or("no price yet"))?
-            }
-            _ => unavailable("sources disagree")?,
-        };
-        Ok(ListedToken {
-            chain: rank,
-            address: self
-                .address
-                .as_deref()
-                .map(|a| token_address(a, rank == "solana"))
-                .transpose()?,
-            symbol: self.symbol,
-            name: self.name,
-            logo: self.logo.filter(|logo| lowercase_hex(logo, 64)),
-            decimals: self.decimals,
-            tier,
-            price_usd,
-        })
+impl Query {
+    fn statement(&self) -> Statement {
+        let lowered = self.text.to_lowercase();
+        let hex = lowered.strip_prefix("0x").unwrap_or(&lowered);
+        let is_hex = !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit());
+        let mint = (self.slug == "solana")
+            .then(|| address::account(&self.text))
+            .flatten();
+        Statement::new(
+            REGISTRY,
+            vec![
+                self.chain.into(),
+                Param::Text((!self.text.is_empty()).then(|| format!("%{}%", literal(&self.text)))),
+                Param::Text(is_hex.then(|| format!("{hex}%"))),
+                Param::Integer(self.limit),
+                Param::Bytes(mint),
+            ],
+        )
     }
 }
 
-async fn read(store: &Store, query: Query) -> Result<TokenList, ReadError> {
-    let rows: Vec<String> = match store {
-        Store::Sqlx(pool) => {
-            let mut tx = read_transaction(pool).await?;
-            sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
-            let seeded: bool = sqlx::query_scalar(REQUIRE_NATIVE)
-                .bind(query.chain)
-                .fetch_one(&mut *tx)
-                .await?;
-            if !seeded {
-                return Err(ReadError::Unavailable);
-            }
-            let rows = sqlx::query_scalar(READ)
-                .bind(query.chain)
-                .bind(&query.containing)
-                .bind(&query.hex_prefix)
-                .bind(query.limit)
-                .bind(query.mint)
-                .fetch_all(&mut *tx)
-                .await?;
-            tx.commit().await?;
-            rows
+async fn list(state: &super::State, query: Query) -> Result<Value, ReadError> {
+    let [rows] = state.store.read([query.statement()]).await?;
+    let stale_after = state.settings.now().market.stale_after_seconds;
+    let fresh = Freshness::new(unix_seconds()?, stale_after)?;
+    let mut tokens = Vec::with_capacity(rows.len());
+    for row in parse::<Row>(&rows)? {
+        if let (Some(token), Some(tier)) = (row.token(query.slug)?, row.tier()) {
+            tokens.push(Listed {
+                token,
+                tier,
+                price_usd: row.price(fresh)?,
+            });
         }
-        #[cfg(feature = "public-runtime")]
-        Store::Pinned(reader) => {
-            let mut client = reader.client.lock().await;
-            let tx = reader.transaction(&mut client).await?;
-            tx.batch_execute(REFUSE_FILTERING).await?;
-            let seeded: bool = tx
-                .query_one(REQUIRE_NATIVE, &[&query.chain])
-                .await?
-                .try_get(0)?;
-            if !seeded {
-                return Err(ReadError::Unavailable);
-            }
-            let rows = tx
-                .query(
-                    READ,
-                    &[
-                        &query.chain,
-                        &query.containing,
-                        &query.hex_prefix,
-                        &query.limit,
-                        &query.mint,
-                    ],
-                )
-                .await?
-                .into_iter()
-                .map(|row| row.try_get(0))
-                .collect::<Result<_, _>>()?;
-            tx.commit().await?;
-            rows
-        }
-    };
-    let fresh = Freshness::new(unix_seconds()?, MARKET_STALE_SECONDS)?;
-    let tokens = rows
-        .iter()
-        .map(|raw| {
-            serde_json::from_str::<Row>(raw)
-                .map_err(|_| ReadError::InvalidOutput)?
-                .project(query.slug, fresh)
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(TokenList {
-        chain: query.slug,
-        tokens,
-        as_of: fresh.now,
-    })
+    }
+    Ok(json!({"chain": query.slug, "tokens": tokens, "asOf": fresh.now}))
 }
 
 pub(super) async fn handle(
-    extract::State(state): extract::State<State>,
-    extract::RawQuery(raw): extract::RawQuery,
+    State(state): State<super::State>,
+    RawQuery(raw): RawQuery,
+    headers: HeaderMap,
 ) -> Response {
-    answer(
-        async { read(&state.store, parse_query(raw)?).await },
-        "Token registry unavailable",
-    )
-    .await
+    let (query, input) = match parse_query(raw.as_deref()) {
+        Ok(parsed) => parsed,
+        Err(problem) => return problem.into_response(),
+    };
+    let input = json!({ "query": input });
+    cached(&state.cache, &headers, POLICY, &input, list(&state, query)).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn text(param: &Param) -> Option<&str> {
+        match param {
+            Param::Text(value) => value.as_deref(),
+            _ => None,
+        }
+    }
+
     #[test]
-    fn search_uses_pinned_nfkc_and_literal_like_patterns() {
-        let q = parse_query(Some(
-            "chain=base&q=%EF%BC%A5%EF%BC%B4%EF%BC%A8%25_%5C".into(),
-        ))
-        .unwrap();
-        assert_eq!(q.containing.as_deref(), Some(r"%ETH\%\_\\%"));
-        assert_eq!(q.hex_prefix, None);
-        let q = parse_query(Some("chain=base&q=0xAb".into())).unwrap();
-        assert_eq!(q.hex_prefix.as_deref(), Some("ab%"));
-        for q in [
+    fn search_text_is_composed_and_matched_literally() {
+        let (query, _) =
+            parse_query(Some("chain=base&q=%EF%BC%A5%EF%BC%B4%EF%BC%A8%25_%5C")).unwrap();
+        let statement = query.statement();
+        assert_eq!(text(&statement.params[1]), Some(r"%ETH\%\_\\%"));
+        assert_eq!(text(&statement.params[2]), None);
+        let (query, _) = parse_query(Some("chain=base&q=0xAb")).unwrap();
+        assert_eq!(text(&query.statement().params[2]), Some("ab%"));
+    }
+
+    #[test]
+    fn a_registry_query_outside_the_contract_is_refused() {
+        for raw in [
             "q=ETH",
             "chain=base&chain=solana",
             "chain=bad",
             "chain=base&limit=101",
-            "chain=base&q=%00",
+            "chain=base&surprise=1",
         ] {
-            assert!(matches!(
-                parse_query(Some(q.into())),
-                Err(ReadError::InvalidTokenQuery)
-            ));
+            assert!(parse_query(Some(raw)).is_err(), "{raw}");
         }
     }
 }
