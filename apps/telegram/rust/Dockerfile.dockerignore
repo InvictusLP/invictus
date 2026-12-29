@@ -1,0 +1,8 @@
+**
+!Cargo.toml
+!Cargo.lock
+!apps/*/rust/Cargo.toml
+!apps/*/rust/src/**/*.rs
+!packages/*/rust/Cargo.toml
+!packages/*/rust/src/**/*.rs
+!tooling/scripts/secrets-env.sh

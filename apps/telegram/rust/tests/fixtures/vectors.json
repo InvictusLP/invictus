@@ -1,0 +1,318 @@
+{
+  "webhook": [
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/help@invictus_bot" }
+      },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "Commands: /status shows your unread alerts and active rules, /help shows this list. Alerts arrive here on their own once this chat is linked."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/status 42" }
+      },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      { "update_id": 9, "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/start" } },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/start 1234567" }
+      },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/start 123456789" }
+      },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/start 2345678!" }
+      },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "hi /start 23456789" }
+      },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/start ilou1234" }
+      },
+      null,
+      [],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "I could not link this chat right now. Try again in a minute."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/START@bot  abcdefgh  " }
+      },
+      [204],
+      [["/v1/telegram/link", "POST", "telegram-update-9", { "code": "ABCDEFGH", "telegramUser": "7", "chatId": "-8" }]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "Linked. Alerts and updates for your account will arrive in this chat."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/START@bot  abcdefgh  " }
+      },
+      [404],
+      [["/v1/telegram/link", "POST", "telegram-update-9", { "code": "ABCDEFGH", "telegramUser": "7", "chatId": "-8" }]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "That code is wrong, expired or used. To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/START@bot  abcdefgh  " }
+      },
+      [409],
+      [["/v1/telegram/link", "POST", "telegram-update-9", { "code": "ABCDEFGH", "telegramUser": "7", "chatId": "-8" }]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "This Telegram account is already linked to another INVICTUS account."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/START@bot  abcdefgh  " }
+      },
+      [500],
+      [["/v1/telegram/link", "POST", "telegram-update-9", { "code": "ABCDEFGH", "telegramUser": "7", "chatId": "-8" }]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "I could not link this chat right now. Try again in a minute."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/START@bot  abcdefgh  " }
+      },
+      [302],
+      [["/v1/telegram/link", "POST", "telegram-update-9", { "code": "ABCDEFGH", "telegramUser": "7", "chatId": "-8" }]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "I could not link this chat right now. Try again in a minute."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/Status@bot " }
+      },
+      [200, { "unreadAlerts": 1, "activeRules": 2 }],
+      [["/v1/telegram/status?telegramUser=7", "GET", null, null]],
+      { "method": "sendMessage", "chat_id": "-8", "text": "You have 1 unread alert and 2 active rules." }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/Status@bot " }
+      },
+      [200, { "unreadAlerts": 0, "activeRules": 1 }],
+      [["/v1/telegram/status?telegramUser=7", "GET", null, null]],
+      { "method": "sendMessage", "chat_id": "-8", "text": "You have 0 unread alerts and 1 active rule." }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/Status@bot " }
+      },
+      [200, { "unreadAlerts": -1, "activeRules": 2 }],
+      [["/v1/telegram/status?telegramUser=7", "GET", null, null]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "I could not read your status right now. Try again in a minute."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/Status@bot " }
+      },
+      [200, { "unreadAlerts": 1, "activeRules": 1, "extra": true }],
+      [["/v1/telegram/status?telegramUser=7", "GET", null, null]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "I could not read your status right now. Try again in a minute."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/Status@bot " }
+      },
+      [200, {}],
+      [["/v1/telegram/status?telegramUser=7", "GET", null, null]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "I could not read your status right now. Try again in a minute."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/Status@bot " }
+      },
+      [404],
+      [["/v1/telegram/status?telegramUser=7", "GET", null, null]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>."
+      }
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": "/Status@bot " }
+      },
+      [503],
+      [["/v1/telegram/status?telegramUser=7", "GET", null, null]],
+      {
+        "method": "sendMessage",
+        "chat_id": "-8",
+        "text": "I could not read your status right now. Try again in a minute."
+      }
+    ],
+    [
+      { "update_id": 9, "message": { "from": { "id": -1 }, "chat": { "id": -8, "type": "private" }, "text": "hello" } },
+      null,
+      [],
+      null
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 7, "is_bot": true }, "chat": { "id": -8, "type": "private" }, "text": "hello" }
+      },
+      null,
+      [],
+      null
+    ],
+    [
+      { "update_id": 9, "message": { "from": { "id": 7 }, "chat": { "id": 7, "type": "group" }, "text": "hello" } },
+      null,
+      [],
+      null
+    ],
+    [
+      { "update_id": 9, "message": { "from": { "id": 7 }, "chat": { "id": -8, "type": "private" }, "text": null } },
+      null,
+      [],
+      null
+    ],
+    [
+      {
+        "update_id": 9,
+        "message": { "from": { "id": 9007199254740992 }, "chat": { "id": -8, "type": "private" }, "text": "hello" }
+      },
+      null,
+      [],
+      null
+    ]
+  ],
+  "unicode": [[4096, true], [4097, false]],
+  "sends": [
+    [200, null, { "kind": "sent" }],
+    [400, null, { "kind": "dropped" }],
+    [403, null, { "kind": "dropped" }],
+    [429, 12, { "kind": "retry", "afterMs": 12000 }],
+    [429, 99999, { "kind": "retry", "afterMs": 300000 }],
+    [429, -1, { "kind": "retry", "afterMs": 30000 }],
+    [429, "5", { "kind": "retry", "afterMs": 30000 }],
+    [429, null, { "kind": "retry", "afterMs": 30000 }],
+    [502, null, { "kind": "retry", "afterMs": 30000 }],
+    [302, null, { "kind": "retry", "afterMs": 30000 }],
+    [null, null, { "kind": "retry", "afterMs": 30000 }]
+  ],
+  "env": [
+    [{ "TELEGRAM_BOT_TOKEN": "bad" }, "Environment missing or invalid: TELEGRAM_BOT_TOKEN"],
+    [{ "INVICTUS_ENV": "test" }, "Environment missing or invalid: INVICTUS_ENV"],
+    [
+      { "SERVICE_TOKEN": "short", "TELEGRAM_PORT": "0" },
+      "Environment missing or invalid: TELEGRAM_PORT, SERVICE_TOKEN"
+    ],
+    [{ "TELEGRAM_WEBHOOK_SECRET": "short" }, "Environment missing or invalid: TELEGRAM_WEBHOOK_SECRET"],
+    [{ "API_INTERNAL_URL": "ftp://api" }, "Environment missing or invalid: API_INTERNAL_URL"],
+    [
+      { "DELIVERY_POLL_MS": "999", "API_TIMEOUT_MS": "30001" },
+      "Environment missing or invalid: API_TIMEOUT_MS, DELIVERY_POLL_MS"
+    ],
+    [{ "TELEGRAM_HOST": "" }, "Environment missing or invalid: TELEGRAM_HOST"]
+  ]
+}

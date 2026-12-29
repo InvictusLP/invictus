@@ -17,7 +17,7 @@ use axum::{
 };
 use rustls::{
     ClientConfig, RootCertStore,
-    crypto::ring,
+    crypto::aws_lc_rs,
     pki_types::{CertificateDer, ServerName, pem::PemObject},
 };
 use sha2::{Digest, Sha256};
@@ -236,7 +236,7 @@ async fn connect() -> Result<Reader, StartupError> {
     let expected =
         digest(&value("INVICTUS_PUBLIC_DB_CA_SHA256")?).ok_or(StartupError::InvalidSettings)?;
     let roots = approved_roots(&pem, expected).ok_or(StartupError::InvalidSettings)?;
-    let tls = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let tls = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .map_err(|_| StartupError::InvalidSettings)?
         .with_root_certificates(roots)

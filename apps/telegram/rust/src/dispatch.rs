@@ -9,6 +9,7 @@ use crate::{
 
 pub enum Dispatch {
     Ignore,
+    Start(StatusRequest),
     Help,
     LinkInstruction,
     Unavailable,
@@ -16,7 +17,7 @@ pub enum Dispatch {
     Redeem(LinkRequest),
 }
 
-pub struct StatusRequest(String);
+pub struct StatusRequest(pub String);
 
 impl StatusRequest {
     /// The asking Telegram user, not an Invictus account or a client-provided query identifier.
@@ -58,6 +59,7 @@ pub fn plan(update: AdmittedUpdate) -> Dispatch {
         return Dispatch::Ignore;
     };
     match command_of(message.text()) {
+        Some(Command::Start) => Dispatch::Start(StatusRequest(message.telegram_user())),
         Some(Command::Help) => Dispatch::Help,
         Some(Command::Status) => Dispatch::Status(StatusRequest(message.telegram_user())),
         Some(Command::Link(code)) if crockford_code(code.as_str()) => {

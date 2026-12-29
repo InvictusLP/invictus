@@ -78,7 +78,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
         audience,
         obtained_at: Instant::now(),
     })
-    .ok()
     .expect("configured reviewed local verifier");
     assert!(matches!(
         verifier.0.verify(&invalid[20]),
@@ -91,7 +90,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
     let identity = verifier
         .0
         .verify(&valid[0])
-        .ok()
         .expect("valid independent ES256 signature");
     assert!(identity.subject() == "did:privy:local-fixture-only");
 
@@ -108,7 +106,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
 
     let mut opened = open_identity(&actor, &identity, mk(242))
         .await
-        .ok()
         .expect("exact 0017 write witness");
     assert!(opened.principal == EXPECTED);
     let scope: Option<String> =
@@ -121,7 +118,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
     let admitted = opened
         .evaluate(AccessMode::InviteOnly, None)
         .await
-        .ok()
         .expect("same real policy");
     assert_eq!(admitted.basis(), Basis::AllowRule);
     admitted.rollback().await.unwrap();
@@ -183,7 +179,7 @@ async fn stage_requires_receipt_after_deferred_validation() {
         };
         let result = stage_sign_in(&actor, proof, draft, AccessMode::InviteOnly, None).await;
         if fault == "none" {
-            let staged = result.ok().expect("genuine account's exact stage");
+            let staged = result.expect("genuine account's exact stage");
             assert_eq!(staged.basis(), Basis::AllowRule);
             staged.rollback().await.unwrap();
         } else {

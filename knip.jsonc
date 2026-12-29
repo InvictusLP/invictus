@@ -17,6 +17,10 @@
     "apps/api": {
       "entry": ["rust/tests/fixtures/generate-privy-fixture.mjs"]
     },
+    // The Rust tests start the two fakes with Node.
+    "apps/telegram": {
+      "entry": ["rust/tests/fakes/{bot,webhook}.mjs", "rust/tests/fixtures/generate.mjs"]
+    },
     "packages/chains": {
       "entry": ["rust/tests/fixtures/generate.mjs"]
     },

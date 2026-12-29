@@ -7,6 +7,9 @@ fn supports_exact_legacy_command_shape_and_suffix() {
         Some(Command::Status)
     ));
     assert!(matches!(command_of("/HELP\r\n"), Some(Command::Help)));
+    assert!(matches!(command_of("/start"), Some(Command::Start)));
+    assert!(matches!(command_of("/menu"), Some(Command::Status)));
+    assert!(matches!(command_of("23456789"), Some(Command::Link(_))));
     for input in [
         " /status",
         "/status 42",
@@ -16,7 +19,6 @@ fn supports_exact_legacy_command_shape_and_suffix() {
         "/status@x@y",
         "/status@",
         "/status\u{200b}",
-        "/start",
         "start 23456789",
         "hi /start 23456789",
         "/start 1234567",
