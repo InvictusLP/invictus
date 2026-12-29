@@ -180,16 +180,25 @@ pub(super) struct Cache {
     pub(super) max_bytes: usize,
     /// Read for its validity only: this router does not compress.
     compress_min_bytes: u64,
+    /// How many answers may be built at once; one more is refused.
+    #[serde(default = "max_in_flight")]
+    pub(super) max_in_flight: usize,
+}
+
+const fn max_in_flight() -> usize {
+    1_024
 }
 
 impl Setting for Cache {
     const KEY: &str = "api.cache";
     fn defaults() -> Value {
-        json!({"maxBytes": 64_000_000, "compressMinBytes": 1_024})
+        json!({"maxBytes": 64_000_000, "compressMinBytes": 1_024, "maxInFlight": max_in_flight()})
     }
     fn is_valid(&self) -> bool {
         const SAFE: u64 = super::input::SAFE_INTEGER.unsigned_abs();
-        self.max_bytes >= 1_000_000 && self.compress_min_bytes <= SAFE
+        self.max_bytes >= 1_000_000
+            && self.compress_min_bytes <= SAFE
+            && (1..=10_000).contains(&self.max_in_flight)
     }
 }
 
@@ -268,8 +277,8 @@ impl Setting for Idempotency {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Runtime {
-    /// Read for its validity only: this router does not drain itself.
-    drain_timeout_ms: u32,
+    /// How long a stopping process waits for the answers it has begun.
+    pub(super) drain_timeout_ms: u32,
     /// The largest request body read.
     pub(super) max_body_bytes: usize,
 }

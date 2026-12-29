@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs';
 import { readPoolFeesOnce } from '../../src/loops/pool-fee/run.ts';
 import { feeMember, feeOf } from '../../src/loops/pool-fee/solidly.ts';
+import { fixture } from './fixture.mjs';
 
 const words = [0n, 30n, 10000n, 10001n, null, 1n << 200n].map((n) =>
   n === null ? null : n.toString(16).padStart(64, '0'),
@@ -24,4 +24,4 @@ const report = await readPoolFeesOnce({
   },
 });
 const calls = targets.slice(0, 2).map(feeMember);
-writeFileSync(new URL('fixtures/fees.json', import.meta.url), JSON.stringify({ words, calls, fees, report }));
+fixture(new URL('fixtures/fees.json', import.meta.url), JSON.stringify({ words, calls, fees, report }));

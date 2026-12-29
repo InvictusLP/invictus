@@ -11,24 +11,54 @@ use crate::{Admitted, MAX_BYTES, Refusal, admit};
 
 pub mod alerts;
 pub mod attention;
+#[cfg(feature = "dispatch-executable")]
+mod declarations;
 pub mod discover;
+#[cfg(feature = "dispatch-executable")]
+pub mod entropy;
 pub mod fees;
 mod fenced_enrich;
 pub mod fx;
+#[cfg(feature = "dispatch-executable")]
+mod logs;
+#[cfg(feature = "dispatch-executable")]
+mod manager;
+#[cfg(feature = "dispatch-executable")]
+pub mod multicall;
+#[cfg(feature = "dispatch-executable")]
+mod providers;
 pub mod purge;
 pub mod queue;
+#[cfg(feature = "dispatch-executable")]
+pub mod refresh;
 pub mod repair;
 pub mod replay;
+#[cfg(feature = "dispatch-executable")]
+pub mod risk;
+pub mod sanctions;
 pub mod service;
 pub mod token_facts;
 pub mod valuation;
 pub mod wallet;
+pub mod warm;
+
+/// Cache Redis only. Commands return the decoded string, integer, null or array.
+pub trait Cache {
+    fn command(
+        &mut self,
+        args: Vec<String>,
+    ) -> impl Future<Output = Result<serde_json::Value, Error>>;
+    fn pipeline(
+        &mut self,
+        calls: Vec<Vec<String>>,
+    ) -> impl Future<Output = Result<Vec<serde_json::Value>, Error>>;
+}
 pub use fenced_enrich::{
     DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation,
 };
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{
-    OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
+    JupiterRead, OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
     SolanaJupiterOutcome,
 };
 

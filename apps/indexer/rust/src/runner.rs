@@ -48,6 +48,7 @@ pub enum Step {
 mod check;
 mod drive;
 pub use check::{AuditPolicy, AuditResult};
+pub(crate) use drive::Renewal;
 pub use drive::{Databases, Service, Status};
 /// Inputs for one leased follow cycle. Live and audit read different operators.
 pub struct Cycle<'a, E, A, P> {
@@ -80,26 +81,29 @@ impl Runner {
         now: impl Fn() -> u64,
     ) -> Result<(Step, AuditResult)> {
         self.check(now(), self.stop_ms)?;
-        if !self.reconciled {
+        if io.port.enabled() && !self.reconciled {
             store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
             self.reconciled = true;
         }
         let step = self.step(db, io.live, settings, &now).await?;
         self.check(now(), self.stop_ms)?;
         match &step {
-            Step::Committed { batch, .. } => {
+            Step::Committed { batch, .. } if io.port.enabled() => {
                 store::publish_batch(db, self.directory(), batch, io.publish, io.port).await?
             }
             Step::RolledBack(_) => {
-                store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
+                if io.port.enabled() {
+                    store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port)
+                        .await?;
+                }
                 return Ok((step, AuditResult::Idle));
             }
-            Step::Idle => (),
+            Step::Idle | Step::Committed { .. } => (),
         }
         let result = self
             .audit_step(db, io.live, io.audit, io.policy, &now)
             .await?;
-        if matches!(result, AuditResult::Compared { removed: 1.., .. }) {
+        if io.port.enabled() && matches!(result, AuditResult::Compared { removed: 1.., .. }) {
             self.check(now(), self.stop_ms)?;
             store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
         }
@@ -125,6 +129,12 @@ impl Runner {
             tip
         } else {
             let head = source.head().map_err(|_| "head unavailable")?;
+            if now()
+                .checked_sub(confirmed)
+                .is_none_or(|age| age >= u64::from(settings.stop_ms.get()))
+            {
+                return Err("lease expired during initial read".into());
+            }
             cursor = cursor.cas(db, head).await?;
             head
         };

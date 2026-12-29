@@ -92,8 +92,8 @@ impl Runner {
             .filter(|l| receipts::in_scope(l, &contracts, &singletons))
             .collect::<Vec<_>>();
         let theirs = logs.iter().map(|l| l.at.clone()).collect::<Vec<_>>();
-        let report = receipts::compare(ours, &theirs, tip.height, self.bound.get(), |tx| {
-            other.receipt_block(tx).map_err(|_| "receipt unavailable")
+        let report = receipts::compare_batch(ours, &theirs, tip.height, self.bound.get(), |tx| {
+            other.receipt_blocks(tx).map_err(|_| "receipt unavailable")
         })?;
         let wanted = report.repair.iter().copied().collect::<BTreeSet<_>>();
         let mut repairs = logs

@@ -75,6 +75,8 @@ import telegramPrincipalOf from './0062_telegram_principal_of.ts';
 import consoleTelegramLinksRead from './0063_console_telegram_links_read.ts';
 import workerJobs from './0064_worker_jobs.ts';
 import telegramDetails from './0065_telegram_delivery_details.ts';
+import sessionLookup from './0066_session_lookup.ts';
+import readonlyPublicReads from './0067_readonly_public_reads.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -154,4 +156,6 @@ export const migrations: Record<string, Migration> = {
   '0063_console_telegram_links_read': consoleTelegramLinksRead,
   '0064_worker_jobs': workerJobs,
   '0065_telegram_delivery_details': telegramDetails,
+  '0066_session_lookup': sessionLookup,
+  '0067_readonly_public_reads': readonlyPublicReads,
 };

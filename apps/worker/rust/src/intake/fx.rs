@@ -15,6 +15,17 @@ pub enum Feed {
     Mirror,
 }
 
+impl Feed {
+    pub(super) fn url(self, currencies: &[String]) -> String {
+        match self {
+            Self::ExchangeRate => "https://open.er-api.com/v6/latest/USD".into(),
+            Self::Frankfurter => format!("https://api.frankfurter.dev/v1/latest?base=USD&symbols={}",currencies.join(",")),
+            Self::ExchangeApi => "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json".into(),
+            Self::Mirror => "https://latest.currency-api.pages.dev/v1/currencies/usd.json".into(),
+        }
+    }
+}
+
 fn text(raw: &RawValue) -> Option<String> {
     let s = raw.get();
     match s.as_bytes().first()? {
@@ -131,6 +142,7 @@ impl Intake {
     pub async fn refresh_fx(
         &self,
         job: &queue::Job,
+        settings: &serde_json::Value,
         currencies: &[String],
         now: impl Fn() -> i64,
         fetch: impl AsyncFnMut(Feed) -> Option<String>,
@@ -143,7 +155,9 @@ impl Intake {
         {
             return Err(Error::InvalidConfig);
         }
-        let Some((source, rates)) = select(currencies, fetch).await else {
+        let Some((source, rates)) =
+            service::read_with_lease(self, job, settings, select(currencies, fetch)).await?
+        else {
             self.fail(job, queue::Failure::Provider).await?;
             return Err(Error::NotReady);
         };
@@ -169,6 +183,7 @@ mod tests {
     #[derive(serde::Deserialize)]
     struct Case {
         bodies: Vec<Option<String>>,
+        urls: Vec<String>,
         rates: Rates,
         source: Option<String>,
     }
@@ -179,7 +194,13 @@ mod tests {
         let currencies = ["EUR", "IDR", "JPY"].map(String::from);
         for case in cases {
             let mut bodies = case.bodies.into_iter();
-            let answer = select(&currencies, async |_| bodies.next().flatten()).await;
+            let mut urls = Vec::new();
+            let answer = select(&currencies, async |feed| {
+                urls.push(feed.url(&currencies));
+                bodies.next().flatten()
+            })
+            .await;
+            assert_eq!(urls, case.urls);
             assert_eq!(
                 answer,
                 case.source.as_deref().map(|source| (source, case.rates))

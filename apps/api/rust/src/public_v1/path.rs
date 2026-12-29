@@ -26,6 +26,27 @@ JOIN dex.variants v ON v.variant_id = p.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
 WHERE ch.caip2 = $1::text AND pr.slug = $2::text AND v.slug = $3::text AND d.slug = $4::text
   AND p.pool_ref = $5::bytea AND p.status IN ('discovered', 'verified')";
+/// The observed blocks and revisions a pool's quote is computed from.
+const QUOTE_VERSION: &str = "
+SELECT concat_ws('.', coalesce(ps.block_number, 0), coalesce(ps.revision, 0), coalesce(pd.block_number, 0),
+  coalesce(pd.revision, 0), coalesce(bp.revision, 0), coalesce(qp.revision, 0)) AS version
+FROM market.pools p
+JOIN network.chains ch ON ch.chain_no = p.chain_no AND ch.enabled
+JOIN dex.deployments d ON d.deployment_id = p.deployment_id
+JOIN dex.variants v ON v.variant_id = p.variant_id
+JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
+JOIN market.pool_cards c ON c.pool_id = p.pool_id
+LEFT JOIN market.pool_state ps ON ps.pool_id = p.pool_id
+LEFT JOIN market.pool_depth pd ON pd.pool_id = p.pool_id
+LEFT JOIN asset.prices bp ON bp.token_id = c.base_token_id
+LEFT JOIN asset.prices qp ON qp.token_id = c.quote_token_id
+WHERE ch.caip2 = $1::text AND pr.slug = $2::text AND v.slug = $3::text AND d.slug = $4::text
+  AND p.pool_ref = $5::bytea AND p.status IN ('discovered', 'verified')";
+
+#[derive(Deserialize)]
+struct QuoteVersion {
+    version: String,
+}
 
 pub(super) type Parts = Result<Path<HashMap<String, String>>, PathRejection>;
 
@@ -71,6 +92,21 @@ pub(super) async fn answer<F: Future<Output = Result<Value, ReadError>>>(
     cached(&cache, headers, policy, &input, build).await
 }
 
+/// The path and the query of a request, and both as the input its answer is kept under.
+pub(super) fn parsed<Q>(
+    path: Result<Path<HashMap<String, String>>, PathRejection>,
+    query: Result<(Q, Value), Problem>,
+) -> Result<(PoolPath, Q, Value), Problem> {
+    match (PoolPath::parse(path), query) {
+        (Ok((path, path_input)), Ok((query, query_input))) => {
+            let input = json!({"path": path_input, "query": query_input});
+            Ok((path, query, input))
+        }
+        (Err(first), Err(second)) => Err(first.and(second)),
+        (Err(problem), _) | (_, Err(problem)) => Err(problem),
+    }
+}
+
 /// `answer`, for an operation that also takes a query.
 pub(super) async fn answer_query<Q, F: Future<Output = Result<Value, ReadError>>>(
     state: State,
@@ -80,12 +116,10 @@ pub(super) async fn answer_query<Q, F: Future<Output = Result<Value, ReadError>>
     policy: Policy,
     read: impl FnOnce(State, StoredPool, Q) -> F,
 ) -> Response {
-    let ((path, path_input), (query, query_input)) = match (PoolPath::parse(path), query) {
-        (Ok(path), Ok(query)) => (path, query),
-        (Err(first), Err(second)) => return first.and(second).into_response(),
-        (Err(problem), _) | (_, Err(problem)) => return problem.into_response(),
+    let (path, query, input) = match parsed(path, query) {
+        Ok(parsed) => parsed,
+        Err(problem) => return problem.into_response(),
     };
-    let input = json!({"path": path_input, "query": query_input});
     let cache = Arc::clone(&state.cache);
     let build = async {
         let pool = path.find(&state.store).await?;
@@ -136,23 +170,39 @@ impl PoolPath {
         ))
     }
 
-    /// The stored pool; a link that names none, or is not a valid identity, is a 404, never a guess.
-    pub(super) async fn find(&self, store: &Store) -> Result<StoredPool, ReadError> {
-        let missing = || Problem::not_found("No such pool");
+    /// The five parts as a statement takes them; none for a key that is not an address of the chain.
+    fn identity(&self) -> Option<Vec<Param>> {
         let reference = if self.slug == "solana" {
             address::account(&self.key)
         } else {
             address::evm(&self.key, &[20, 32])
-        }
-        .ok_or_else(missing)?;
-        let params = vec![
+        }?;
+        Some(vec![
             self.chain.into(),
             self.protocol.as_str().into(),
             self.variant.as_str().into(),
             self.deployment.as_str().into(),
             Param::Bytes(Some(reference)),
-        ];
+        ])
+    }
+
+    /// The stored pool; a link that names none, or is not a valid identity, is a 404, never a guess.
+    pub(super) async fn find(&self, store: &Store) -> Result<StoredPool, ReadError> {
+        let missing = || Problem::not_found("No such pool");
+        let params = self.identity().ok_or_else(missing)?;
         let [rows] = store.read([Statement::new(FIND, params)]).await?;
         Ok(parse(&rows)?.pop().ok_or_else(missing)?)
+    }
+
+    /// What the pool's quote hangs on, so one is shared only while its state, depth and prices stand. A pool that is not
+    /// stored has a version too: its answer says that it is missing.
+    pub(super) async fn quote_version(&self, store: &Store) -> Result<String, ReadError> {
+        let none = || "0.0.0.0.0.0".to_owned();
+        let Some(params) = self.identity() else {
+            return Ok(none());
+        };
+        let [rows] = store.read([Statement::new(QUOTE_VERSION, params)]).await?;
+        let row = parse::<QuoteVersion>(&rows)?.pop();
+        Ok(row.map_or_else(none, |row| row.version))
     }
 }

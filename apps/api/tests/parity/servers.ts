@@ -4,11 +4,15 @@ import { type IncomingHttpHeaders, request } from 'node:http';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, type SettingsRow } from '@invictus/config';
+import { AccessTokenError } from '@invictus/wallets';
 import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import type pg from 'pg';
+import type { VendorLogin } from '../../src/auth/identity-directory.ts';
 import { cacheSession, revokeCached } from '../../src/auth/sessions.ts';
 import { telegramKeysOf } from '../../src/auth/telegram-keys.ts';
+import { TurnstileUnavailable } from '../../src/auth/turnstile.ts';
+import type { VendorWallet } from '../../src/auth/wallet-directory.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings, settingsSchemas } from '../../src/settings.ts';
@@ -49,12 +53,39 @@ export function agreed({ status, headers: { vary: _vary, etag, ...headers }, bod
 /** The headers of a browser that holds the session `token`. */
 export const cookie = (token: string) => ({ cookie: `other=1; __Host-invictus_session=${token}` });
 
+/** What the vendor holds, by its user. A token is its user's id; one not under `logins` cannot be asked about. */
+export type Vendor = { wallets: Record<string, VendorWallet[]>; logins: Record<string, VendorLogin[]> };
+
+/** The same answers as `Stated` gives in `rust/examples/parity.rs`. */
+const vendorOf = ({ wallets, logins }: Vendor) => ({
+  walletDirectory: { listUserWallets: async (user: string) => wallets[user] ?? [] },
+  identityDirectory: {
+    listLogins: async (user: string) => {
+      const listed = logins[user];
+      if (!listed) throw new Error('vendor user unavailable');
+      return listed;
+    },
+  },
+  signIn: {
+    verifyAccessToken: async (token: string) => {
+      if (token === 'bad') throw new AccessTokenError('invalid');
+      if (token === 'no-keys') throw new AccessTokenError('keys-unavailable');
+      return { userId: token, expiresAt: Date.now() / 1000 + 60 };
+    },
+    verifyTurnstile: async (token: string) => {
+      if (token === 'unchecked') throw new TurnstileUnavailable();
+      return token !== 'robot';
+    },
+  },
+});
+
 const UNLIMITED = { perMinute: 100_000, burst: 10_000 };
 
 /** The TypeScript server with what `system.settings` holds now, but for a rate limit and an overload no case meets. */
 export async function startTypeScript(
   pool: pg.Pool,
   redis: Redis,
+  vendor?: Vendor,
   listener: 'public' | 'internal' | 'unconfigured' = 'public',
 ): Promise<FastifyInstance> {
   const { current, stop } = await loadSettings({
@@ -78,6 +109,7 @@ export async function startTypeScript(
       : undefined;
   return buildServer({
     ...serverBase,
+    ...(vendor && vendorOf(vendor)),
     settings: () => settings,
     kind: listener === 'public' ? 'public' : 'internal',
     ...(telegramKeys ? { telegramKeys } : {}),
@@ -87,19 +119,32 @@ export async function startTypeScript(
   });
 }
 
-/** Keeps `sessions`, principals by token hash and empty text for one that ended, where the TypeScript gate reads them. */
-export async function signIn(redis: Redis, sessions: Record<string, string>, nobody: string): Promise<void> {
+/**
+ * Opens `sessions`, principals by token hash and empty text for one that ended: in the table, which Rust reads, unless
+ * the seed did, and where the TypeScript gate reads them.
+ */
+export async function signIn(
+  pool: pg.Pool,
+  redis: Redis,
+  sessions: Record<string, string>,
+  nobody: string,
+): Promise<void> {
   const absoluteMs = 3_600_000;
   for (const [hash, principal] of Object.entries(sessions)) {
+    await pool.query(
+      `INSERT INTO users.sessions (principal_id, public_id, token_hash, revoked_at)
+       VALUES ($1, 'session-' || left($2, 8), decode($2, 'hex'), CASE WHEN $3 THEN now() END) ON CONFLICT (token_hash) DO NOTHING`,
+      [principal || nobody, hash, !principal],
+    );
     await cacheSession(redis, serverBase.env, { hash, principal: principal || nobody, nowMs: Date.now(), absoluteMs });
     if (!principal) await revokeCached(redis, serverBase.env, [hash], absoluteMs);
   }
 }
 
-/** The Rust router on the same database as the TypeScript server; `sessions` are principals by token hash. */
+/** The Rust router on the database of the TypeScript server, or a copy of it. */
 export async function startRust(
   databaseUrl: string,
-  sessions: Record<string, string>,
+  vendor?: Vendor,
   listener: 'public' | 'internal' | 'unconfigured' = 'public',
 ): Promise<{ port: number; stop: () => Promise<void> }> {
   const child: ChildProcess = spawn(BINARY, [], {
@@ -108,7 +153,7 @@ export async function startRust(
       PARITY_LISTENER: listener,
       PARITY_DATABASE_URL: databaseUrl,
       PARITY_WEB_ORIGIN: webOrigin,
-      PARITY_SESSIONS: JSON.stringify(sessions),
+      ...(vendor && { PARITY_VENDOR: JSON.stringify(vendor) }),
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -123,6 +168,7 @@ export async function startRust(
   return {
     port: Number(String(line).split(':').at(-1)),
     stop: async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
       const gone = once(child, 'exit');
       child.kill();
       await gone;

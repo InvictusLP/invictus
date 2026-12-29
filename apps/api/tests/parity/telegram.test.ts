@@ -50,8 +50,8 @@ beforeAll(async () => {
   databases.push(second);
   db = second.pool({ max: 1 });
   redis = new Redis(inject('redisUrl'), { db: 2 });
-  app = await startTypeScript(first.pool({ max: 4, options: '-c role=api' }), redis, 'internal');
-  rust = await startRust(second.url, {}, 'internal');
+  app = await startTypeScript(first.pool({ max: 4, options: '-c role=api' }), redis, undefined, 'internal');
+  rust = await startRust(second.url, undefined, 'internal');
 });
 afterAll(async () => {
   await rust?.stop();
@@ -124,8 +124,13 @@ describe('Telegram internal listener', () => {
   it('refuses missing keys and ignores cookies on the service listener', async () => {
     const database = databases[0];
     if (!database) throw new Error('missing database');
-    const alt = await startRust(database.url, {}, 'unconfigured');
-    const ts = await startTypeScript(database.pool({ max: 1, options: '-c role=api' }), redis, 'unconfigured');
+    const alt = await startRust(database.url, undefined, 'unconfigured');
+    const ts = await startTypeScript(
+      database.pool({ max: 1, options: '-c role=api' }),
+      redis,
+      undefined,
+      'unconfigured',
+    );
     try {
       for (const path of ['status?telegramUser=7', 'deliveries']) {
         const actual = await askRust(alt.port, base + path, { headers: auth });

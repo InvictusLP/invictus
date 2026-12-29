@@ -32,6 +32,17 @@ pub fn compare(
     bound: u64,
     mut receipt: impl FnMut(Hash) -> Result<Option<Hash>>,
 ) -> Result<Report> {
+    compare_batch(ours, theirs, tip, bound, |txs| {
+        txs.iter().copied().map(&mut receipt).collect()
+    })
+}
+pub fn compare_batch(
+    ours: &[Position],
+    theirs: &[Position],
+    tip: u64,
+    bound: u64,
+    read_many: impl FnOnce(&[Hash]) -> Result<Vec<Option<Hash>>>,
+) -> Result<Report> {
     let index = |rows: &[Position]| {
         rows.iter()
             .enumerate()
@@ -40,15 +51,24 @@ pub fn compare(
     };
     let (left, right) = (index(ours), index(theirs));
     let mut out = Report::default();
-    let mut cache = BTreeMap::new();
-    let mut read = |p: &Position| -> Result<Option<Hash>> {
-        if let Some(&hash) = cache.get(&p.tx) {
-            return Ok(hash);
+    let mut needed = BTreeSet::new();
+    for (key, &i) in &left {
+        if !right.contains_key(key) {
+            needed.insert(ours[i].tx);
         }
-        let hash = receipt(p.tx)?;
-        cache.insert(p.tx, hash);
-        Ok(hash)
-    };
+    }
+    for (key, &i) in &right {
+        if !left.contains_key(key) {
+            needed.insert(theirs[i].tx);
+        }
+    }
+    let needed = needed.into_iter().collect::<Vec<_>>();
+    let replies = read_many(&needed)?;
+    if needed.len() != replies.len() {
+        return Err("receipt count mismatch");
+    }
+    let cache = needed.into_iter().zip(replies).collect::<BTreeMap<_, _>>();
+    let read = |p: &Position| cache.get(&p.tx).copied().ok_or("missing receipt");
     for (i, p) in theirs.iter().enumerate() {
         let key = (p.block_hash, p.index);
         if left.contains_key(&key) || right.get(&key) != Some(&i) {
@@ -121,6 +141,16 @@ fn disputes() {
         time_ms: 0,
         tx_index: 0,
     };
+    let ours = [p(7, 0), p(7, 1), p(9, 0)];
+    let theirs = [p(9, 0), p(2, 1), p(2, 2)];
+    let batched = compare_batch(&ours, &theirs, 10, 3, |txs| {
+        assert_eq!(txs, &[[2; 32], [7; 32]]);
+        Ok(vec![Some([2; 32]), Some([8; 32])])
+    })
+    .unwrap();
+    assert_eq!(batched.repair, [1, 2]);
+    assert_eq!(batched.remove, [0, 1]);
+    assert!(compare_batch(&ours, &theirs, 10, 3, |_| Ok(vec![])).is_err());
     let mut calls = 0;
     let report = compare(
         &[p(7, 0), p(8, 0), p(4, 0)],

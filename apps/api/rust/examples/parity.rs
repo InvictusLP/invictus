@@ -1,10 +1,9 @@
 //! The public router over a throwaway test database, for the parity harness (`apps/api/tests/parity`). It takes any
 //! database URL without TLS, so it is an example and never part of a deployed binary.
 use std::{
-    collections::HashMap,
     env,
-    net::SocketAddr,
-    sync::{Arc, Mutex},
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
 };
 
 use aws_lc_rs::{
@@ -17,8 +16,15 @@ use axum::{
     middleware::{Next, from_fn},
 };
 use invictus_api::internal::{self, TelegramKeys};
-use invictus_api::public_v1::{Accounts, Client, Done, Found, Session, Sessions, router};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use invictus_api::public_v1::{
+    Accounts, Challenges, Client, Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor,
+    VendorAway, VendorLogin, VendorWallet, Wallets, router,
+};
+use serde_json::Value;
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use tokio::net::TcpListener;
 
 /// Synthetic test keys shared with the TypeScript parity server.
@@ -64,25 +70,88 @@ impl TelegramKeys for Fixture {
     }
 }
 
-/// The harness's sessions by token hash: the principal of a live one, empty text for one that ended.
-struct Given(Mutex<HashMap<String, String>>);
+/// What the harness says the vendor holds: lists by user, under `wallets` and `logins`. A token is its user's id.
+struct Stated(Value);
 
-impl Sessions for Given {
-    fn find<'a>(&'a self, token_hash: &'a str) -> Found<'a> {
-        let found = match self.0.lock().unwrap().get(token_hash).map(String::as_str) {
-            None => Session::Unknown,
-            Some("") => Session::Ended,
-            Some(principal) => Session::Live(principal.to_owned()),
-        };
-        Box::pin(async { Ok(found) })
+impl Stated {
+    fn rows(&self, what: &str, user: &str) -> Option<&Vec<Value>> {
+        self.0[what][user].as_array()
     }
+}
 
-    fn end<'a>(&'a self, token_hashes: &'a [String], _: i64) -> Done<'a> {
-        let mut sessions = self.0.lock().unwrap();
-        for hash in token_hashes {
-            sessions.insert(hash.clone(), String::new());
-        }
-        Box::pin(async { Ok(()) })
+fn text(row: &Value, name: &str) -> String {
+    row[name].as_str().expect("text").to_owned()
+}
+
+impl Wallets for Stated {
+    fn of<'a>(&'a self, user: &'a str) -> Told<'a, Vec<VendorWallet>> {
+        let rows = self.rows("wallets", user).into_iter().flatten();
+        let wallets = rows.map(|row| VendorWallet {
+            id: text(row, "id"),
+            family: if row["family"] == "evm" {
+                Family::Evm
+            } else {
+                Family::Solana
+            },
+            address: text(row, "address"),
+            is_created: row["origin"] == "created",
+        });
+        let wallets = wallets.collect();
+        Box::pin(async { Ok(wallets) })
+    }
+}
+
+impl Logins for Stated {
+    fn of<'a>(&'a self, user: &'a str) -> Told<'a, Vec<VendorLogin>> {
+        let logins = self.rows("logins", user).map(|rows| {
+            let logins = rows.iter().map(|row| VendorLogin {
+                provider: if row["provider"] == "google" {
+                    Provider::Google
+                } else {
+                    Provider::Wallet
+                },
+                subject: text(row, "subject"),
+            });
+            logins.collect()
+        });
+        Box::pin(async { logins.ok_or(VendorAway) })
+    }
+}
+
+impl Tokens for Stated {
+    fn user<'a>(&'a self, token: &'a str) -> Told<'a, String, TokenRefusal> {
+        let user = match token {
+            "bad" => Err(TokenRefusal::Invalid),
+            "no-keys" => Err(TokenRefusal::KeysAway),
+            user => Ok(user.to_owned()),
+        };
+        Box::pin(async { user })
+    }
+}
+
+impl Challenges for Stated {
+    fn passed<'a>(&'a self, token: &'a str, _: IpAddr) -> Told<'a, bool> {
+        let passed = match token {
+            "unchecked" => Err(VendorAway),
+            token => Ok(token != "robot"),
+        };
+        Box::pin(async move { passed })
+    }
+}
+
+fn accounts(writer: PgPool) -> Accounts {
+    let stated = env::var("PARITY_VENDOR").ok().map(|stated| {
+        let stated = serde_json::from_str(&stated).expect("what the vendor holds");
+        Arc::new(Stated(stated))
+    });
+    Accounts {
+        writer,
+        vendor: Vendor {
+            wallets: stated.clone().map(|stated| stated as _),
+            logins: stated.clone().map(|stated| stated as _),
+            tokens: stated.clone().map(|stated| stated as _),
+        },
+        challenges: stated.map(|stated| stated as _),
     }
 }
 
@@ -107,12 +176,7 @@ async fn main() {
         .connect_with(options.options([("role", "api")]))
         .await
         .expect("the test database");
-    let sessions = env::var("PARITY_SESSIONS").expect("PARITY_SESSIONS");
-    let sessions = serde_json::from_str(&sessions).expect("sessions by token hash");
-    let accounts = Accounts {
-        sessions: Arc::new(Given(Mutex::new(sessions))),
-        writer: pool.clone(),
-    };
+    let accounts = accounts(pool.clone());
     let router = match env::var("PARITY_LISTENER").as_deref() {
         Ok("internal") => {
             internal::router(&origin, accounts, &"x".repeat(32), Some(Arc::new(Fixture))).await

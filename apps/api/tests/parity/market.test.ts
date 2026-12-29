@@ -37,7 +37,7 @@ beforeAll(async () => {
   await seed(owner);
   reader = database.pool({ max: 4, options: '-c role=api' });
   redis = new Redis(inject('redisUrl'));
-  await signIn(redis, SESSIONS, EMPTY);
+  await signIn(owner, redis, SESSIONS, EMPTY);
   await start();
   await same('/v1/me/rewards/leaderboard', 503, as('full'));
   await seedRanking(owner);
@@ -45,7 +45,7 @@ beforeAll(async () => {
 
 async function start(): Promise<void> {
   app = await startTypeScript(reader, redis);
-  rust = await startRust(database.url, SESSIONS);
+  rust = await startRust(database.url);
 }
 
 const SESSIONS = {
@@ -566,7 +566,8 @@ describe.each(Object.entries(CASES))('%s', (id, cases) => {
     const [path] = cases[0] as readonly [string, number];
     const named = operations.some(({ operationId, path }) => operationId === id && path.includes('{'));
     const { body } = await same(path, named ? 404 : 200, as('empty'));
-    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi|777/i);
+    // Another account's 777 dollars: an amount is text and a time a number, which may hold those digits too.
+    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi|"777/i);
     for (const ask of [
       undefined,
       as('ended'),
@@ -732,6 +733,32 @@ describe('the shared layer', () => {
 describe('coverage', () => {
   const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES]);
   const publicOperations = operations.filter(({ callers }) => callers.some((caller) => caller !== 'service'));
+
+  it.each([
+    [
+      '/v1/me/wallets',
+      { family: 'evm', name: 'A', privyWalletId: 'privy-1', origin: 'created' },
+      'wallets_unavailable',
+    ],
+    ['/v1/me/identities', { privyToken: 'any' }, 'identities_unavailable'],
+  ])('answers 503 on %s while the vendor is not configured', async (path, body, code) => {
+    // The two share this database, and with it the keys that are taken.
+    const ask = (side: string) =>
+      ({
+        method: 'POST',
+        headers: {
+          ...{ origin: webOrigin, 'content-type': 'application/json', 'idempotency-key': `${side}-${code}` },
+          ...cookie('full'),
+        },
+        body: JSON.stringify(body),
+      }) as const;
+    const [typescript, answered] = await Promise.all([
+      askTypeScript(app, path, ask('typescript')),
+      askRust(rust.port, path, ask('rust')),
+    ]);
+    expect(agreed(answered)).toEqual(agreed(typescript));
+    expect(answered).toMatchObject({ status: 503, body: { code } });
+  });
 
   it('answers 501 for each operation that is not ported, by its name', async () => {
     const missing = publicOperations.filter(({ operationId }) => !ported.has(operationId));

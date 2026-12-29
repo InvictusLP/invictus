@@ -7,6 +7,7 @@ import {
   raydiumClmmPool,
   raydiumCpmm,
 } from '@invictus/protocols/tests';
+import { getProgramDerivedAddress } from '@solana/kit';
 import pair from '../../../../../packages/protocols/tests/fixtures/meteora-dlmm-lbpair.json' with { type: 'json' };
 import { poolState } from '../../../src/chains/solana/state.ts';
 
@@ -60,3 +61,23 @@ const depth = [
   { points: bins.indexes.map((i) => ({ bin: i * 70, x: '7', y: '9' })) },
 ];
 writeFileSync(new URL('depth.txt', import.meta.url), JSON.stringify(depth));
+
+const addresses = [];
+for (const [program, prefix, width] of [
+  [meteoraLbPair.owner, 'bitmap', 0],
+  [raydiumClmmPool.owner, 'pool_tick_array_bitmap_extension', 0],
+  [meteoraLbPair.owner, 'bin_array', 8],
+  [raydiumClmmPool.owner, 'tick_array', 4],
+]) {
+  for (let n = 1; n <= 6; n++) {
+    const index = new Uint8Array(width);
+    if (width === 4) new DataView(index.buffer).setInt32(0, -60 * n, false);
+    if (width === 8) new DataView(index.buffer).setBigInt64(0, -BigInt(n), true);
+    const [key, bump] = await getProgramDerivedAddress({
+      programAddress: program,
+      seeds: [prefix, new Uint8Array(32).fill(n), index],
+    });
+    addresses.push([program, prefix, n, [...index], key, bump]);
+  }
+}
+writeFileSync(new URL('addresses.txt', import.meta.url), `${addresses.map((row) => JSON.stringify(row)).join('\n')}\n`);

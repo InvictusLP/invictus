@@ -12,7 +12,7 @@ use final_expiry::{FINAL_PASS_LIMIT, FinalLeaseLane, park_final_leases, witness_
 mod solana_jupiter;
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use solana_jupiter::{
-    OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
+    JupiterRead, OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
     SolanaJupiterOutcome,
 };
 
@@ -343,30 +343,7 @@ impl Intake {
         .fetch_optional(&mut *tx)
         .await?;
         let token_id = token_id.ok_or(Error::ReceiptNotRecorded)?;
-        for (source, at, extra) in &prepared {
-            let past_or_present: bool = sqlx::query_scalar(
-                "SELECT to_timestamp($1::bigint::double precision)<=clock_timestamp()",
-            )
-            .bind(*at)
-            .fetch_one(&mut *tx)
-            .await?;
-            if !past_or_present {
-                return Err(Error::InvalidConfig);
-            }
-            sqlx::query(
-                "INSERT INTO asset.metadata(token_id,source,extra,fetched_at)
-                 VALUES($1,$2,$3::text::jsonb,to_timestamp($4::bigint::double precision))
-                 ON CONFLICT(token_id,source) DO UPDATE
-                   SET extra=excluded.extra,fetched_at=excluded.fetched_at
-                   WHERE asset.metadata.fetched_at<excluded.fetched_at",
-            )
-            .bind(token_id)
-            .bind(source)
-            .bind(extra)
-            .bind(*at)
-            .execute(&mut *tx)
-            .await?;
-        }
+        write_declarations(&mut tx, token_id, &prepared).await?;
         let marked: Option<i64> = sqlx::query_scalar(
             "UPDATE worker_job.jobs SET state='done',lease_until=NULL,lease_owner=NULL,finished_at=clock_timestamp(),terminal_code=NULL
              WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
@@ -396,17 +373,7 @@ impl Intake {
         if !witnessed {
             return Err(Error::ReceiptNotRecorded);
         }
-        let mut stored = false;
-        for (source, at, extra) in &prepared {
-            let observed: Option<bool> = sqlx::query_scalar(
-                "SELECT CASE
-                    WHEN fetched_at>to_timestamp($4::bigint::double precision) THEN false
-                    WHEN fetched_at=to_timestamp($4::bigint::double precision) AND extra=$3::text::jsonb THEN true
-                 END
-                 FROM asset.metadata WHERE token_id=$1 AND source=$2 FOR SHARE",
-            ).bind(token_id).bind(source).bind(extra).bind(*at).fetch_optional(&mut *tx).await?.flatten();
-            stored |= observed.ok_or(Error::ReceiptNotRecorded)?;
-        }
+        let stored = witness_declarations(&mut tx, token_id, &prepared).await?;
         tx.commit().await?;
         Ok(if prepared.is_empty() {
             StoreObservation::Unavailable
@@ -416,6 +383,58 @@ impl Intake {
             StoreObservation::Superseded
         })
     }
+}
+
+async fn write_declarations(
+    tx: &mut Transaction<'_, Postgres>,
+    token_id: i64,
+    prepared: &display::PreparedRows,
+) -> Result<(), Error> {
+    for (source, at, extra) in prepared {
+        let past_or_present: bool = sqlx::query_scalar(
+            "SELECT to_timestamp($1::bigint::double precision)<=clock_timestamp()",
+        )
+        .bind(*at)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !past_or_present {
+            return Err(Error::InvalidConfig);
+        }
+        sqlx::query(
+            "INSERT INTO asset.metadata(token_id,source,extra,fetched_at)
+                 VALUES($1,$2,$3::text::jsonb,to_timestamp($4::bigint::double precision))
+                 ON CONFLICT(token_id,source) DO UPDATE
+                   SET extra=excluded.extra,fetched_at=excluded.fetched_at
+                   WHERE asset.metadata.fetched_at<excluded.fetched_at",
+        )
+        .bind(token_id)
+        .bind(source)
+        .bind(extra)
+        .bind(*at)
+        .execute(&mut **tx)
+        .await?;
+    }
+
+    Ok(())
+}
+async fn witness_declarations(
+    tx: &mut Transaction<'_, Postgres>,
+    token_id: i64,
+    prepared: &display::PreparedRows,
+) -> Result<bool, Error> {
+    let mut stored = false;
+    for (source, at, extra) in prepared {
+        let observed: Option<bool> = sqlx::query_scalar(
+                "SELECT CASE
+                    WHEN fetched_at>to_timestamp($4::bigint::double precision) THEN false
+                    WHEN fetched_at=to_timestamp($4::bigint::double precision) AND extra=$3::text::jsonb THEN true
+                 END
+                 FROM asset.metadata WHERE token_id=$1 AND source=$2 FOR SHARE",
+            ).bind(token_id).bind(source).bind(extra).bind(*at).fetch_optional(&mut **tx).await?.flatten();
+        stored |= observed.ok_or(Error::ReceiptNotRecorded)?;
+    }
+
+    Ok(stored)
 }
 
 fn evm_hex(token: &Token) -> Option<&str> {

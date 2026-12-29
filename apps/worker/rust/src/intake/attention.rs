@@ -69,19 +69,20 @@ impl Intake {
         &self,
         job: &queue::Job,
         pass: &Pass<'_>,
-        mut command: impl AsyncFnMut(Vec<String>) -> Result<Value, Error>,
+        cache: &mut impl Cache,
     ) -> Result<u64, Error> {
         let chain = job.chain("attention-trim")?;
         pass.validate()?;
         for level in LEVELS {
-            command(pass.trim(&chain, level)).await?;
+            cache.command(pass.trim(&chain, level)).await?;
         }
         let mut added = 0;
         for level in LEVELS {
             let mut offset = 0;
             loop {
+                self.renew(job).await?;
                 pass.validate()?;
-                let ids = pass.ids(command(pass.page(&chain, level, offset)).await?)?;
+                let ids = pass.ids(cache.command(pass.page(&chain, level, offset)).await?)?;
                 let size = ids.len();
                 if size == 0 {
                     break;

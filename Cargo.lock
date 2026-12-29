@@ -2193,6 +2193,7 @@ dependencies = [
  "bs58",
  "form_urlencoded",
  "invictus-carbon-events",
+ "invictus-providers",
  "jsonwebtoken",
  "redis",
  "rustls",
@@ -2271,8 +2272,10 @@ dependencies = [
  "alloy-sol-types",
  "base64 0.22.1",
  "bs58",
+ "curve25519-dalek",
  "invictus-carbon-events",
  "invictus-chain-proof",
+ "invictus-providers",
  "redb",
  "serde",
  "serde_json",
@@ -2295,13 +2298,17 @@ dependencies = [
 name = "invictus-rust-worker"
 version = "0.1.0"
 dependencies = [
+ "alloy-primitives",
  "bs58",
+ "invictus-carbon-events",
+ "invictus-providers",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
  "time",
  "tokio",
+ "url",
 ]
 
 [[package]]

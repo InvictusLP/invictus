@@ -45,6 +45,9 @@ export const PORTED_WRITES = [
   'updateSettings',
   'claimUsername',
   'claimReferralCode',
+  'startStepUp',
+  'createWallet',
+  'syncIdentities',
   'renameWallet',
   'removeWallet',
   'abandonOperation',
@@ -56,4 +59,5 @@ export const PORTED_WRITES = [
   'revokeSession',
   'endOtherSessions',
   'deleteSession',
+  'createSession',
 ] as const satisfies readonly OperationId[];

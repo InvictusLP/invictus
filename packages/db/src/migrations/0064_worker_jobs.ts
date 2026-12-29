@@ -15,6 +15,10 @@ CREATE TABLE worker_job.control (
 );
 INSERT INTO worker_job.control(owner) VALUES ('legacy');
 
+-- A separate dispatcher can read only its two policies after an operator grants column access.
+CREATE VIEW worker_job.dispatch_settings WITH (security_barrier=true) AS
+  SELECT key,value FROM system.settings WHERE key IN ('worker.outbox','worker.lease');
+
 CREATE TABLE worker_job.jobs (
   kind text NOT NULL CHECK (kind IN (
     'refresh','provider-refresh','token-metadata','pool-fee','enrich','pool-history','candle-repair',
@@ -117,6 +121,7 @@ async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
+DROP VIEW worker_job.dispatch_settings;
 DROP FUNCTION worker_job.sweep(text,integer);
 DROP TABLE worker_job.periods, worker_job.rejected, worker_job.jobs, worker_job.control;
 DROP SCHEMA worker_job;

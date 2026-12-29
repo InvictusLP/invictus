@@ -17,6 +17,7 @@ mod http;
 mod inbox;
 mod input;
 pub mod internal;
+mod logins;
 mod me;
 mod measurement;
 mod network;
@@ -26,6 +27,7 @@ mod performance;
 mod pools;
 mod positions;
 mod preferences;
+mod privy;
 mod profile;
 mod range;
 mod rates;
@@ -37,21 +39,26 @@ mod rewards;
 #[cfg(feature = "public-runtime")]
 mod runtime;
 mod search;
+mod session;
 mod settings;
+mod sign_in;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
 mod stats;
+mod step_up;
 mod store;
 mod summary;
 mod swap;
 mod telegram;
 mod token;
 mod tokens;
+mod turnstile;
 mod unserved;
+mod vendor;
 mod wallets;
 mod write;
 #[cfg(feature = "public-runtime")]
-pub use runtime::{StartupError, run};
+pub use runtime::{StartupError, is_ready, run};
 
 use std::{
     sync::Arc,
@@ -66,7 +73,13 @@ use axum::{
 };
 use sqlx::{PgPool, Postgres, Transaction};
 
-pub use account::{Accounts, Done, Found, Session, Sessions, SessionsAway};
+pub use account::Accounts;
+pub use privy::Privy;
+pub use turnstile::{Challenges, Turnstile};
+pub use vendor::{
+    Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway, VendorLogin,
+    VendorWallet, Wallets,
+};
 pub use write::Client;
 
 use http::{Browser, Cache, Problem};
@@ -234,8 +247,16 @@ fn routes() -> Router<State> {
             get(preferences::handle).patch(preferences::update),
         )
         .route("/v1/me/consents", post(me::accept_consent))
-        .route("/v1/session", delete(profile::delete_session))
-        .route("/v1/me/wallets", get(wallets::list_wallets))
+        .route(
+            "/v1/session",
+            post(sign_in::create_session).delete(profile::delete_session),
+        )
+        .route("/v1/me/identities", post(logins::sync_identities))
+        .route("/v1/me/step-up", post(step_up::start_step_up))
+        .route(
+            "/v1/me/wallets",
+            get(wallets::list_wallets).post(wallets::create_wallet),
+        )
         .route(
             "/v1/me/wallets/{id}/approvals",
             get(wallets::list_approvals),
@@ -312,8 +333,14 @@ impl From<sqlx::Error> for ReadError {
     }
 }
 
+/// A transaction on a connection of the pool. The future is boxed: it holds a whole TLS handshake, which every request
+/// would else carry on its stack.
+async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, ReadError> {
+    Ok(Box::pin(pool.begin()).await?)
+}
+
 async fn read_transaction(pool: &PgPool) -> Result<Transaction<'static, Postgres>, ReadError> {
-    let mut tx = pool.begin().await?;
+    let mut tx = begin(pool).await?;
     sqlx::query(SET_READ_ONLY).execute(&mut *tx).await?;
     sqlx::query(SET_STATEMENT_TIMEOUT).execute(&mut *tx).await?;
     sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
@@ -414,7 +441,7 @@ mod tests {
                 "not_implemented",
             ),
             (Method::GET, "/v1/me".to_owned(), 501, "not_implemented"),
-            // Ported, but this router was given no sessions.
+            // Ported, but this router was given no accounts.
             (
                 Method::GET,
                 "/v1/me/profile".to_owned(),

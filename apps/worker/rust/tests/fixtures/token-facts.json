@@ -1,4 +1,5 @@
 {
+  "selectors": ["0x06fdde03", "0x95d89b41", "0x313ce567"],
   "cases": [
     [
       { "ok": true, "data": "0x204e616d65200000000000000000000000000000000000000000000000000000" },
@@ -20,6 +21,35 @@
       { "ok": true, "data": "0x4c61726765000000000000000000000000000000000000000000000000000000" },
       { "ok": true, "data": "0x4d41580000000000000000000000000000000000000000000000000000000000" },
       { "ok": true, "data": "0x0000000000000000000000000000000000000000000000000000000000000024" }
+    ],
+    [
+      {
+        "ok": true,
+        "data": "0x000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000334c6f6e67206e616d65206f66206120746f6b656e2c206c6f6e676572207468616e20612073696e676c652041424920776f726400000000000000000000000000"
+      },
+      {
+        "ok": true,
+        "data": "0x000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000052044594e200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      { "ok": true, "data": "0x0000000000000000000000000000000000000000000000000000000000000008" }
+    ],
+    [
+      { "ok": true, "data": "0x4265666f72650061667465720000000000000000000000000000000000000000" },
+      {
+        "ok": true,
+        "data": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000002978787878787878787878787878787878787878787878787878787878787878787878787878787878780000000000000000000000000000000000000000000000"
+      },
+      { "ok": true, "data": "0x000000000000000000000000000000000000000000000000000000000000000c" }
+    ],
+    [
+      { "ok": true, "data": "0x4f766572666c6f77000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x5749444500000000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x0000000000000000000000000000000000000000000000000000000000000100" }
+    ],
+    [
+      { "ok": true, "data": "0xff" },
+      { "ok": true, "data": "0x4241440000000000000000000000000000000000000000000000000000000000" },
+      { "ok": true, "data": "0x12" }
     ]
   ],
   "results": [
@@ -27,25 +57,46 @@
       "facts": [
         { "tokenId": "1", "decimals": 18, "symbol": "WETH", "name": "Name" },
         { "tokenId": "2", "decimals": 0, "symbol": "ZERO", "name": null },
-        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" }
+        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" },
+        {
+          "tokenId": "6",
+          "decimals": 8,
+          "symbol": "DYN",
+          "name": "Long name of a token, longer than a single ABI word"
+        },
+        { "tokenId": "7", "decimals": 12, "symbol": null, "name": "Before" }
       ],
-      "report": { "chain": "eip155:8453", "taken": 5, "stored": 3, "unreadable": 2, "cursor": "5" }
+      "report": { "chain": "eip155:8453", "taken": 9, "stored": 5, "unreadable": 4, "cursor": "9" }
     },
     {
       "facts": [
         { "tokenId": "1", "decimals": 18, "symbol": "WETH", "name": "Name" },
         { "tokenId": "2", "decimals": 0, "symbol": "ZERO", "name": null },
-        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" }
+        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" },
+        {
+          "tokenId": "6",
+          "decimals": 8,
+          "symbol": "DYN",
+          "name": "Long name of a token, longer than a single ABI word"
+        },
+        { "tokenId": "7", "decimals": 12, "symbol": null, "name": "Before" }
       ],
-      "report": { "chain": "eip155:8453", "taken": 5, "stored": 3, "unreadable": 2, "cursor": "5" }
+      "report": { "chain": "eip155:8453", "taken": 9, "stored": 5, "unreadable": 4, "cursor": "9" }
     },
     {
       "facts": [
         { "tokenId": "1", "decimals": 18, "symbol": "WETH", "name": "Name" },
         { "tokenId": "2", "decimals": 0, "symbol": "ZERO", "name": null },
-        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" }
+        { "tokenId": "5", "decimals": 36, "symbol": "MAX", "name": "Large" },
+        {
+          "tokenId": "6",
+          "decimals": 8,
+          "symbol": "DYN",
+          "name": "Long name of a token, longer than a single ABI word"
+        },
+        { "tokenId": "7", "decimals": 12, "symbol": null, "name": "Before" }
       ],
-      "report": { "chain": "eip155:8453", "taken": 3, "stored": 3, "unreadable": 0, "cursor": "5" }
+      "report": { "chain": "eip155:8453", "taken": 5, "stored": 5, "unreadable": 0, "cursor": "9" }
     }
   ]
 }

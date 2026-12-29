@@ -2,17 +2,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createMigrator } from '@invictus/db';
-import { createTestDatabase, startPostgres } from '@invictus/db/tests';
+import { createTestDatabase } from '@invictus/db/tests';
 import { JOBS } from '@invictus/schemas/internal';
 
-const cluster = await startPostgres();
-try {
-  const database = await createTestDatabase(cluster.url);
+export async function compare(urlOfCluster) {
+  const database = await createTestDatabase(urlOfCluster);
   const client = await database.pool({ max: 1 }).connect();
   try {
     const migrator = createMigrator(database.owner);
     const sql = (text, params) => client.query(text, params);
-    const down = await migrator.migrateDown();
+    // The one before `worker_job`, by name: newer ones follow it.
+    const down = await migrator.migrateTo('0063_console_telegram_links_read');
     if (down.error) throw down.error;
     assert.equal((await sql("SELECT to_regnamespace('worker_job') AS name")).rows[0].name, null);
     const up = await migrator.migrateToLatest();
@@ -40,7 +40,7 @@ try {
     await assert.rejects(sql('DELETE FROM worker_job.jobs'), { code: '42501' });
     assert.equal((await sql('SELECT current_user AS role')).rows[0].role, 'worker');
     const claim = readFileSync(new URL('../src/intake/claim.sql', import.meta.url), 'utf8');
-    const take = async () => (await sql(claim, ['pool-history', 60000])).rows[0];
+    const take = async () => (await sql(claim, ['pool-history', 60000, null])).rows[0];
     const old = await take();
     assert.equal(old.fence, '1');
     assert.equal(await take(), undefined);
@@ -82,6 +82,4 @@ try {
     client.release();
     await database.drop();
   }
-} finally {
-  await cluster.stop();
 }

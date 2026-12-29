@@ -52,9 +52,8 @@ struct Required {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Account {
-    /// Read for its validity only: this router signs nobody in yet.
-    #[serde(rename = "open")]
-    _open: bool,
+    /// Whether an account needs no invitation.
+    pub(super) open: bool,
     consents: List<Required, 0, 5>,
 }
 
@@ -222,6 +221,13 @@ async fn accept(
         let details = json!({"version": given.version});
         write.audit("consent_accept", Some(kind), details).await?;
     }
+    written(state, write).await
+}
+
+/// The account as the write that changed it sees it.
+pub(super) async fn written(state: &super::State, write: &mut Write) -> Result<Value, ReadError> {
+    let settings = state.settings.now();
+    let required = &settings.account.consents.0;
     let mut rows = [const { Vec::new() }; 5];
     for (statement, rows) in statements(required).into_iter().zip(&mut rows) {
         *rows = write.rows(statement).await?;

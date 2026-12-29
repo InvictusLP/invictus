@@ -1,5 +1,6 @@
 //! Held production source for verified fresh sign-in staging. No HTTP, keyset
 //! acquisition, siteverify transport, cookie generation, audit or commit.
+use crate::access_token as privy;
 use crate::{
     admission::{AccessMode, InviteDigest, Refusal},
     postgres_admission::{AdmittedPostgres, VerifiedOpenedSession},
@@ -8,7 +9,6 @@ use sqlx::{PgPool, Postgres, Transaction};
 use std::time::Instant;
 
 pub mod challenge;
-mod privy;
 
 pub use challenge::AcceptedChallenge;
 
@@ -47,7 +47,9 @@ pub enum SignInRefusal {
 
 fn identity_error(error: privy::Refusal) -> SignInRefusal {
     match error {
-        privy::Refusal::Invalid | privy::Refusal::Expired => SignInRefusal::IdentityInvalid,
+        privy::Refusal::Invalid | privy::Refusal::Expired | privy::Refusal::UnknownKey => {
+            SignInRefusal::IdentityInvalid
+        }
         privy::Refusal::KeysUnavailable => SignInRefusal::Unavailable,
     }
 }

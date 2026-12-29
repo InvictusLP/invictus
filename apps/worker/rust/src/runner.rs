@@ -1,4 +1,4 @@
-//! SQL-only service. The dispatcher never receives business-table credentials.
+//! SQL and guarded provider service. The dispatcher never receives business-table credentials.
 use crate::dispatch::{pg_name, regular, setting};
 use crate::intake::{DrainCancellation, Error, Intake, service::Service};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
@@ -6,7 +6,12 @@ use std::{env, time::Duration};
 
 pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
     let get = |name| setting(name).map_err(|_| Error::InvalidConfig);
-    let service = Service::new(&get("WORKER_ROLES")?)?;
+    let roles = get("WORKER_ROLES")?;
+    let mut service = if roles == "outbox-dispatch" {
+        None
+    } else {
+        Some(Service::new(&roles)?)
+    };
     if env::vars_os().any(|(key, _)| key.as_encoded_bytes().starts_with(b"PG")) {
         return Err(Error::InvalidConfig);
     }
@@ -50,28 +55,85 @@ pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
         .connect_with(options)
         .await?;
     let queue = Intake::new(pool.clone(), &database, &user, "worker")?;
-    let admitted: bool = sqlx::query_scalar(
-        "SELECT pg_has_role(current_user,'worker','USAGE')
+    let queue = if service.is_none() {
+        let dispatcher = queue.with_strict_dispatch();
+        dispatcher.check_readiness().await?;
+        dispatcher
+    } else {
+        let admitted: bool = sqlx::query_scalar(
+            "SELECT pg_has_role(current_user,'worker','USAGE')
         AND NOT has_column_privilege(current_user,'system.outbox','dispatched_at','UPDATE')
         AND NOT has_column_privilege(current_user,'worker_job.control','owner','UPDATE')
         AND EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND rolcanlogin AND NOT
             (rolcreatedb OR rolcreaterole OR rolbypassrls OR rolsuper OR rolreplication))",
-    )
-    .fetch_one(&pool)
+        )
+        .fetch_one(&pool)
+        .await?;
+        if !admitted {
+            return Err(Error::NotReady);
+        }
+        queue
+    };
+    let probes = crate::probes::Probes::bind().await?;
+
+    let policy: Option<String> = sqlx::query_scalar(if service.is_none() {
+        "SELECT value::text FROM worker_job.dispatch_settings WHERE key='worker.lease'"
+    } else {
+        "SELECT value::text FROM system.settings WHERE key='worker.lease'"
+    })
+    .fetch_optional(&pool)
     .await?;
-    if !admitted {
-        return Err(Error::NotReady);
-    }
-    while !stop.stop_requested() {
-        let now: i64 =
-            sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint")
+    let drain = crate::intake::service::drain_ms(policy.as_deref())?;
+    let serving = probes.serve(&pool);
+    let work = async {
+        while !stop.stop_requested() {
+            let wait = if let Some(service) = &mut service {
+                let now: i64 = sqlx::query_scalar(
+                    "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
+                )
                 .fetch_one(&pool)
                 .await?;
-        let wait = service.pass(&queue, now, stop).await?;
-        if !stop.stop_requested() {
-            tokio::time::sleep(wait).await;
+                service.pass(&queue, now, stop).await?
+            } else {
+                crate::intake::service::dispatch_pass(&queue, stop).await?
+            };
+            if !stop.stop_requested() {
+                probes
+                    .started
+                    .store(true, std::sync::atomic::Ordering::Release);
+                tokio::time::sleep(wait).await;
+            }
+        }
+        Ok::<_, Error>(())
+    };
+    tokio::pin!(work, serving);
+    let result = tokio::select! {
+        result=&mut work=>result,
+        result=&mut serving=>result,
+        signal=shutdown()=>{
+            signal?;
+            stop.request_stop();
+            probes.started.store(false,std::sync::atomic::Ordering::Release);
+            tokio::select!{
+                result=&mut work=>result,
+                result=&mut serving=>result,
+                _=tokio::time::sleep(Duration::from_millis(drain as u64))=>Ok(()),
+            }
+        }
+    };
+    result
+}
+
+async fn shutdown() -> Result<(), Error> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).map_err(|_| Error::NotReady)?;
+        tokio::select! {
+            signal=tokio::signal::ctrl_c()=>signal.map_err(|_|Error::NotReady),
+            _=term.recv()=>Ok(()),
         }
     }
-    pool.close().await;
-    Ok(())
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await.map_err(|_| Error::NotReady)
 }

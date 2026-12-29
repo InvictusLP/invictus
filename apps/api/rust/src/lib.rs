@@ -1,4 +1,6 @@
 //! Native API domain boundaries. Optional routers do not start listeners or open databases.
+#[cfg(any(feature = "public-v1", feature = "sign-in-staging"))]
+mod access_token;
 pub mod admission;
 
 #[cfg(feature = "postgres-adapter")]

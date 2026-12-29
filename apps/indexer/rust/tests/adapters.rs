@@ -64,3 +64,18 @@ fn swaps_by_family() {
     }
     assert_eq!(pairs.len(), 29);
 }
+#[path = "sim/events.rs"]
+mod events;
+#[test]
+fn every_non_swap_handler() {
+    let mut handlers = std::collections::BTreeSet::new();
+    let mut pairs = 0;
+    for (row, _, _) in events::groups() {
+        pairs += 1;
+        for e in row["logs"].as_array().unwrap() {
+            handlers.insert(format!("{}:{}", row["pair"], e["handler"]));
+        }
+    }
+    assert_eq!(pairs, 29);
+    assert_eq!(handlers.len(), 29);
+}

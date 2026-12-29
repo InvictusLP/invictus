@@ -11,9 +11,9 @@ workspace = true
 
 [features]
 postgres-adapter = ["dep:sqlx", "dep:bs58"]
-public-v1 = ["dep:invictus-carbon-events", "dep:base64", "dep:bs58", "dep:axum", "dep:serde", "dep:serde_json", "dep:sqlx", "dep:tokio", "dep:url", "dep:unicode-normalization", "dep:sha2", "tokio/rt", "tokio/sync"]
+public-v1 = ["dep:invictus-providers", "dep:jsonwebtoken", "dep:invictus-carbon-events", "dep:base64", "dep:bs58", "dep:axum", "dep:serde", "dep:serde_json", "dep:sqlx", "dep:tokio", "dep:url", "dep:unicode-normalization", "dep:rustls", "dep:sha2", "tokio/rt", "tokio/sync"]
 solana-clmm-read = ["public-v1"]
-public-runtime = ["public-v1", "axum/http1", "axum/tokio", "tokio/net", "tokio/rt", "tokio/macros", "tokio/sync", "dep:rustls", "dep:sha2", "dep:tokio-postgres", "dep:tokio-postgres-rustls"]
+public-runtime = ["public-v1", "axum/http1", "axum/tokio", "tokio/net", "tokio/rt", "tokio/macros", "tokio/signal", "tokio/sync", "dep:rustls", "dep:sha2", "dep:tokio-postgres", "dep:tokio-postgres-rustls", "sqlx/tls-rustls-aws-lc-rs-native-roots"]
 sign-in-staging = ["postgres-adapter", "dep:base64", "dep:jsonwebtoken", "dep:serde", "dep:serde_json", "dep:time", "dep:form_urlencoded", "dep:sha2", "dep:zeroize", "dep:tokio"]
 
 [[bin]]
@@ -27,6 +27,7 @@ name = "parity"
 required-features = ["public-runtime"]
 
 [dependencies]
+invictus-providers = { version = "=0.1.0", path = "../../../packages/providers/rust", optional = true }
 invictus-carbon-events = { version = "=0.1.0", path = "../../../packages/protocols/rust", optional = true }
 time = { version = "=0.3.55", features = ["parsing"], optional = true }
 form_urlencoded = { version = "=1.2.3", optional = true }

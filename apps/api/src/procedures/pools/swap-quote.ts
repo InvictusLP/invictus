@@ -1,6 +1,6 @@
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
-import { findPool } from '../../reads/pool-path.ts';
+import { findPool, poolQuoteVersion } from '../../reads/pool-path.ts';
 import { NoQuote, type SwapQuoteRow, swapQuote } from '../../reads/swap-quote.ts';
 
 const MAX_AGE_SECONDS = 5;
@@ -63,6 +63,9 @@ export const quoteSwap = handler(
   {
     maxAgeSeconds: MAX_AGE_SECONDS,
     staleWhileRevalidateSeconds: 0,
-    version: ({ clock }) => String(Math.floor(clock.now() / (MAX_AGE_SECONDS * 1000))),
+    version: async ({ services, clock }, { path }) => {
+      const rev = await poolQuoteVersion(services.pool, path);
+      return `${rev}.${Math.floor(clock.now() / (MAX_AGE_SECONDS * 1000))}`;
+    },
   },
 );

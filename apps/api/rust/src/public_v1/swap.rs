@@ -1,12 +1,12 @@
 //! `GET /v1/pools/{pool}/swap-quote`: what a swap of the pool's own two tokens would do now, from the stored state and
 //! the pool's own math in process. A swap this cannot vouch for is refused, 400 for the request and 503 for the stored
 //! data, never a guess. A figure without a stored source is `unavailable` with the reason.
-use std::{borrow::Cow, collections::HashMap};
+use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
 use axum::{
     extract::{Path, RawQuery, State, rejection::PathRejection},
     http::HeaderMap,
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use invictus_carbon_events::{
     Int, Ratio,
@@ -19,10 +19,10 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::{
-    ReadError,
+    REQUEST_LIMIT, ReadError,
     card::{StoredPrice, StoredToken, price},
     depth::Distribution,
-    http::{Policy, Problem},
+    http::{Policy, Problem, cached_as},
     input::Input,
     measurement::{Freshness, Measured, nonnegative_integer, unavailable},
     path::{self, StoredPool},
@@ -678,5 +678,24 @@ pub(super) async fn handle(
     headers: HeaderMap,
 ) -> Response {
     let query = parse_query(raw.as_deref());
-    path::answer_query(state, path, query, &headers, POLICY, read).await
+    let (path, query, input) = match path::parsed(path, query) {
+        Ok(parsed) => parsed,
+        Err(problem) => return problem.into_response(),
+    };
+    let version = async {
+        let revision = path.quote_version(&state.store).await?;
+        let epoch = unix_seconds()?.unsigned_abs() / POLICY.max_age;
+        Ok::<_, ReadError>(format!("{revision}.{epoch}"))
+    };
+    let version = match tokio::time::timeout(REQUEST_LIMIT, version).await {
+        Ok(Ok(version)) => version,
+        Ok(Err(error)) => return Problem::from(error).into_response(),
+        Err(_) => return Problem::from(ReadError::Unavailable).into_response(),
+    };
+    let cache = Arc::clone(&state.cache);
+    let build = async {
+        let pool = path.find(&state.store).await?;
+        read(state, pool, query).await
+    };
+    cached_as(&cache, &headers, POLICY, &input, &version, build).await
 }

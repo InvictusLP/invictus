@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { base58 } from '@invictus/protocols';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
@@ -8,7 +9,17 @@ import { canonical } from '../../src/http/cache.ts';
 import { webOrigin } from '../fakes/services.ts';
 import type { PORTED_WRITES } from './coverage.ts';
 import { EMPTY, FULL, OTHER, seed, tokenHash } from './seed.ts';
-import { type Answer, agreed, askRust, askTypeScript, cookie, signIn, startRust, startTypeScript } from './servers.ts';
+import {
+  type Answer,
+  agreed,
+  askRust,
+  askTypeScript,
+  cookie,
+  signIn,
+  startRust,
+  startTypeScript,
+  type Vendor,
+} from './servers.ts';
 
 /** Accounts the seed gives a row and nothing else. */
 const [THIRD, FOURTH] = ['103', '104'].map((n) => `0190a0b0-0000-7000-8000-000000000${n}`) as [string, string];
@@ -27,6 +38,39 @@ const RULES = 14;
 /** The body of the write that another call is running. */
 const RUNNING = { username: 'still_running' };
 
+const evmWallet = (id: string, address: string, origin?: 'created' | 'imported') => ({
+  ...{ id, family: 'evm' as const, address },
+  ...(origin && { origin }),
+});
+const hexOf = (byte: string) => `0x${byte.repeat(20)}`;
+const [EVM, IMPORTED] = [hexOf('c3'), hexOf('c4')];
+
+/** What the vendor lists for each user the accounts below sign in as. */
+const VENDOR: Vendor = {
+  wallets: {
+    'did:empty': [
+      evmWallet('pw-evm', EVM, 'created'),
+      { id: 'pw-solana', family: 'solana', address: base58(Buffer.alloc(32, 0xc5)), origin: 'created' },
+      evmWallet('pw-import', IMPORTED),
+      evmWallet('pw-said-imported', hexOf('c1'), 'imported'),
+      evmWallet('pw-not-an-address', '0x12', 'created'),
+      evmWallet('pw-held', hexOf('a3'), 'created'),
+      evmWallet('privy-1', hexOf('c2'), 'created'),
+    ],
+    'did:third': Array.from({ length: 6 }, (_, i) => evmWallet(`pw-third-${i}`, hexOf(`d${i}`), 'created')),
+  },
+  logins: {
+    'did:full': [
+      { provider: 'google', subject: 'google-subject' },
+      { provider: 'wallet', subject: '0xnew' },
+    ],
+    'did:empty': [
+      { provider: 'google', subject: 'google-of-empty' },
+      { provider: 'wallet', subject: '0xnew' },
+    ],
+  },
+};
+
 /** Two copies of one seeded database: a write cannot be sent to one twice. */
 let databases: TestDatabase[] = [];
 let owners: [typescript: pg.Pool, rust: pg.Pool];
@@ -43,16 +87,16 @@ beforeAll(async () => {
   const owner = first.pool({ max: 1 });
   await seed(owner);
   await arrange(owner);
+  // A store of its own: these sessions end, and those of the reads must not.
+  redis = new Redis(inject('redisUrl'), { db: 1 });
+  await signIn(owner, redis, SESSIONS, EMPTY);
   seeded = JSON.stringify(await tables(owner));
   const template = new URL(first.url).pathname.slice(1);
   await owner.end();
   databases = [first, await createTestDatabase(url, template)];
   owners = databases.map((database) => database.pool({ max: 1 })) as typeof owners;
-  // A store of its own: these sessions end, and those of the reads must not.
-  redis = new Redis(inject('redisUrl'), { db: 1 });
-  await signIn(redis, SESSIONS, EMPTY);
-  app = await startTypeScript(first.pool({ max: 4, options: '-c role=api' }), redis);
-  rust = await startRust((databases[1] as TestDatabase).url, SESSIONS);
+  app = await startTypeScript(first.pool({ max: 4, options: '-c role=api' }), redis, VENDOR);
+  rust = await startRust((databases[1] as TestDatabase).url, VENDOR);
 });
 
 afterAll(async () => {
@@ -68,7 +112,8 @@ async function arrange(owner: pg.Pool): Promise<void> {
     'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: MAX_BODY },
     'api.alerts': { maxRules: RULES },
     'api.account': {
-      open: true,
+      // Closed, so that what lets an account in is seen; an open door is in `sessions.test.ts`.
+      open: false,
       consents: [
         { kind: 'terms', version: '2026-01', url: '/legal/terms' },
         { kind: 'risk', version: '2026-01', url: '/legal/risk' },
@@ -85,10 +130,49 @@ async function arrange(owner: pg.Pool): Promise<void> {
       ('0190a0b0-0000-7000-8000-0000000000a5', 1, '${FULL}', 1, '0190a0b0-0000-7000-8000-000000000301', now() + interval '1 hour'),
       ('0190a0b0-0000-7000-8000-0000000000a4', 1, '${FULL}', 1, '0190a0b0-0000-7000-8000-000000000302', now() - interval '1 minute');
     INSERT INTO users.identities (principal_id, provider, subject) VALUES ('${THIRD}', 'telegram', 'linked');
+    UPDATE users.principals p SET privy_user_id = v.did
+      FROM (VALUES ('${FULL}', 'did:full'), ('${EMPTY}', 'did:empty'), ('${THIRD}', 'did:third')) v (id, did) WHERE p.id = v.id::uuid;
+    UPDATE execution.operations SET review_hash = decode(repeat('5e', 32), 'hex') WHERE public_id IN ('operation-0009', 'not-your-review');
+    INSERT INTO users.step_ups (public_id, principal_id, action, digest, challenge, expires_at, verified_at) VALUES
+      ('step-expired', '${EMPTY}', 'export-key', decode(repeat('00', 32), 'hex'), 'x', now() - interval '1 second', NULL),
+      ('step-too-old', '${EMPTY}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now() - interval '2 minutes'),
+      ('step-answered', '${EMPTY}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now() + interval '1 hour'),
+      ('step-of-another', '${EMPTY}', 'import-wallet', sha256(convert_to('import-wallet:pw-other', 'UTF8')), 'x', now(), now() + interval '1 hour'),
+      ('step-of-export', '${EMPTY}', 'export-key', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now()),
+      ('step-of-full', '${FULL}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now());
     INSERT INTO alert.rules (principal_id, kind, condition, schema_version)
       SELECT '${FOURTH}', 'new-login', '{}', 1 FROM generate_series(1, ${RULES});
     INSERT INTO users.sessions (principal_id, public_id, token_hash)
       SELECT '${FULL}', 'session-more-' || i, sha256(convert_to('more' || i, 'UTF8')) FROM generate_series(1, 3) i;`);
+  await owner.query(`
+    INSERT INTO users.principals (privy_user_id, status) VALUES
+      ('did:closed', 'closed'), ('did:suspended', 'active'), ('did:lifted', 'active'), ('did:sanctioned', 'active'),
+      ('did:banned-evm', 'active'), ('did:banned-solana', 'active'), ('did:banned', 'active'), ('did:watcher', 'active');
+    INSERT INTO console.maintainers (name, login) VALUES ('parity', 'parity@example.test');
+    INSERT INTO compliance.suspensions (principal_id, reason) SELECT id, 'review' FROM users.principals WHERE privy_user_id = 'did:suspended';
+    INSERT INTO compliance.suspensions (principal_id, reason, decision, decided_by, decided_at)
+      SELECT p.id, 'review', 'lifted', m.id, now() FROM users.principals p, console.maintainers m WHERE p.privy_user_id = 'did:lifted' AND m.name = 'parity';
+    INSERT INTO wallet.wallets (principal_id, vm, address, kind)
+      SELECT p.id, w.vm, decode(w.address, 'hex'), 'watch' FROM users.principals p JOIN (VALUES
+        ('did:sanctioned', 'evm', repeat('e1', 20)), ('did:banned-evm', 'evm', repeat('e2', 20)),
+        ('did:banned-solana', 'svm', repeat('e3', 32))) w (did, vm, address) ON w.did = p.privy_user_id;
+    INSERT INTO wallet.wallets (principal_id, vm, address, kind)
+      SELECT p.id, 'evm', decode(lpad(to_hex(i), 40, '0'), 'hex'), 'watch' FROM users.principals p, generate_series(1, 2100) i
+      WHERE p.privy_user_id = 'did:watcher';
+    INSERT INTO compliance.sanctioned_addresses (vm, address, list_entry, refreshed_at)
+      VALUES ('evm', decode(repeat('e1', 20), 'hex'), 'SDN', now());
+    INSERT INTO users.access_rules (effect, subject_kind, subject, created_by)
+      SELECT r.effect, r.kind, r.subject, m.id FROM console.maintainers m, (VALUES
+        ('allow', 'identity', 'did:full'), ('allow', 'identity', 'did:closed'), ('allow', 'identity', 'did:suspended'),
+        ('allow', 'identity', 'did:lifted'), ('allow', 'identity', 'did:sanctioned'), ('allow', 'identity', 'did:banned'),
+        ('allow', 'identity', 'did:banned-evm'), ('allow', 'identity', 'did:banned-solana'), ('allow', 'identity', 'did:watcher'),
+        ('allow', 'principal', '${THIRD}'), ('ban', 'identity', 'did:banned'), ('ban', 'address', '${hexOf('e2')}'),
+        ('ban', 'address', '${base58(Buffer.alloc(32, 0xe3))}'), ('ban', 'address', '0x${(2100).toString(16).padStart(40, '0')}')
+      ) r (effect, kind, subject) WHERE m.name = 'parity';
+    INSERT INTO users.invitations (code_hash, created_by, expires_at, revoked_at)
+      SELECT sha256(convert_to(i.code, 'UTF8')), m.id, i.expires_at, i.revoked_at FROM console.maintainers m, (VALUES
+        ('GOOD', NULL::timestamptz, NULL::timestamptz), ('LATE', now() - interval '1 minute', NULL), ('GONE', NULL, now())
+      ) i (code, expires_at, revoked_at) WHERE m.name = 'parity';`);
   const body = createHash('sha256').update(canonical(RUNNING)).digest('hex');
   await owner.query(
     `INSERT INTO system.idempotency_keys (principal_id, key, route, request_hash, resource, response_status, expires_at)
@@ -104,22 +188,28 @@ async function tables(owner: pg.Pool): Promise<Rows> {
   const names = await owner.query<{ name: string }>(`
     SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
     WHERE schemaname IN ('alert', 'audit', 'execution', 'portfolio', 'reward', 'settings', 'users', 'wallet')
-      OR (schemaname = 'system' AND tablename = 'idempotency_keys') ORDER BY 1`);
+      OR (schemaname = 'system' AND tablename IN ('idempotency_keys', 'outbox')) ORDER BY 1`);
   const rows: Rows = {};
   for (const { name } of names.rows) {
-    const live = name === 'system.idempotency_keys' ? 'WHERE t.expires_at > now()' : '';
+    // Rust holds no key of a sign-in: a repeat could not be given its cookie.
+    const live =
+      name === 'system.idempotency_keys' ? "WHERE t.expires_at > now() AND t.route <> 'post /v1/session'" : '';
     const found = await owner.query<{ row: Record<string, unknown> }>(
       `SELECT to_jsonb(t) AS row FROM ${name} t ${live}`,
     );
-    // Rust does not record yet when a session was last seen.
-    rows[name] = found.rows.map(({ row: { last_active_at: _seen, ...row } }) => row);
+    // Each moves when a session was last seen on a request of its own choice, at most once a minute.
+    rows[name] = found.rows.map(({ row: { last_active_at: _seen, ...row } }) => {
+      const ofText = `\\x${createHash('sha256').update(String(row.challenge)).digest('hex')}`;
+      return row.digest === ofText ? { ...row, digest: 'of its challenge' } : row;
+    });
   }
   return rows;
 }
 
+/** A step-up ends after 60 seconds, so what is near reaches past that. */
 const SPANS = [0, 600, 3600, 86_400, 30 * 86_400];
 const near = (seconds: number): string | undefined => {
-  const span = SPANS.find((after) => Math.abs(seconds - Date.now() / 1000 - after) < 60);
+  const span = SPANS.find((after) => Math.abs(seconds - Date.now() / 1000 - after) < 90);
   return span === undefined ? undefined : `now + ${span}`;
 };
 const MADE = /^(?:[\w-]{8,40}|\\x[0-9a-f]{64}|[0-9a-f]{64})$/;
@@ -136,7 +226,12 @@ function plain(value: unknown, name = ''): unknown {
   if (typeof value !== 'string') return value;
   if (/^\d{4}-\d\d-\d\dT[\d:.]+\+00:00$/.test(value)) return near(Date.parse(value) / 1000) ?? value;
   if (name === 'code' && /^[0-9A-Z]{8}$/.test(value)) return 'made';
-  const isId = /^(?:id|public_id|code_hash|hash|prev_hash)$/.test(name);
+  if (value.startsWith('__Host-')) return value.replace(/=[\w-]{43};/, '=made;');
+  if (name === 'challenge') return value.replace(/^nonce: [0-9a-f]{32}$/m, 'nonce: made');
+  const isId =
+    /^(?:id|public_id|wallet_id|subject|challengeId|stepUpId|code_hash|hash|prev_hash|token_hash|principal_id|actor_id|used_by)$/.test(
+      name,
+    );
   return isId && MADE.test(value) && !seeded.includes(JSON.stringify(value).slice(1, -1)) ? 'made' : value;
 }
 
@@ -209,8 +304,25 @@ const [CONSENT, SETTINGS] = ['POST /v1/me/consents', 'PATCH /v1/me/settings'];
 const USERNAME = 'post /v1/me/profile/username';
 const NAME = 'POST /v1/me/profile/username';
 const CODE = 'POST /v1/me/rewards/code';
+const SESSION = 'POST /v1/session';
 const [RULE, INBOX] = ['/v1/me/alerts', 'PATCH /v1/me/inbox'];
 const LINK = 'POST /v1/me/telegram/link-code';
+const [STEP, WALLETS, LOGINS] = ['POST /v1/me/step-up', 'POST /v1/me/wallets', 'POST /v1/me/identities'];
+/** The account the wallet steps are of. */
+const byEmpty = (step: Step): Step => ({ as: 'empty', ...step });
+const register = (privyWalletId: string, extra: object = {}) => ({
+  ...{ family: 'evm', name: 'Trading', privyWalletId, origin: 'created' },
+  ...extra,
+});
+const IMPORT = register('pw-import', { origin: 'imported', stepUpId: 'step-answered' });
+const begun = (json: object = { action: 'export-key' }): Step => byEmpty({ to: STEP, json, status: 200 });
+const removed = (address: string): Step => byEmpty({ to: `DELETE /v1/me/wallets/${address}`, status: 204 });
+const signedIn = (user: string, more: object = {}): Step => ({
+  ...{ as: null, to: SESSION, json: { privyToken: user, turnstileToken: 'passed', ...more }, status: 201 },
+});
+const refused = (user: string, code: string, more: object = {}): Step => ({
+  ...{ ...signedIn(user, more), status: 403, code },
+});
 const wallet = (method: string, byte: string) => `${method} /v1/me/wallets/evm:0x${byte.repeat(20)}`;
 const invalid = (to: string, bodies: readonly unknown[]): Step[] =>
   bodies.map((json) => ({ to, json, status: 400, code: 'invalid_input' }));
@@ -369,10 +481,113 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
     { to: CODE, json: { code: 'Fresh2' }, status: 409, code: 'change_cooldown' },
     ...invalid(CODE, [{}, { code: 'ab' }, { code: 'a'.repeat(25) }, { code: 'a_bc' }, { code: null }]),
   ],
+  startStepUp: [
+    begun(),
+    begun(),
+    begun({ action: 'import-wallet', privyWalletId: 'pw-import' }),
+    begun({ action: 'import-wallet', privyWalletId: 'pw-other' }),
+    begun({ action: 'change-signer', operationId: 'operation-0009' }),
+    { to: STEP, json: { action: 'send', operationId: 'operation-0009' }, status: 200 },
+    ...['operation-0010', 'not-your-review', 'no-such-operation'].map(
+      (operationId): Step => ({
+        to: STEP,
+        json: { action: 'send', operationId },
+        status: 403,
+        code: 'step_up_refused',
+      }),
+    ),
+    ...invalid(STEP, [
+      ...[{}, null, { action: 'other' }, { action: 'send' }, { action: 'send', operationId: 'x' }],
+      ...[{ action: 'send', operationId: null }, { action: 'send', privyWalletId: 'pw' }, { action: 'import-wallet' }],
+      ...[
+        { action: 'export-key', privyWalletId: 'pw' },
+        { action: 'export-key', more: 1 },
+      ],
+      ...[
+        { action: 'send', more: 1 },
+        { action: 'import-wallet', operationId: 'x' },
+      ],
+      ...['has space', 'a\nb', '', 'x'.repeat(129), '\ufeff', '\u00a0', '😀'.repeat(65), 5].map((privyWalletId) => ({
+        action: 'import-wallet',
+        privyWalletId,
+      })),
+    ]),
+    byEmpty({ to: STEP, json: { action: 'import-wallet', privyWalletId: '\u0085😀' }, status: 200 }),
+  ],
+  createWallet: [
+    byEmpty({ to: WALLETS, json: register('pw-evm'), status: 201, key: 'wallet-one' }),
+    byEmpty({ to: WALLETS, json: register('pw-evm'), status: 201, key: 'wallet-one' }),
+    byEmpty({ to: WALLETS, json: register('pw-evm', { name: 'Again' }), status: 201 }),
+    byEmpty({ to: WALLETS, json: register('pw-solana', { family: 'solana', name: 'é'.repeat(40) }), status: 201 }),
+    ...['pw-nobody', 'pw-not-an-address', 'pw-third-0'].map((id) =>
+      byEmpty({ to: WALLETS, json: register(id), status: 403, code: 'wallet_not_owned' }),
+    ),
+    byEmpty({ to: WALLETS, json: register('pw-evm-2', { family: 'solana' }), status: 403, code: 'wallet_not_owned' }),
+    byEmpty({ to: WALLETS, json: register('pw-import', { family: 'solana' }), status: 403, code: 'wallet_not_owned' }),
+    byEmpty({ to: WALLETS, json: register('pw-held'), status: 409, code: 'wallet_taken' }),
+    byEmpty({ to: WALLETS, json: register('privy-1'), status: 409, code: 'wallet_taken' }),
+    // Only the vendor's word makes a wallet one that was created.
+    byEmpty({ to: WALLETS, json: register('pw-import'), status: 403, code: 'step_up_required' }),
+    byEmpty({ to: WALLETS, json: register('pw-said-imported'), status: 403, code: 'step_up_required' }),
+    ...['step-too-old', 'step-of-export', 'step-of-another', 'step-of-full', 'step-expired', 'no-such-step'].map(
+      (stepUpId) =>
+        byEmpty({
+          ...{ to: WALLETS, json: register('pw-import', { origin: 'imported', stepUpId }), status: 403 },
+          code: 'step_up_required',
+        }),
+    ),
+    // The proof of an import registers its own wallet, once.
+    byEmpty({ to: WALLETS, json: IMPORT, status: 201 }),
+    removed(`evm:${IMPORTED}`),
+    byEmpty({ to: WALLETS, json: IMPORT, status: 403, code: 'step_up_required' }),
+    { as: 'fourth', to: WALLETS, json: register('pw-evm'), status: 403, code: 'wallet_not_owned' },
+    // One that comes back is the wallet it was, under its new name, and is announced again.
+    removed(`evm:${EVM}`),
+    byEmpty({ to: WALLETS, json: register('pw-evm', { name: 'Back' }), status: 201 }),
+    ...[0, 1, 2, 3, 4, 5].map(
+      (i): Step => ({
+        ...{ as: 'third', to: WALLETS, json: register(`pw-third-${i}`), status: i < 5 ? 201 : 409 },
+        ...(i === 5 && { code: 'wallet_limit' }),
+      }),
+    ),
+    ...invalid(WALLETS, [
+      ...[
+        {},
+        register(''),
+        register('x'.repeat(129)),
+        register('pw', { name: '' }),
+        register('pw', { name: 'x'.repeat(41) }),
+      ],
+      ...[
+        register('pw', { family: 'svm' }),
+        register('pw', { origin: 'imported' }),
+        register('pw', { origin: 'linked' }),
+      ],
+      ...[
+        register('pw', { stepUpId: 'x' }),
+        register('pw', { origin: 'imported', more: 1 }),
+        register('pw', { more: 1 }),
+      ],
+    ]),
+  ],
+  syncIdentities: [
+    { to: LOGINS, json: { privyToken: 'did:full' }, status: 200, key: 'logins-one' },
+    { to: LOGINS, json: { privyToken: 'did:full' }, status: 200, key: 'logins-one' },
+    { to: LOGINS, json: { privyToken: 'did:full' }, status: 200 },
+    { to: LOGINS, json: { privyToken: 'did:empty' }, status: 403, code: 'token_not_account' },
+    { to: LOGINS, json: { privyToken: 'bad' }, status: 401, code: 'invalid_token' },
+    { to: LOGINS, json: { privyToken: 'no-keys' }, status: 503, code: 'identities_unavailable' },
+    { as: 'fourth', to: LOGINS, json: { privyToken: 'did:fourth' }, status: 403, code: 'token_not_account' },
+    { as: 'third', to: LOGINS, json: { privyToken: 'did:third' }, status: 503, code: 'identities_unavailable' },
+    // Its second login is another account's, so neither is linked.
+    byEmpty({ to: LOGINS, json: { privyToken: 'did:empty' }, status: 409, code: 'identity_taken' }),
+    ...invalid(LOGINS, [{}, { privyToken: '' }, { privyToken: 5 }, { privyToken: 'x', more: 1 }]),
+  ],
   renameWallet: [
     { to: wallet('PATCH', 'a1'), json: { name: 'Vault 😀' }, status: 200 },
     { to: wallet('PATCH', 'a1'), json: { name: '😀'.repeat(40) }, status: 200 },
     { to: wallet('PATCH', 'A4'), json: { name: 'Mixed case' }, status: 200 },
+    { to: wallet('PATCH', 'a1'), json: { name: 'a\u0000b' }, status: 500, code: 'internal_error' },
     { to: 'PATCH /v1/me/wallets/evm:0xabc', json: { name: 'x' }, status: 404 },
     ...['a3', 'a6', 'a7', 'ff'].map(
       (byte): Step => ({ to: wallet('PATCH', byte), json: { name: 'Mine' }, status: 404 }),
@@ -529,6 +744,40 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
     { to: 'DELETE /v1/session', status: 204 },
     { to: 'DELETE /v1/session', status: 401 },
     { as: null, to: 'DELETE /v1/session', status: 401 },
+  ],
+  createSession: [
+    signedIn('did:full'),
+    { ...signedIn('did:full'), headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0' } },
+    { ...signedIn('did:full'), as: 'unknown' },
+    signedIn('did:third'),
+    signedIn('did:lifted'),
+    // A refusal leaves the session the request came with, and a success ends it, whosever it is.
+    { ...refused('did:closed', 'account_unavailable'), as: 'fourth' },
+    { ...refused('did:stranger', 'invite_required'), as: 'fourth' },
+    { ...signedIn('did:full'), as: 'fourth' },
+    { ...signedIn('did:full'), as: 'fourth', status: 401, code: 'session_ended' },
+    { ...signedIn('did:full'), as: 'ended', status: 401, code: 'session_ended' },
+    ...['suspended', 'sanctioned', 'banned', 'banned-evm', 'banned-solana', 'watcher'].map((who) =>
+      refused(`did:${who}`, 'account_unavailable'),
+    ),
+    ...['WRONG', 'good', 'LATE', 'GONE'].map((inviteCode) => refused('did:guest', 'invite_required', { inviteCode })),
+    refused('did:banned', 'account_unavailable', { inviteCode: 'GOOD' }),
+    signedIn('did:guest', { inviteCode: 'GOOD' }),
+    signedIn('did:guest'),
+    refused('did:late-guest', 'invite_required', { inviteCode: 'GOOD' }),
+    refused('did:full', 'challenge_failed', { turnstileToken: 'robot' }),
+    { ...signedIn('did:full', { turnstileToken: 'unchecked' }), status: 503, code: 'sign_in_unavailable' },
+    { ...signedIn('no-keys'), status: 503, code: 'sign_in_unavailable' },
+    { ...signedIn('bad'), status: 401, code: 'invalid_token' },
+    { ...signedIn('did:full'), status: 401, code: 'unauthenticated', headers: { authorization: 'Bearer x' } },
+    { ...signedIn('did:full'), status: 400, code: 'idempotency_key_required', key: null },
+    { ...signedIn('did:full'), status: 403, code: 'cross_site', headers: { origin: 'https://evil.test' } },
+    ...invalid(SESSION, [
+      ...[{}, null, { privyToken: 'x' }, { privyToken: '', turnstileToken: 'x' }],
+      ...[{ more: 1 }, { inviteCode: '' }, { inviteCode: 'x'.repeat(65) }, { turnstileToken: 'x'.repeat(2049) }].map(
+        (wrong) => ({ privyToken: 'did:full', turnstileToken: 'passed', ...wrong }),
+      ),
+    ]).map((step): Step => ({ ...step, as: null })),
   ],
 };
 

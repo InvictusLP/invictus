@@ -8,7 +8,7 @@
     "check-types": "tsc --noEmit -p .",
     "start": "node --import ./src/telemetry.ts ./src/main.ts",
     "test": "vitest run",
-    "test:parity": "cargo build --locked -p invictus-api --features public-runtime --example parity && vitest run --config vitest.parity.config.ts"
+    "test:parity": "cargo build --locked -p invictus-api --features public-runtime --bin invictus-api --example parity && vitest run --config vitest.parity.config.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

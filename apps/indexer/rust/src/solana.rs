@@ -4,6 +4,8 @@
 pub mod apply;
 pub mod depth;
 #[cfg(feature = "live-store")]
+mod reads;
+#[cfg(feature = "live-store")]
 pub mod register;
 mod state;
 use crate::swaps::{Pool, Swap, Transaction, extract};
@@ -105,6 +107,7 @@ pub struct Signature {
     pub failed: bool,
 }
 pub type BlockInfo = ([u8; 32], Option<u64>);
+pub type TxRead = Option<(Transaction, Option<u64>)>;
 pub trait Finalized {
     fn signatures(
         &mut self,
@@ -118,6 +121,13 @@ pub trait Finalized {
         pool: &Pool,
         row: &Signature,
     ) -> Result<Option<(Transaction, Option<u64>)>, String>;
+    fn transactions(
+        &mut self,
+        pool: &Pool,
+        rows: &[&Signature],
+    ) -> Result<VecDeque<TxRead>, String> {
+        rows.iter().map(|row| self.transaction(pool, row)).collect()
+    }
     fn block(&mut self, slot: u64) -> Result<Option<BlockInfo>, String>;
 }
 #[derive(Default)]
@@ -179,10 +189,11 @@ pub fn scan(
     }
     // Fetch the bounded page before advancing anything. An RPC error on
     // any successful signature fails this poll, even after a pending one.
-    let mut fetched = VecDeque::new();
-    for row in found.iter().rev().filter(|s| !s.failed) {
-        result.calls += 1;
-        fetched.push_back(reads.transaction(pool, row)?);
+    let rows = found.iter().rev().filter(|s| !s.failed).collect::<Vec<_>>();
+    result.calls += rows.len();
+    let mut fetched = reads.transactions(pool, &rows)?;
+    if fetched.len() != rows.len() {
+        return Err("wrong transaction count".into());
     }
     let mut blocks = BTreeMap::new();
     for row in found.into_iter().rev() {

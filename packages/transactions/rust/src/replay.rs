@@ -87,10 +87,15 @@ fn run(name: &str, a: &V) -> Result<V> {
         "boundsFrom" => bounds(list(x)?, rate(y))?,
         "checkBounds" => check_bounds(list(x)?, list(y)?)?,
         "checkGrants" => check_grants(list(x)?, list(y)?)?,
-        "ethSimulatePort" => eth_simulate(x, |req| {
-            assert_eq!(y[0][0][0], req);
-            Ok(y[0][1].clone())
-        })?,
+        "ethSimulatePort" => {
+            let mut result = eth_simulate(x, |req| {
+                assert_eq!(y[0][0][0], req);
+                Ok(y[0][1].clone())
+            })?;
+            // The TypeScript fixtures include an incoming NFT but no wallet outflow.
+            assert_eq!(result.remove("nftOutflows"), V::new_array());
+            result
+        }
         "verifySimulation" => {
             verify(y, port(a)).unwrap_or_else(|reason| object! {ok:false,reason:reason})
         }
@@ -115,14 +120,40 @@ fn run(name: &str, a: &V) -> Result<V> {
             },
         )?,
         "liquidityIntent" | "solanaSwap" => solana::intent(act, list(x)?, text(y)?)?,
-        "reviewSolanaSwap" | "reviewSolanaLiquidity" => solana::review(
-            act,
-            &hex::decode(text(&y["wire"])?).unwrap(),
-            &solana::registry(list(&y["registry"])?)?,
-            text(&y["wallet"])?,
-            bound,
-            port(a),
-        )?,
+        "reviewSolanaSwap" | "reviewSolanaLiquidity" => {
+            // These TypeScript review fixtures have no priority fee. Check the extra
+            // Rust field separately and compare every original field with TypeScript.
+            let confirmation = solana::Confirmation {
+                bound,
+                base_lamports: 5000,
+                confirmed_lamports: 5000,
+                cap_lamports: 5000,
+                referral: None,
+            };
+            match solana::review(
+                act,
+                &hex::decode(text(&y["wire"])?).unwrap(),
+                &solana::registry(list(&y["registry"])?)?,
+                text(&y["wallet"])?,
+                confirmation,
+                port(a),
+            ) {
+                Ok(mut result) => {
+                    assert_eq!(result.remove("feeLamports"), "5000");
+                    result
+                }
+                Err(solana::ReviewError::Decode(refusal)) => {
+                    object! {ok:false,stage:"decode",refusal:refusal}
+                }
+                Err(solana::ReviewError::Intent(reason)) => {
+                    object! {ok:false,stage:"intent",reason:reason}
+                }
+                Err(solana::ReviewError::Simulation(reason)) => {
+                    object! {ok:false,stage:"simulation",reason:reason}
+                }
+                Err(other) => panic!("unexpected review refusal: {other:?}"),
+            }
+        }
         "verifySwapSimulation" | "verifyLiquiditySimulation" => solana::verify(
             act,
             text(&y["wire"])?,

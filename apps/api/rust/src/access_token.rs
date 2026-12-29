@@ -19,35 +19,39 @@ const LEEWAY: u64 = 5;
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Refusal {
+pub(crate) enum Refusal {
     Invalid,
     Expired,
+    /// It names a key that is not in the set, which may be newer than the set.
+    UnknownKey,
     KeysUnavailable,
 }
 
 // The parent keeps the confirmed keyset sealed until acquisition is independently available.
-pub(super) struct ConfirmedKeyset<'a> {
-    pub(super) bytes: &'a [u8],
-    pub(super) obtained_at: Instant,
+pub(crate) struct ConfirmedKeyset<'a> {
+    pub(crate) bytes: &'a [u8],
+    pub(crate) obtained_at: Instant,
 }
 
-pub(super) struct PrivyVerifier {
+pub(crate) struct PrivyVerifier {
     keys: HashMap<String, DecodingKey>,
     obtained_at: Instant,
     audience: String,
     validation: Validation,
 }
 
-pub(super) struct VerifiedSubject {
+pub(crate) struct VerifiedSubject {
     subject: String,
+    #[cfg(feature = "sign-in-staging")]
     expires_at: u64,
 }
 
 impl VerifiedSubject {
-    pub(super) fn subject(&self) -> &str {
+    pub(crate) fn subject(&self) -> &str {
         &self.subject
     }
-    pub(super) fn expires_at(&self) -> u64 {
+    #[cfg(feature = "sign-in-staging")]
+    pub(crate) fn expires_at(&self) -> u64 {
         self.expires_at
     }
 }
@@ -114,7 +118,7 @@ fn fresh(obtained: Instant, now: Instant) -> bool {
         .is_some_and(|age| age < MAX_KEY_AGE)
 }
 
-pub(super) fn wall_now() -> Result<u64, Refusal> {
+pub(crate) fn wall_now() -> Result<u64, Refusal> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| Refusal::KeysUnavailable)?
@@ -139,7 +143,7 @@ fn validate_time(exp: u64, nbf: Option<u64>, now: u64) -> Result<(), Refusal> {
 }
 
 impl PrivyVerifier {
-    pub(super) fn from_confirmed(
+    pub(crate) fn from_confirmed(
         audience: &str,
         source: ConfirmedKeyset<'_>,
     ) -> Result<Self, Refusal> {
@@ -192,7 +196,7 @@ impl PrivyVerifier {
         })
     }
 
-    pub(super) fn verify(&self, token: &str) -> Result<VerifiedSubject, Refusal> {
+    pub(crate) fn verify(&self, token: &str) -> Result<VerifiedSubject, Refusal> {
         if token.len() > MAX_TOKEN {
             return Err(Refusal::Invalid);
         }
@@ -217,7 +221,7 @@ impl PrivyVerifier {
         if !fresh(self.obtained_at, Instant::now()) {
             return Err(Refusal::KeysUnavailable);
         }
-        let key = self.keys.get(&head.kid).ok_or(Refusal::Invalid)?;
+        let key = self.keys.get(&head.kid).ok_or(Refusal::UnknownKey)?;
         wall_now()?;
         if CryptoProvider::try_get_default().is_none() {
             return Err(Refusal::KeysUnavailable);
@@ -241,6 +245,7 @@ impl PrivyVerifier {
         }
         Ok(VerifiedSubject {
             subject: claims.sub,
+            #[cfg(feature = "sign-in-staging")]
             expires_at: claims.exp,
         })
     }

@@ -220,3 +220,51 @@ fn build(
     }
     Ok(points)
 }
+
+/// A Solana program address is the first off-curve digest in descending bump order.
+#[cfg(feature = "live-store")]
+pub fn program_address(program: &str, seed: &Seed) -> Result<(String, u8), &'static str> {
+    use curve25519_dalek::edwards::CompressedEdwardsY;
+    use sha2::{Digest, Sha256};
+    use solana_pubkey::Pubkey;
+    let program: Pubkey = program.parse().map_err(|_| "invalid program")?;
+    if seed.prefix.len() > 32 || seed.index.len() > 32 {
+        return Err("invalid seed");
+    }
+    let base = Sha256::new()
+        .chain_update(seed.prefix)
+        .chain_update(seed.pool)
+        .chain_update(&seed.index);
+    for bump in (0..=u8::MAX).rev() {
+        let key: [u8; 32] = base
+            .clone()
+            .chain_update([bump])
+            .chain_update(program.as_ref())
+            .chain_update(b"ProgramDerivedAddress")
+            .finalize()
+            .into();
+        if CompressedEdwardsY(key).decompress().is_none() {
+            return Ok((Pubkey::from(key).to_string(), bump));
+        }
+    }
+    Err("no program address")
+}
+
+#[cfg(all(test, feature = "live-store"))]
+#[test]
+fn matches_solana_kit_addresses() -> Result<(), Box<dyn std::error::Error>> {
+    let mut bumps = std::collections::BTreeSet::new();
+    for line in include_str!("../../tests/fixtures/addresses.txt").lines() {
+        let (program, prefix, n, index, key, bump): (&str, &str, u8, Vec<u8>, String, u8) =
+            serde_json::from_str(line)?;
+        let seed = Seed {
+            prefix: prefix.as_bytes(),
+            pool: [n; 32],
+            index,
+        };
+        assert_eq!(program_address(program, &seed)?, (key, bump));
+        bumps.insert(bump);
+    }
+    assert!(bumps.contains(&255) && bumps.len() >= 3);
+    Ok(())
+}

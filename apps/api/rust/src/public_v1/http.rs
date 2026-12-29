@@ -4,7 +4,10 @@ use std::{
     collections::{HashMap, VecDeque},
     future::Future,
     hash::{BuildHasher, Hasher, RandomState},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
 };
 
 use axum::{
@@ -123,6 +126,10 @@ impl Problem {
                 "Not implemented",
             )
         }
+    }
+
+    pub(super) const fn forbidden(code: &'static str, title: &'static str) -> Self {
+        Self::new(StatusCode::FORBIDDEN, code, title)
     }
 
     /// A write that what is stored now does not allow.
@@ -404,7 +411,26 @@ fn holds(headers: &HeaderMap, etag: &str) -> bool {
 /// an entry is never stale; it is only no longer asked for.
 pub(super) struct Cache {
     kept: Mutex<Kept>,
+    building: AtomicUsize,
     settings: Arc<Settings>,
+}
+
+/// One of the answers being built, until it is dropped: built, failed or left by its caller.
+struct Building<'a>(&'a AtomicUsize);
+
+impl<'a> Building<'a> {
+    /// None once `most` are being built.
+    fn start(count: &'a AtomicUsize, most: usize) -> Option<Self> {
+        let more = |building| (building < most).then_some(building + 1);
+        count.fetch_update(Relaxed, Relaxed, more).ok()?;
+        Some(Self(count))
+    }
+}
+
+impl Drop for Building<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Relaxed);
+    }
 }
 
 #[derive(Default)]
@@ -421,6 +447,7 @@ impl Cache {
     pub(super) fn new(settings: Arc<Settings>) -> Self {
         Self {
             kept: Mutex::default(),
+            building: AtomicUsize::new(0),
             settings,
         }
     }
@@ -447,6 +474,12 @@ impl Cache {
         let mut built = false;
         let bytes = cell
             .get_or_try_init(|| async {
+                let most = self.settings.now().cache.max_in_flight;
+                let _building = Building::start(&self.building, most).ok_or_else(|| {
+                    let title = "Too many concurrent requests";
+                    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", title)
+                        .retry_after(1)
+                })?;
                 let bytes = build.await?;
                 built = true;
                 Ok::<_, ReadError>(bytes)
@@ -529,7 +562,7 @@ pub(super) async fn cached_as<T: Serialize>(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::Ordering;
 
     use super::*;
 
@@ -598,6 +631,25 @@ mod tests {
         assert!(a.is_ok());
         assert_eq!(builds.load(Ordering::SeqCst), 2);
         assert_eq!(cache.kept().bytes, 2);
+    }
+
+    #[tokio::test]
+    async fn an_answer_past_the_bound_is_refused_and_one_that_ends_makes_room() {
+        let cache = Cache::new(Arc::default());
+        let most = cache.settings.now().cache.max_in_flight;
+        let all: Vec<_> = (0..most)
+            .map(|_| Building::start(&cache.building, most).unwrap())
+            .collect();
+        let build = || async { Ok(Bytes::from_static(b"{}")) };
+        let Err(ReadError::Refused(refused)) = cache.body("k", build()).await else {
+            panic!("one more was built");
+        };
+        let refused = refused.render("trace");
+        assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(refused.headers()[header::RETRY_AFTER], "1");
+        drop(all);
+        assert!(cache.body("k", build()).await.is_ok());
+        assert_eq!(cache.building.load(Relaxed), 0);
     }
 
     #[tokio::test]

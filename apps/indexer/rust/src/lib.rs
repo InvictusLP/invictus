@@ -15,9 +15,13 @@ pub mod candles;
 pub mod evm;
 pub mod follow;
 pub mod fork;
+#[cfg(feature = "live-store")]
+pub mod process;
 pub mod publish;
 pub mod receipts;
 pub mod redis;
+#[cfg(feature = "live-store")]
+pub mod rpc;
 #[cfg(feature = "live-store")]
 pub mod runner;
 pub mod runtime;
