@@ -197,6 +197,11 @@ jobs:
           restore-keys: |
             turbo-build-${{ runner.os }}-
       - name: Types and build
+        env:
+          # The web refuses to export with its mock, and a real export names its site; any origin builds.
+          NEXT_PUBLIC_MOCK_MODE: 'false'
+          NEXT_PUBLIC_SITE_ORIGIN: https://app.example.com
+          NEXT_PUBLIC_API_ORIGIN: https://api.example.com
         run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
 
   # The three suites that drive real databases each get a machine; `rest` is every other package. Each suite starts

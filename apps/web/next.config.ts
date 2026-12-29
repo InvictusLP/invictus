@@ -30,7 +30,9 @@ const config: NextConfig = {
   },
 };
 export default function nextConfig(phase: string): NextConfig {
-  if (phase === PHASE_PRODUCTION_BUILD && process.env.NEXT_PUBLIC_MOCK_MODE !== 'false') {
+  // `next typegen` (check-types) loads the config in the build phase but exports nothing.
+  const exporting = phase === PHASE_PRODUCTION_BUILD && !process.argv.includes('typegen');
+  if (exporting && process.env.NEXT_PUBLIC_MOCK_MODE !== 'false') {
     throw new Error('Production web exports require NEXT_PUBLIC_MOCK_MODE=false.');
   }
   return config;
