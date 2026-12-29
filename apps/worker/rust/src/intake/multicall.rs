@@ -166,7 +166,7 @@ enum Fault {
     Request,
     Unavailable,
 }
-fn result(body: &[u8]) -> Result<String, Fault> {
+fn result(body: &[u8]) -> Result<Value, Fault> {
     let v: Value = serde_json::from_slice(body).map_err(|_| Fault::Unavailable)?;
     if v["jsonrpc"] != "2.0" || v["id"] != 1 {
         return Err(Fault::Unavailable);
@@ -185,13 +185,63 @@ fn result(body: &[u8]) -> Result<String, Fault> {
         }
         return Err(Fault::Unavailable);
     }
-    v["result"]
+    v.get("result")
+        .filter(|v| !v.is_null())
+        .cloned()
+        .ok_or(Fault::Unavailable)
+}
+
+async fn rpc(client: &Client, url: &str, method: &str, params: Value) -> Result<String, Fault> {
+    rpc_value(client, url, method, params)
+        .await?
         .as_str()
         .map(str::to_owned)
         .ok_or(Fault::Unavailable)
 }
 
-async fn rpc(client: &Client, url: &str, method: &str, params: Value) -> Result<String, Fault> {
+impl Endpoint {
+    pub(super) async fn verified<'a>(&'a self, client: &'a Client) -> Result<Reader<'a>, Error> {
+        for url in &self.urls {
+            if rpc(client, url, "eth_chainId", json!([]))
+                .await
+                .is_ok_and(|s| s == format!("0x{:x}", self.id))
+            {
+                return Ok(Reader { client, url });
+            }
+        }
+        Err(Error::NotReady)
+    }
+}
+
+pub(super) struct Reader<'a> {
+    client: &'a Client,
+    url: &'a str,
+}
+
+impl Reader<'_> {
+    pub(super) async fn header(&self, block: &str) -> Result<Value, Error> {
+        rpc_value(
+            self.client,
+            self.url,
+            "eth_getBlockByNumber",
+            json!([block, false]),
+        )
+        .await
+        .map_err(|_| Error::NotReady)
+    }
+    pub(super) async fn logs(&self, filter: Value) -> Result<Value, Error> {
+        rpc_value(self.client, self.url, "eth_getLogs", json!([filter]))
+            .await
+            .map_err(|_| Error::NotReady)
+    }
+}
+
+async fn rpc_value(
+    client: &Client,
+    url: &str,
+    method: &str,
+    params: Value,
+) -> Result<Value, Fault> {
     let mut req = providers::request(url, &["application/json"], 64 << 20);
     req.timeout = Duration::from_secs(12);
     req.max_redirects = 0;

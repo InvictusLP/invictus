@@ -20,6 +20,8 @@ pub mod fees;
 mod fenced_enrich;
 pub mod fx;
 #[cfg(feature = "dispatch-executable")]
+mod logs;
+#[cfg(feature = "dispatch-executable")]
 pub mod multicall;
 #[cfg(feature = "dispatch-executable")]
 mod providers;

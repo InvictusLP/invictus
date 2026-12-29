@@ -9,6 +9,7 @@ const keys = [
   'sanctions',
   'fx',
   'pool_fee',
+  'pool_history',
   'token_metadata',
   'warm_up',
   'attention_trim',

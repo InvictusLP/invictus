@@ -42,6 +42,13 @@
     "batch": 100,
     "max_age_s": 3600
   },
+  "worker.pool_history": {
+    "replay_days": 7,
+    "provider_days": 30,
+    "provider_chunk_days": 80,
+    "blocks_per_read": 2000,
+    "header_concurrency": 8
+  },
   "worker.token_metadata": {
     "tick_ms": 5000,
     "batch": 60,

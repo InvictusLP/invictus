@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 const ROLES: &[&str] = &[
     #[cfg(feature = "dispatch-executable")]
+    "pool-history",
+    #[cfg(feature = "dispatch-executable")]
     "pool-fee",
     #[cfg(feature = "dispatch-executable")]
     "token-metadata",
@@ -41,6 +43,7 @@ fn defaults() -> Value {
         "worker.refresh":{"tick_ms":1000,"batch":500,"lookahead_ms":1000,"retry":{"base_ms":1000,"cap_ms":60000},"max_attempts":5,"done_batch":100,"multicall":{"gasPerMember":500000,"maxReturnBytes":4096,"maxMembers":200}},
         "worker.sanctions":{"tick_s":86400},
         "worker.fx":{"tick_ms":3600000,"currencies":["EUR","IDR"]},
+        "worker.pool_history":{"replay_days":7,"provider_days":30,"provider_chunk_days":80,"blocks_per_read":2000,"header_concurrency":8},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
         "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
@@ -119,6 +122,11 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             }
             "batch" => (1, 5000),
             "max_lines" => (1, 100),
+            "replay_days" => (1, 7),
+            "provider_days" => (1, 365),
+            "provider_chunk_days" => (1, 83),
+            "blocks_per_read" => (1, 100000),
+            "header_concurrency" => (1, 32),
             "swap_days" => (2, 30),
             "lower_days" => (1, 7),
             "indexer_lag_blocks" => (0, 1000000),
@@ -153,7 +161,7 @@ pub(super) async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.sanctions','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.sanctions','worker.fx','worker.pool_fee','worker.pool_history','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if valid(&k, &settings[&k], &value) {
@@ -406,7 +414,7 @@ pub async fn refresh_pass(
 }
 
 /// The renewal future only runs while waiting on HTTP. It never races the fenced write.
-async fn read_with_lease<T>(
+pub(super) async fn read_with_lease<T>(
     queue: &Intake,
     job: &queue::Job,
     settings: &Value,
@@ -577,7 +585,7 @@ impl Service {
         #[cfg(feature = "dispatch-executable")]
         let endpoints = if roles
             .iter()
-            .any(|k| matches!(*k, "token-metadata" | "pool-fee"))
+            .any(|k| matches!(*k, "token-metadata" | "pool-fee" | "pool-history"))
         {
             let endpoints = multicall::Endpoint::configured()?;
             if endpoints.is_empty() {
@@ -612,6 +620,25 @@ impl Service {
         for &kind in &self.roles {
             if stop.stop_requested() {
                 break;
+            }
+            #[cfg(feature = "dispatch-executable")]
+            if kind == "pool-history" {
+                if let Some(job) = queue.claim(kind, ttl, stop).await? {
+                    let result = logs::replay(
+                        queue,
+                        &job,
+                        &self.http,
+                        &self.endpoints,
+                        (&settings, now_ms),
+                        stop,
+                    )
+                    .await;
+                    match settle_read(queue, &job, result).await {
+                        Ok(()) | Err(Error::NotReady) => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                continue;
             }
             #[cfg(feature = "dispatch-executable")]
             if matches!(kind, "token-metadata" | "pool-fee") {
