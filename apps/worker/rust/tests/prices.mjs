@@ -68,7 +68,10 @@ export async function compare(urlOfCluster, binary) {
       END $$;
       GRANT USAGE ON SCHEMA public TO price_fixture_worker;
       GRANT EXECUTE ON FUNCTION public.fixture_step(text) TO price_fixture_worker;`);
+    const offline = { ...process.env };
+    for (const key of Object.keys(offline)) if (key.startsWith('RPC_')) delete offline[key];
     const result = spawnSync(binary, ['--ignored', '--nocapture'], {
+      env: offline,
       input: JSON.stringify([name, Number(url.port), nonce]),
       stdio: ['pipe', 'inherit', 'inherit'],
       timeout: 30000,

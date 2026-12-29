@@ -749,3 +749,150 @@ async fn process_standby() {
     );
     lease.release(&mut db).await.unwrap();
 }
+
+// The recorded Uniswap log archive has no block timestamps or hashes. A
+// controlled clock and distinct test hashes exercise both window boundaries.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "tests/directory.mjs runs this on the isolated directory database"]
+async fn directory() {
+    use alloy_primitives::{Address, hex};
+    use invictus_indexer::{adapters::decode, evm::Log};
+    let options = std::env::var("INDEXER_TEST_CONTAINER")
+        .unwrap()
+        .parse::<PgConnectOptions>()
+        .unwrap();
+    let name = options.get_database().unwrap();
+    assert!(
+        matches!(options.get_host(), "localhost" | "127.0.0.1")
+            && name.len() == 34
+            && name.starts_with("t_")
+            && name[2..].bytes().all(|b| b.is_ascii_hexdigit())
+    );
+    let mut db = PgConnection::connect_with(&options.options([("role", "indexer")]))
+        .await
+        .unwrap();
+    let chain: i16 =
+        sqlx::query_scalar("SELECT chain_no FROM network.chains WHERE caip2='eip155:1'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    let now = std::env::var("DIRECTORY_NOW")
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    let rows: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../packages/protocols/tests/fixtures/uniswap-v2-swaps.json"
+    ))
+    .unwrap();
+    let pool = rows[0]["pair"].as_str().unwrap().to_lowercase();
+    let mut logs = vec![];
+    for (row, age) in rows.iter().zip([172_920, 90_000, 300, 0]) {
+        for field in ["after", "swap"] {
+            let log = &row[field]["log"];
+            let height = log["blockNumber"].as_u64().unwrap();
+            logs.push(Log {
+                emitter: pool.parse().unwrap(),
+                topics: log["topics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| hex::decode_to_array(s.as_str().unwrap()).unwrap())
+                    .collect(),
+                data: hex::decode(log["data"].as_str().unwrap()).unwrap(),
+                at: Position {
+                    height,
+                    index: log["logIndex"].as_u64().unwrap() as u32,
+                    block_hash: hash(height),
+                    tx: hex::decode_to_array(log["transactionHash"].as_str().unwrap()).unwrap(),
+                    tx_index: 0,
+                    time_ms: (now - age) * 1000,
+                },
+            });
+        }
+    }
+    match std::env::var("DIRECTORY_STEP").unwrap().as_str() {
+        "flush" => {
+            let cursor = Cursor::take(&mut db, chain).await.unwrap();
+            let factory: Address = "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f"
+                .parse()
+                .unwrap();
+            let sources = load(&mut db, chain).await.unwrap().sources;
+            let tokens = [
+                "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+                "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+            ]
+            .map(|a| Currency::Token(a.parse().unwrap()));
+            let initial = Draft {
+                fee_ppb: Some(3_000_000),
+                ..Default::default()
+            };
+            let registration = Event {
+                pool: pool.clone(),
+                at: logs[0].at.clone(),
+                data: Registration {
+                    tokens,
+                    tick_spacing: None,
+                    hook: None,
+                    initial: initial.clone(),
+                },
+            };
+            register(
+                &mut db,
+                cursor,
+                &[registration],
+                &BTreeMap::from([(pool.clone(), factory)]),
+                &sources,
+            )
+            .await
+            .unwrap();
+            let loaded = load(&mut db, chain).await.unwrap();
+            let tip = logs.last().unwrap().at.clone();
+            let decoded = decode(loaded.sources, logs, &BTreeMap::new()).unwrap();
+            assert!(decoded.quarantine.is_empty());
+            let batch = transform(BTreeMap::from([(pool, initial)]), decoded.events).unwrap();
+            assert_eq!(batch.swaps.len(), 4);
+            flush(
+                &mut db,
+                cursor,
+                Block {
+                    height: tip.height,
+                    hash: tip.block_hash,
+                },
+                &batch,
+                &loaded.directory,
+                64,
+            )
+            .await
+            .unwrap();
+        }
+        step @ ("rewind" | "remove") => {
+            let cursor = Cursor::take(&mut db, chain).await.unwrap();
+            let loaded = load(&mut db, chain).await.unwrap();
+            let height = if step == "remove" {
+                logs[0].at.height - 1
+            } else {
+                logs[5].at.height
+            };
+            rollback(
+                &mut db,
+                cursor,
+                Block {
+                    height,
+                    hash: hash(height),
+                },
+                &loaded.directory,
+            )
+            .await
+            .unwrap();
+        }
+        "windows" => {}
+        _ => panic!("unexpected test step"),
+    }
+    let chains: Vec<i16> = sqlx::query_scalar("SELECT chain_no FROM network.chains WHERE enabled")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    for c in chains {
+        windows::refresh(&mut db, c).await.unwrap();
+    }
+}
