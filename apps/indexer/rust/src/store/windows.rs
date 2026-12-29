@@ -183,7 +183,7 @@ async fn page(db: &mut PgConnection, chain: i16, limits: &Limits) -> Result<bool
     if ids.is_empty() {
         return Ok(false);
     }
-    let full = ids.len() == limits.batch as usize;
+    let taken = ids.len();
     let ids = repair(&mut tx, &ids, limits.minutes).await?;
     let rows = sqlx::query(include_str!("trades.sql"))
         .bind(&ids)
@@ -215,7 +215,8 @@ async fn page(db: &mut PgConnection, chain: i16, limits: &Limits) -> Result<bool
         FROM unnest($1::bigint[],$2::bigint[]) d(id,ms) WHERE q.pool_id=d.id")
         .bind(&ids).bind(next).bind(limits.interval).execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(full)
+    // A page cut by the repair budget continues too, even when few pools are due.
+    Ok(taken == limits.batch as usize || ids.len() < taken)
 }
 
 #[cfg(test)]

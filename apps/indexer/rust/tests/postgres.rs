@@ -885,10 +885,6 @@ async fn directory() {
             .await
             .unwrap();
         }
-        "busy" => {
-            busy_pool(&mut db, chain).await;
-            return;
-        }
         "windows" => {}
         _ => panic!("unexpected test step"),
     }
@@ -901,73 +897,317 @@ async fn directory() {
     }
 }
 
-// Replay the recorded final swap at high frequency within the observed feed interval.
-// The outer transaction keeps the following live reorg test on the original four swaps.
-async fn busy_pool(db: &mut PgConnection, chain: i16) {
-    let mut tx = db.begin().await.unwrap();
-    let id: i64 = sqlx::query_scalar("SELECT pool_id FROM market.swaps WHERE chain_no=$1 LIMIT 1")
-        .bind(chain)
-        .fetch_one(&mut *tx)
+// The naive oracle: every raw swap priced by itself. Token 1 (6 decimals) quotes token 0 (18).
+const RAW: &str = "WITH raw AS MATERIALIZED (
+ SELECT s.block_time,s.block_number,s.tx_index,s.event_index,s.amount1>0 AS buy,
+   CASE WHEN s.amount0*s.amount1<0 THEN abs(s.amount1) END AS quote,
+   CASE WHEN s.amount0*s.amount1<0 THEN abs(s.amount0) END AS base,
+   CASE WHEN s.amount0*s.amount1<0 THEN abs(s.amount1)*v.price*1e-6 END AS volume,
+   CASE WHEN s.amount0>0 AND s.amount1<0 THEN s.amount0*u.price*1e-18
+        WHEN s.amount1>0 AND s.amount0<0 THEN s.amount1*v.price*1e-6 END*0.003 AS fee
+ FROM market.swaps s
+ LEFT JOIN LATERAL (SELECT CASE WHEN valid_until>s.block_time THEN price_usd END AS price
+   FROM asset.usd_observations WHERE token_id=1 AND observed_at<=s.block_time
+   ORDER BY observed_at DESC LIMIT 1) u ON true
+ LEFT JOIN LATERAL (SELECT CASE WHEN valid_until>s.block_time THEN price_usd END AS price
+   FROM asset.usd_observations WHERE token_id=2 AND observed_at<=s.block_time
+   ORDER BY observed_at DESC LIMIT 1) v ON true
+ WHERE s.pool_id=$1)";
+
+/// Rollup rows that differ from the raw swaps, and the number of frames that equal them.
+async fn oracle(db: &mut PgConnection, pool: i64) -> (i64, i64) {
+    let minutes = "SELECT count(*) FROM (
+  SELECT date_trunc('minute',block_time) AS starts_at,min(block_time) AS first_at,
+   max(block_time) AS last_at,
+   (array_agg(block_number ORDER BY block_time DESC,block_number DESC,event_index DESC))[1] AS block_number,
+   count(*) AS swaps,count(*) FILTER (WHERE buy) AS buys,count(*)-count(volume) AS missing_volume,
+   count(*)-count(fee) AS missing_fees,
+   CASE WHEN count(volume)=count(*) THEN sum(volume) END AS volume_usd,
+   CASE WHEN count(fee)=count(*) THEN sum(fee) END AS fees_usd,
+   (array_agg(quote ORDER BY block_time,block_number,event_index))[1] AS first_quote,
+   (array_agg(base ORDER BY block_time,block_number,event_index))[1] AS first_base,
+   (array_agg(quote ORDER BY block_time DESC,block_number DESC,event_index DESC))[1] AS last_quote,
+   (array_agg(base ORDER BY block_time DESC,block_number DESC,event_index DESC))[1] AS last_base
+  FROM raw GROUP BY 1) n
+ FULL JOIN (SELECT * FROM market.swap_minutes WHERE pool_id=$1) m USING(starts_at)
+ WHERE (n.first_at,n.last_at,n.block_number,n.swaps,n.buys,n.missing_volume,n.missing_fees,
+   n.volume_usd,n.fees_usd,n.first_quote,n.first_base,n.last_quote,n.last_base)
+  IS DISTINCT FROM (m.first_at,m.last_at,m.block_number,m.swaps,m.buys,m.missing_volume,
+   m.missing_fees,m.volume_usd,m.fees_usd,m.first_quote,m.first_base,m.last_quote,m.last_base)";
+    let frames = "SELECT count(*) FROM market.pool_windows w
+ CROSS JOIN LATERAL (SELECT CASE w.timeframe WHEN '5m' THEN interval '5 minutes'
+   WHEN '15m' THEN interval '15 minutes' WHEN '30m' THEN interval '30 minutes'
+   WHEN '1h' THEN interval '1 hour' WHEN '4h' THEN interval '4 hours'
+   ELSE interval '1 day' END AS width) f
+ CROSS JOIN LATERAL (SELECT date_trunc('minute',w.as_of)+interval '1 minute'-f.width AS at) edge
+ CROSS JOIN LATERAL (SELECT count(*) AS swaps,count(*) FILTER (WHERE buy) AS buys,
+   CASE WHEN count(volume)=count(*) THEN round(coalesce(sum(volume),0),36) END AS volume,
+   CASE WHEN count(fee)=count(*) THEN round(coalesce(sum(fee),0),36) END AS fees
+   FROM raw WHERE block_time>=edge.at AND block_time<=w.as_of) c
+ CROSS JOIN LATERAL (SELECT count(*) AS swaps,
+   CASE WHEN count(volume)=count(*) THEN round(coalesce(sum(volume),0),36) END AS volume,
+   CASE WHEN count(fee)=count(*) THEN round(coalesce(sum(fee),0),36) END AS fees
+   FROM raw WHERE block_time>=edge.at-f.width AND block_time<edge.at) p
+ LEFT JOIN LATERAL (SELECT quote,base FROM raw WHERE block_time<=w.as_of
+   ORDER BY block_time DESC,block_number DESC,event_index DESC LIMIT 1) newest ON c.swaps>0
+ LEFT JOIN LATERAL (SELECT quote,base FROM raw WHERE block_time<edge.at
+   AND block_time>=date_trunc('minute',w.as_of)+interval '1 minute'-interval '48 hours'
+   ORDER BY block_time DESC,block_number DESC,event_index DESC LIMIT 1) opening ON c.swaps>0
+ CROSS JOIN LATERAL (SELECT (newest.quote*opening.base-opening.quote*newest.base)*100
+   /(opening.quote*newest.base) AS pct) change
+ WHERE w.pool_id=$1
+   AND (w.swaps,w.buys,w.volume_usd,w.fees_usd,w.volume_prev_usd,w.fees_prev_usd,
+        (w.sources->>'swaps_prev')::bigint)
+    IS NOT DISTINCT FROM (c.swaps,c.buys,c.volume,c.fees,p.volume,p.fees,p.swaps)
+   AND (w.price_change_pct IS NULL)=(change.pct IS NULL)
+   AND coalesce(abs(w.price_change_pct-change.pct)<1e-9,true)";
+    let mut count = [0; 2];
+    for (out, query) in count.iter_mut().zip([minutes, frames]) {
+        *out = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{RAW} {query}")))
+            .bind(pool)
+            .fetch_one(&mut *db)
+            .await
+            .unwrap();
+    }
+    (count[0], count[1])
+}
+
+async fn execute(db: &mut PgConnection, query: &'static str) {
+    sqlx::raw_sql(query).execute(db).await.unwrap();
+}
+
+/// Writes one batch for one pool through the live path, `replays` extra times.
+async fn write(
+    db: &mut PgConnection,
+    mut cursor: Cursor,
+    directory: &Directory,
+    pool: &str,
+    mut events: Vec<Event<Action>>,
+    replays: usize,
+) -> Cursor {
+    for event in &mut events {
+        event.pool = pool.into();
+    }
+    let last = &events.last().unwrap().at;
+    let tip = Block {
+        height: last.height,
+        hash: last.block_hash,
+    };
+    let draft = Draft {
+        fee_ppb: Some(3000000),
+        ..Default::default()
+    };
+    let batch = transform(BTreeMap::from([(pool.into(), draft)]), events).unwrap();
+    for _ in 0..=replays {
+        cursor = flush(db, cursor, tip, &batch, directory, 64).await.unwrap();
+    }
+    cursor
+}
+
+async fn refresh_now(db: &mut PgConnection, owner: &mut PgConnection) {
+    execute(owner, "UPDATE market.pool_due SET window_at=now()").await;
+    windows::refresh(db, 7).await.unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn rollup() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
         .await
         .unwrap();
-    sqlx::query(
-        "INSERT INTO market.swaps(chain_no,block_time,block_hash,tx_hash,event_ordinal,
-        block_number,tx_index,event_index,pool_id,amount0,amount1,fee_ppb,decoder_rev)
-        SELECT chain_no,block_time-(n%300)*interval '1 second',block_hash,tx_hash,n,
-        block_number,tx_index,n,pool_id,amount0,amount1,3000000,decoder_rev
-        FROM (SELECT * FROM market.swaps WHERE pool_id=$1 ORDER BY block_time DESC LIMIT 1) s
-        CROSS JOIN generate_series(1,49997) n",
+    execute(
+        &mut owner,
+        "SET ROLE NONE;
+         UPDATE asset.tokens SET decimals=CASE token_id WHEN 1 THEN 18 ELSE 6 END WHERE chain_no=7;
+         INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source)
+         VALUES (1,to_timestamp(1799000000),to_timestamp(1802000000),2200,'routes'),
+                (2,to_timestamp(1799000000),to_timestamp(1802000000),0.999,'routes')",
     )
-    .bind(id)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    sqlx::query("UPDATE market.pool_due SET rebuild_all=true,window_at=now() WHERE pool_id=$1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    windows::refresh(&mut tx, chain).await.unwrap();
-    let checked: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM market.pool_windows w
-      CROSS JOIN LATERAL (SELECT count(*) AS trades,count(*) FILTER (WHERE amount0>0) AS buys,
-        sum(abs(amount0)*999e-9) AS volume,
-        sum((greatest(amount0,0)*999e-9+greatest(amount1,0)*2200e-18)*0.003) AS fees
-        FROM market.swaps WHERE pool_id=w.pool_id
-        AND block_time>=date_trunc('minute',w.as_of)+interval '1 minute'-
-          CASE timeframe WHEN '5m' THEN interval '5 minutes' WHEN '15m' THEN interval '15 minutes'
-          WHEN '30m' THEN interval '30 minutes' WHEN '1h' THEN interval '1 hour'
-          WHEN '4h' THEN interval '4 hours' ELSE interval '1 day' END AND block_time<=w.as_of) r
-      WHERE w.pool_id=$1 AND r.trades=w.swaps AND r.trades>8192 AND r.buys=w.buys
-        AND r.volume=w.volume_usd AND r.fees=w.fees_usd AND w.fee_apr IS NOT NULL",
+    .await;
+    let scale = Scale {
+        decimals: [18, 6],
+        by_amounts: false,
+        bin_step: None,
+    };
+    let directory = Directory::from([("quiet", 1), ("busy", 2)].map(|(key, id)| {
+        let pool = Pool {
+            id,
+            scale: Some(scale),
+        };
+        (key.to_owned(), pool)
+    }));
+    let mut cursor = Cursor::take(&mut db, 7).await.unwrap();
+
+    // 50,000 trades across 48 hours, after one older trade that starts the coverage.
+    let start = 1_800_000_000u64;
+    let mut events = vec![swap(start - 180_000, 1)];
+    events
+        .extend((0..50_000u32).map(|n| swap(start - 172_790 + u64::from(n) * 3456 / 1000, n + 2)));
+    for chunk in events.chunks(5000) {
+        let chunk = chunk.iter().map(|e| swap(e.at.time_ms / 1000, e.at.index));
+        cursor = write(&mut db, cursor, &directory, "busy", chunk.collect(), 0).await;
+    }
+    refresh_now(&mut db, &mut owner).await;
+    assert_eq!(oracle(&mut db, 2).await, (0, 6));
+
+    // One full refresh page: the busy pool and 511 pools with a trade every 96 minutes.
+    execute(
+        &mut owner,
+        "INSERT INTO market.pools(chain_no,variant_id,family,pool_model,deployment_id,pool_ref,pair_id,
+           token0_id,token1_id,fee_kind,fee_ppb,tick_spacing)
+         SELECT chain_no,variant_id,family,pool_model,deployment_id,decode(lpad(to_hex(n),40,'0'),'hex'),
+           pair_id,token0_id,token1_id,fee_kind,fee_ppb,tick_spacing
+         FROM market.pools CROSS JOIN generate_series(1,511) n WHERE pool_id=2;
+         INSERT INTO market.swap_minutes SELECT (jsonb_populate_record(m,
+           jsonb_build_object('pool_id',p.pool_id))).* FROM market.swap_minutes m
+         CROSS JOIN market.pools p
+         WHERE m.pool_id=2 AND p.pool_id>2 AND extract(epoch FROM m.starts_at)::bigint%5760=0;
+         INSERT INTO market.candle_coverage SELECT (jsonb_populate_record(c,
+           jsonb_build_object('pool_id',p.pool_id))).* FROM market.candle_coverage c
+         CROSS JOIN market.pools p WHERE c.pool_id=2 AND p.pool_id>2;
+         UPDATE market.pool_due SET window_at=NULL WHERE pool_id=1;
+         UPDATE market.pool_due SET window_at=now(),rebuild_all=false WHERE pool_id>1",
     )
-    .bind(id)
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    assert_eq!(checked, 6);
+    .await;
+    let ids: Vec<i64> =
+        sqlx::query_scalar("SELECT pool_id FROM market.pools WHERE pool_id>1 ORDER BY 1")
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(ids.len(), 512);
     let plan = sqlx::query_scalar::<_, String>(concat!(
         "EXPLAIN (ANALYZE,BUFFERS) ",
         include_str!("../src/store/trades.sql")
     ))
-    .bind([id].as_slice())
+    .bind(&ids)
     .bind(invictus_data::windows::edges())
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut db)
     .await
     .unwrap();
+    // A pool's frames must never be found by walking every pool's minutes.
+    assert!(!plan.iter().any(|line| line.contains("starts_at_idx")));
     for line in plan
         .iter()
         .filter(|s| s.starts_with("Execution Time") || s.starts_with("  Buffers:"))
     {
-        eprintln!("50k swap frame read {line}");
+        eprintln!("512 pool frame read: {line}");
     }
-    sqlx::query("UPDATE market.pool_due SET window_at=now() WHERE pool_id=$1")
-        .bind(id)
-        .execute(&mut *tx)
+    let clock = std::time::Instant::now();
+    windows::refresh(&mut db, 7).await.unwrap();
+    let elapsed = clock.elapsed();
+    let written: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM market.pool_windows WHERE pool_id=ANY($1)")
+            .bind(&ids)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(written, 512 * 6);
+    eprintln!(
+        "one refresh page of 512 pools {elapsed:?}; 196 pages (100k pools) {:?} of work",
+        elapsed * 196
+    );
+
+    // Random reorgs, replays, gaps in both prices, one-sided swaps and late or corrected prices.
+    execute(
+        &mut owner,
+        "DELETE FROM asset.usd_observations;
+         DELETE FROM market.pool_due WHERE pool_id>2;
+         SELECT setseed(0.5);
+         INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool)
+         SELECT t,to_timestamp(1803000000+n*1800),to_timestamp(1803000000+n*1800+1800),
+           1+floor(random()*1000),'routes',NULL
+         FROM generate_series(1,2) t CROSS JOIN generate_series(0,700) n WHERE random()<0.9",
+    )
+    .await;
+    let mut seed = 17u64;
+    let mut random = move |below: u64| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (seed >> 32) % below
+    };
+    let mut time = 1_803_200_000u64;
+    cursor = write(
+        &mut db,
+        cursor,
+        &directory,
+        "quiet",
+        vec![swap(time - 180_000, 60_000)],
+        0,
+    )
+    .await;
+    let mut times = vec![];
+    let mut index = 60_000;
+    for round in 0..8 {
+        if round > 0 {
+            // Orphan a random suffix of what is stored.
+            let keep = times.len() - 1 - random(times.len().min(150) as u64) as usize;
+            time = times[keep];
+            times.retain(|t| *t / 2 <= time / 2);
+            let to = Block {
+                height: time / 2,
+                hash: hash(time / 2),
+            };
+            cursor = rollback(&mut db, cursor, to, &directory).await.unwrap().0;
+            time = time / 2 * 2 + 2;
+        }
+        let events = (0..200)
+            .map(|_| {
+                time += if random(4) == 0 {
+                    random(2400)
+                } else {
+                    random(20)
+                };
+                times.push(time);
+                index += 1;
+                let mut event = swap(time, index);
+                let Action::Swap(trade) = &mut event.data else {
+                    unreachable!()
+                };
+                let amount = |n: u64| Int::from(n + 1);
+                let (a, b) = (amount(random(1_000_000_000)), amount(random(1_000_000_000)));
+                trade.amounts = match random(16) {
+                    0 => [a, b],
+                    n if n % 2 == 0 => [a, -b],
+                    _ => [-a, b],
+                };
+                event
+            })
+            .collect();
+        cursor = write(&mut db, cursor, &directory, "quiet", events, round % 2).await;
+        // A price that arrives late and one that is corrected, then the worker's page over them.
+        sqlx::query(
+            "INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source)
+             VALUES ($1,to_timestamp($2::bigint),to_timestamp($2::bigint+600),7,'routes')
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(1 + random(2) as i64)
+        .bind((time - random(100_000)) as i64)
+        .execute(&mut owner)
         .await
         .unwrap();
-    let clock = std::time::Instant::now();
-    windows::refresh(&mut tx, chain).await.unwrap();
-    eprintln!("50k swaps, one warm refresh page {:?}", clock.elapsed());
-    tx.rollback().await.unwrap();
+        sqlx::query(
+            "UPDATE asset.usd_observations SET price_usd=price_usd+1 WHERE (token_id,observed_at)=
+             (SELECT token_id,observed_at FROM asset.usd_observations
+              WHERE observed_at<=to_timestamp($1::bigint) ORDER BY observed_at DESC LIMIT 1)",
+        )
+        .bind((time - random(100_000)) as i64)
+        .execute(&mut owner)
+        .await
+        .unwrap();
+        execute(
+            &mut owner,
+            "UPDATE asset.usd_observations SET after_pool=NULL WHERE after_pool IS NOT NULL",
+        )
+        .await;
+        refresh_now(&mut db, &mut owner).await;
+        assert_eq!(oracle(&mut db, 1).await, (0, 6), "round {round}");
+    }
+    let missing: (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE missing_volume>0),count(*) FILTER (WHERE missing_volume=0)
+         FROM market.swap_minutes WHERE pool_id=1",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert!(missing.0 > 0 && missing.1 > 0, "{missing:?}");
 }

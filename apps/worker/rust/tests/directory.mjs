@@ -84,7 +84,7 @@ export async function directory(cluster, worker) {
       REVOKE UPDATE ON system.outbox FROM worker;
       UPDATE worker_job.control SET owner='rust';`);
     const run = (binary, test, step) =>
-      execFileSync(binary, ['--ignored', '--exact', test, '--nocapture'], {
+      execFileSync(binary, ['--ignored', '--exact', test], {
         env: { ...env, DIRECTORY_STEP: step },
         stdio: ['pipe', 'inherit', 'inherit'],
         timeout: 30000,
@@ -161,7 +161,6 @@ export async function directory(cluster, worker) {
         await closed;
       }
     }
-    run(evm, 'directory', 'busy');
     // Correct the old quote without another swap. Only minutes covered by that round may change.
     const beforeCorrection = await pool.query(`SELECT m.starts_at,m.xmin::text AS version FROM market.swap_minutes m
       JOIN market.pools USING(pool_id) JOIN network.chains USING(chain_no)

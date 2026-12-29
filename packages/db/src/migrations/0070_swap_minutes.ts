@@ -52,8 +52,12 @@ CREATE TABLE market.swap_minutes (
   CHECK ((volume_usd IS NULL)=(missing_volume>0)),
   CHECK ((fees_usd IS NULL)=(missing_fees>0))
 );
--- A 48 h read plus a day of margin. The primary key serves both the minute repair and the frame read.
-SELECT create_hypertable('market.swap_minutes',by_range('starts_at',interval '1 day'));
+-- One row per pool and minute that traded, kept 3 days (a 48 h read plus a day of margin). At most one row
+-- per swap: at 2,000 swaps a second no more than 172.8 M rows a day, and no more than 1,440 per pool a day.
+-- The primary key serves both the minute repair and the frame read. A default index on starts_at alone would
+-- let the planner read every pool's minutes to find one pool's.
+SELECT create_hypertable('market.swap_minutes',by_range('starts_at',interval '1 day'),
+  create_default_indexes => false);
 ALTER TABLE market.swap_minutes SET (timescaledb.compress,timescaledb.compress_segmentby='pool_id',
   timescaledb.compress_orderby='starts_at DESC');
 SELECT add_retention_policy('market.swap_minutes',interval '3 days');
