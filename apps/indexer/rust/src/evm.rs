@@ -1,0 +1,282 @@
+//! The transport supplies bounded RPC responses. Every answer is checked
+//! before accepting an endpoint, including on single-block hash rereads.
+use crate::{
+    batch::Position,
+    follow::{self, Header, Link, Range, Span},
+    fork::{Block, Hash},
+};
+use alloy_primitives::{Address, hex, keccak256};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeSet,
+    num::{NonZeroU64, NonZeroUsize},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    Unavailable,
+    Invalid,
+    TooLarge,
+}
+type Result<T> = std::result::Result<T, Failure>;
+use Failure::*;
+pub trait Endpoint {
+    fn call(&mut self, method: &str, params: &Value) -> Result<Value>;
+}
+pub struct Source<E> {
+    endpoints: Vec<E>,
+    topics: BTreeSet<Hash>,
+    bits: Vec<[usize; 3]>,
+    span: Span,
+    last_head: Option<u64>,
+}
+#[derive(Debug)]
+pub struct Log {
+    pub emitter: Address,
+    pub topics: Vec<Hash>,
+    pub data: Vec<u8>,
+    pub at: Position,
+}
+#[derive(Debug)]
+pub enum Read {
+    Idle,
+    Fork,
+    Ready { tip: Block, logs: Vec<Log> },
+}
+struct Full {
+    header: Header,
+    bloom: [u8; 256],
+}
+fn raw(v: &Value) -> Result<&str> {
+    let s = v.as_str().ok_or(Invalid)?;
+    s.strip_prefix("0x")
+        .or_else(|| s.strip_prefix("0X"))
+        .ok_or(Invalid)
+}
+fn quantity(v: &Value) -> Result<u64> {
+    let s = raw(v)?;
+    if s.is_empty()
+        || s.len() > 14
+        || s.len() > 1 && s.starts_with('0')
+        || !s.bytes().all(|x| x.is_ascii_hexdigit())
+    {
+        return Err(Invalid);
+    }
+    u64::from_str_radix(s, 16)
+        .ok()
+        .filter(|n| *n < 1 << 53)
+        .ok_or(Invalid)
+}
+fn bytes<const N: usize>(v: &Value) -> Result<[u8; N]> {
+    let s = raw(v)?;
+    if s.len() != N * 2 {
+        return Err(Invalid);
+    }
+    hex::decode_to_array(s).map_err(|_| Invalid)
+}
+fn header(v: &Value, expected: Option<u64>) -> Result<Full> {
+    let height = quantity(&v["number"])?;
+    if expected.is_some_and(|n| height != n) {
+        return Err(Invalid);
+    }
+    Ok(Full {
+        header: Header {
+            block: Block {
+                height,
+                hash: bytes(&v["hash"])?,
+            },
+            parent: bytes(&v["parentHash"])?,
+            time_ms: quantity(&v["timestamp"])?
+                .checked_mul(1000)
+                .ok_or(Invalid)?,
+        },
+        bloom: bytes(&v["logsBloom"])?,
+    })
+}
+fn request<E: Endpoint, T>(
+    endpoints: &mut [E],
+    method: &str,
+    params: Value,
+    parse: impl Fn(&Value) -> Result<T>,
+) -> Result<T> {
+    let mut last = Unavailable;
+    for e in endpoints {
+        match e.call(method, &params).and_then(|v| parse(&v)) {
+            Ok(t) => return Ok(t),
+            Err(TooLarge) => return Err(TooLarge),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+fn log(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Log> {
+    let height = quantity(&v["blockNumber"])?;
+    let offset = height
+        .checked_sub(headers.first().ok_or(Invalid)?.header.block.height)
+        .ok_or(Invalid)?;
+    let h = headers
+        .get(usize::try_from(offset).map_err(|_| Invalid)?)
+        .ok_or(Invalid)?
+        .header;
+    let entries = v["topics"].as_array().ok_or(Invalid)?;
+    if !(1..=4).contains(&entries.len())
+        || bytes::<32>(&v["blockHash"])? != h.block.hash
+        || v["removed"] == true
+    {
+        return Err(Invalid);
+    }
+    let values = entries
+        .iter()
+        .map(bytes::<32>)
+        .collect::<Result<Vec<_>>>()?;
+    if !topics.contains(&values[0]) {
+        return Err(Invalid);
+    }
+    let data = raw(&v["data"])?;
+    if data.len() > 131072 || !data.len().is_multiple_of(2) {
+        return Err(Invalid);
+    }
+    Ok(Log {
+        emitter: Address::from(bytes::<20>(&v["address"])?),
+        topics: values,
+        data: hex::decode(data).map_err(|_| Invalid)?,
+        at: Position {
+            height,
+            block_hash: h.block.hash,
+            time_ms: h.time_ms,
+            tx: bytes(&v["transactionHash"])?,
+            index: quantity(&v["logIndex"])?.try_into().map_err(|_| Invalid)?,
+            tx_index: quantity(&v["transactionIndex"])?
+                .try_into()
+                .map_err(|_| Invalid)?,
+        },
+    })
+}
+impl<E: Endpoint> Source<E> {
+    pub fn new(
+        endpoints: Vec<E>,
+        topics: BTreeSet<Hash>,
+        max: u64,
+        ring: NonZeroUsize,
+    ) -> Result<Self> {
+        if endpoints.is_empty() || topics.is_empty() {
+            return Err(Invalid);
+        }
+        let bits = topics
+            .iter()
+            .map(|t| {
+                let hash = keccak256(t);
+                [0, 2, 4].map(|i| usize::from(u16::from_be_bytes([hash[i], hash[i + 1]])) & 2047)
+            })
+            .collect();
+        Ok(Self {
+            endpoints,
+            topics,
+            bits,
+            span: Span::new(max, ring.get() as u64).map_err(|_| Invalid)?,
+            last_head: None,
+        })
+    }
+    fn block(&mut self, n: Option<u64>) -> Result<Full> {
+        let tag = n.map_or_else(|| "latest".into(), |n| format!("{n:#x}"));
+        request(
+            &mut self.endpoints,
+            "eth_getBlockByNumber",
+            json!([tag, false]),
+            |v| header(v, n),
+        )
+    }
+    pub fn last_head(&self) -> Option<u64> {
+        self.last_head
+    }
+    pub fn head(&mut self) -> Result<Block> {
+        Ok(self.block(None)?.header.block)
+    }
+    pub fn at(&mut self, n: u64) -> Result<Block> {
+        Ok(self.block(Some(n))?.header.block)
+    }
+    fn hit(&self, b: &Full) -> bool {
+        self.bits.iter().any(|bits| {
+            bits.iter()
+                .all(|&i| b.bloom[255 - (i >> 3)] & (1 << (i & 7)) != 0)
+        })
+    }
+    fn logs(&mut self, headers: &[Full], by_hash: bool, out: &mut Vec<Log>) -> Result<bool> {
+        let start = headers.first().ok_or(Invalid)?.header.block;
+        let end = headers.last().ok_or(Invalid)?.header.block;
+        let mut filter = if by_hash {
+            json!({"blockHash":hex::encode_prefixed(start.hash)})
+        } else {
+            json!({"fromBlock":format!("{:#x}",start.height),"toBlock":format!("{:#x}",end.height)})
+        };
+        filter["topics"] = json!([self
+            .topics
+            .iter()
+            .map(hex::encode_prefixed)
+            .collect::<Vec<_>>()]);
+        let result = request(&mut self.endpoints, "eth_getLogs", json!([filter]), |v| {
+            let items = v.as_array().ok_or(Invalid)?;
+            if items.len() > 50000 {
+                return Err(Invalid);
+            }
+            items
+                .iter()
+                .map(|item| log(item, &self.topics, headers))
+                .collect::<Result<Vec<_>>>()
+        });
+        match result {
+            Ok(logs) => {
+                out.extend(logs);
+                Ok(false)
+            }
+            Err(TooLarge) if headers.len() > 1 => {
+                let (a, b) = headers.split_at(headers.len().div_ceil(2));
+                self.logs(a, false, out)?;
+                self.logs(b, false, out)?;
+                Ok(true)
+            }
+            Err(e) => Err(e),
+        }
+    }
+    /// One head poll per wake. O(span + logs log logs) with at most one
+    /// outstanding request. A shorter head never authorizes a rewind.
+    pub fn read(&mut self, cp: Block, margin: u64, step: u64) -> Result<Read> {
+        let head = self.block(None)?;
+        let high = head.header.block.height;
+        self.last_head = Some(high);
+        let Some(range @ Range { from, to }) = follow::next(
+            Some(cp.height),
+            high,
+            margin,
+            NonZeroU64::new(self.span.get()).ok_or(Invalid)?,
+        ) else {
+            return Ok(Read::Idle);
+        };
+        let mut headers = vec![];
+        for n in from..=to {
+            if n == high {
+                headers.push(head);
+                break;
+            }
+            headers.push(self.block(Some(n))?);
+        }
+        let chain = headers.iter().map(|b| b.header).collect::<Vec<_>>();
+        let Link::Extend(tip) = range.link(cp, &chain).map_err(|_| Invalid)? else {
+            return Ok(Read::Fork);
+        };
+        let hits: Vec<_> = headers.iter().filter(|b| self.hit(b)).collect();
+        let mut logs = vec![];
+        if !hits.is_empty() {
+            let split = self.logs(&headers, false, &mut logs)?;
+            let last = logs.iter().map(|l| l.at.height).max();
+            for b in hits {
+                if last.is_none_or(|n| b.header.block.height > n) {
+                    self.logs(std::slice::from_ref(b), true, &mut logs)?;
+                }
+            }
+            self.span.observed(split, step);
+            logs.sort_by_key(|l| l.at.revision());
+        }
+        Ok(Read::Ready { tip, logs })
+    }
+}

@@ -11,6 +11,7 @@ pub mod robinhood_held;
 pub mod audit;
 pub mod batch;
 pub mod candles;
+pub mod evm;
 pub mod follow;
 pub mod fork;
 pub mod runtime;
