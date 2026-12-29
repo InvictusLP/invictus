@@ -7,19 +7,9 @@ use super::{State, http::Problem};
 const UNSERVED: &[(&str, &str, &str)] = &[
     ("searchPools", "GET", "/v1/search"),
     (
-        "estimatePoolRange",
-        "GET",
-        "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/range-estimate",
-    ),
-    (
         "quoteZap",
         "GET",
         "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/zap-quote",
-    ),
-    (
-        "quoteSwap",
-        "GET",
-        "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/swap-quote",
     ),
     ("streamLiveEvents", "GET", "/v1/live"),
     ("createSession", "POST", "/v1/session"),

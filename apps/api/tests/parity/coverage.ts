@@ -14,4 +14,6 @@ export const PORTED = [
   'listPoolCandles',
   'getPoolDepth',
   'getPool',
+  'estimatePoolRange',
+  'quoteSwap',
 ] as const satisfies readonly OperationId[];

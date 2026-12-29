@@ -13,6 +13,7 @@ mod measurement;
 mod network;
 mod path;
 mod pools;
+mod range;
 mod rates;
 mod ratio;
 #[cfg(feature = "public-runtime")]
@@ -21,6 +22,7 @@ mod runtime;
 pub mod solana_clmm_candles;
 mod stats;
 mod store;
+mod swap;
 mod token;
 mod tokens;
 mod unserved;
@@ -184,6 +186,14 @@ fn routes() -> Router<State> {
             "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/depth",
             get(depth::handle),
         )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/range-estimate",
+            get(range::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/swap-quote",
+            get(swap::handle),
+        )
         .route("/v1/announcements", get(announcements::handle));
     unserved::routes(served)
 }
@@ -295,7 +305,7 @@ mod tests {
             ),
             (
                 Method::GET,
-                format!("{pool_path}/swap-quote"),
+                format!("{pool_path}/zap-quote"),
                 501,
                 "not_implemented",
             ),

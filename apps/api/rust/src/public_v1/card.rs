@@ -122,7 +122,7 @@ fn stamps(figures: Option<&Value>) -> BTreeMap<String, Stamp> {
 pub(super) struct TokenRef {
     pub(super) chain: &'static str,
     address: Option<String>,
-    symbol: String,
+    pub(super) symbol: String,
     name: String,
     logo: Option<String>,
     decimals: u8,

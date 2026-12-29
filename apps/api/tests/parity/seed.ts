@@ -1,3 +1,4 @@
+import { base58 } from '@invictus/protocols';
 import type pg from 'pg';
 
 const POOLS = 12;
@@ -6,6 +7,13 @@ export const USDC = `0x${'aa'.repeat(20)}`;
 
 /** The seed's Meteora pool on Solana: 32 bytes of `ef` in base58. */
 export const DLMM = 'H9ceCyJSLGz9LdnJFPxbYDTKLxH6yC5yYXHpvqiBZd5x';
+
+/** The seed's Solana pools whose own programs quote them: 32 bytes of `a4`, `a5` and `a6` in base58. */
+export const [CPMM, DAMM, CLMM] = ['a4', 'a5', 'a6'].map((byte) => base58(Buffer.from(byte.repeat(32), 'hex'))) as [
+  string,
+  string,
+  string,
+];
 
 /** The start of a half minute of pool 7 that holds more swaps than a page of seconds may read. */
 export const DENSE = Math.floor(Date.now() / 60_000) * 60 - 600;
@@ -105,6 +113,7 @@ export async function seed(owner: pg.Pool): Promise<void> {
       (3, 'all', 1, '{"protocols": {"meteora": 1}}', now());
   `);
   await seedPools(owner);
+  await seedQuotes(owner);
 }
 
 /**
@@ -212,5 +221,89 @@ async function seedPools(owner: pg.Pool): Promise<void> {
       FROM generate_series(0, 50001) i;
     INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
       VALUES (7, '1m', to_timestamp(${DENSE} - 600), to_timestamp(${DENSE} + 60), 'swap', 'indexer');
+  `);
+}
+
+/**
+ * What a range estimate and a swap quote read: fees, categories and liquidity, a pool of each Solana program and swaps
+ * that go back past the window. Pool 8 is replayed whole; 1 lacks a liquidity, 7 holds too many swaps, 9 has a start only.
+ */
+async function seedQuotes(owner: pg.Pool): Promise<void> {
+  const root = (2n ** 96n * 3n) / 2n;
+  const token = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+  const cpmm = {
+    status: 0,
+    openTime: '10',
+    token0Program: token,
+    token1Program: token,
+    creatorFeeRate: '3000',
+    enableCreatorFee: true,
+    creatorFeeOn: 1,
+  };
+  const damm = {
+    sqrtMinPrice: '4295048016',
+    sqrtMaxPrice: '79226673521066979257578248091',
+    activationPoint: '9',
+    activationType: 0,
+    poolStatus: 0,
+    tokenAFlag: 0,
+    tokenBFlag: 0,
+    collectFeeMode: 1,
+    feeVersion: 1,
+    dynamicFee: false,
+    numberOfPeriod: 0,
+    protocolFeePercent: 20,
+  };
+  const clmm = { status: 0, openTime: '10', feeOn: 0, hasDynamicFee: false, tickSpacing: 10 };
+  const doc = (value: unknown) => `'${JSON.stringify(value)}'::jsonb`;
+  const solana = POOLS + 7;
+  await owner.query(`
+    UPDATE asset.tokens SET fee_category = CASE token_id WHEN 2 THEN 'pegged' WHEN 3 THEN 'mid' ELSE 'low' END,
+      fee_category_at = now() WHERE token_id IN (2, 3, 7);
+    INSERT INTO asset.prices (token_id, price_usd, state, reason, observed_at) VALUES (8, 150.25, 'exact', NULL, now());
+    UPDATE market.pool_state SET fee_ppb = 500000, liquidity = 100123457789012345682 WHERE pool_id IN (1, 2, 3, 4);
+    UPDATE market.pool_state SET fee_ppb = 3000000 WHERE pool_id BETWEEN ${POOLS + 3} AND ${POOLS + 5};
+    UPDATE market.pool_state SET fee_ppb = 500 WHERE pool_id = 5;
+
+    INSERT INTO dex.protocols (slug, name) VALUES ('raydium', 'Raydium');
+    INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue) VALUES
+      (3, 'cpmm', 'svm', 'reserve', 'account', 'lp_token', 'fixed', 'in_reserves'),
+      (2, 'damm-v2', 'svm', 'reserve', 'account', 'nft', 'fixed', 'claimable'),
+      (3, 'clmm', 'svm', 'tick', 'account', 'nft', 'fixed', 'claimable');
+    INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
+      SELECT 3, 'svm', variant_id, 'solana', 'test' FROM dex.variants WHERE variant_id IN (4, 5, 6);
+    INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+        token1_id, fee_kind, fee_ppb, tick_spacing)
+      SELECT 3, v.variant_id, v.family, 'account', d.deployment_id, decode(repeat(ref, 32), 'hex'), 2, 7, 8, 'fixed',
+             2500000, CASE WHEN v.family = 'tick' THEN 10 END
+      FROM (VALUES (4, 'a4'), (5, 'a5'), (6, 'a6')) p (variant, ref)
+      JOIN dex.variants v ON v.variant_id = p.variant JOIN dex.deployments d ON d.variant_id = v.variant_id
+      ORDER BY p.variant;
+    INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id, fee_ppb,
+        spacing, has_hook, price_usd, tvl_usd, liquidity, gaps, as_of, tags)
+      SELECT p.pool_id, 3, v.protocol_id, v.variant_id, 7, 8, 2500000, p.tick_spacing, false, 1, 100, 'active', '{}', now(), '{}'
+      FROM market.pools p JOIN dex.variants v USING (variant_id) WHERE p.pool_id >= ${solana};
+    INSERT INTO market.pool_state (pool_id, block_number, block_time, reserve0, reserve1, sqrt_price, tick, liquidity,
+        fee_ppb, extra) VALUES
+      (${solana}, 9, now(), 604650213815, 175042549503913, NULL, NULL, NULL, 2500000, ${doc(cpmm)}),
+      (${solana + 1}, 9, now(), 5, 5, ${1462447299644076375n << 32n}, NULL, 5521452189216159956757507061128, 1200000, ${doc(damm)}),
+      (${solana + 2}, 9, now(), 5, 5, ${2n ** 96n}, 0, 1000000000000, 400000, ${doc(clmm)});
+    INSERT INTO market.pool_depth (pool_id, grid, block_number, points, state) VALUES
+      (${solana + 2}, 'ticks', 9, '[{"tick": -600, "net": "900000000000"}, {"tick": -30, "net": "100000000000"},
+        {"tick": 50, "net": "-100000000000"}, {"tick": 600, "net": "-900000000000"}]', 'exact');
+
+    INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index, event_index,
+        pool_id, amount0, amount1, sqrt_price, tick, liquidity, fee_ppb, decoder_rev)
+      SELECT 1, now() - i * interval '2 hours', decode(repeat('03', 32), 'hex'), decode(lpad(to_hex(i), 64, '0'), 'hex'),
+             0, 1000 - i, 0, 0, 8, CASE WHEN i % 2 = 0 THEN 1 ELSE -1 END * (i * 7919 % 101 + 1) * ${10n ** 15n}::numeric,
+             CASE WHEN i % 2 = 0 THEN -2 ELSE 2 END * (i * 7919 % 101 + 1) * ${10n ** 15n}::numeric,
+             ${root} + (i * 7919 % 101 - 50) * ${10n ** 26n}::numeric, 8109 + (i * 7919 % 101 - 50) * 17, ${10n ** 18n}::numeric + i,
+             CASE WHEN i % 3 = 0 THEN 700000 END, 1
+      FROM generate_series(1, 70) i;
+    INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index, event_index,
+        pool_id, amount0, amount1, sqrt_price, tick, liquidity, decoder_rev)
+      SELECT 1, now() - interval '40 days', decode(repeat('04', 32), 'hex'), decode(lpad(to_hex(pool_id), 64, '0'), 'hex'),
+             0, 1, 0, 0, pool_id, 1, -1, ${root}, 8109, 5, 1
+      FROM unnest(ARRAY[1, 7, 9]) pool_id;
   `);
 }

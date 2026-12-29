@@ -3,7 +3,7 @@ use invictus_carbon_events::{Int, Ratio};
 
 use super::{
     ReadError,
-    measurement::{decimal, is_decimal},
+    measurement::{Measured, decimal, is_decimal, unavailable},
 };
 
 const MAX_TEXT: usize = 1024;
@@ -82,6 +82,38 @@ pub(super) fn tokens(atoms: &Int, decimals: u8) -> Result<Ratio, ReadError> {
     Ok(Ratio {
         numerator: atoms.clone(),
         denominator: ten(decimals.into())?,
+    })
+}
+
+/// The US dollar worth of an amount in whole tokens, as old as the older of the amount and the price.
+pub(super) fn worth(
+    amount: &Ratio,
+    at: u64,
+    price: &Measured<Ratio>,
+    places: usize,
+) -> Result<Measured<String>, ReadError> {
+    let worth = |price| write(&multiply(amount, price), places);
+    Ok(match price {
+        Measured::Exact { value, observed_at } => Measured::Exact {
+            value: worth(value)?,
+            observed_at: at.min(*observed_at),
+        },
+        Measured::Stale { value, observed_at } => Measured::Stale {
+            value: worth(value)?,
+            observed_at: at.min(*observed_at),
+        },
+        Measured::Unavailable { reason } => unavailable(reason)?,
+    })
+}
+
+/// `amount` in percent of `of`.
+pub(super) fn percent(amount: Int, of: Int) -> Result<Ratio, ReadError> {
+    if of <= Int::ZERO {
+        return Err(ReadError::InvalidOutput);
+    }
+    Ok(Ratio {
+        numerator: amount * 100_u32,
+        denominator: of,
     })
 }
 

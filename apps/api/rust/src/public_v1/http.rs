@@ -70,6 +70,14 @@ impl Problem {
         }
     }
 
+    /// A request that keeps every rule of the contract and still cannot be answered.
+    pub(super) fn unanswerable(title: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            title: title.into(),
+            ..Self::invalid(Vec::new())
+        }
+    }
+
     /// One refusal of what two parts of a request break.
     pub(super) fn and(mut self, other: Self) -> Self {
         self.errors.extend(other.errors);

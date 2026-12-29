@@ -23,7 +23,7 @@ use super::{
     MARKET_STALE_SECONDS, ReadError,
     card::StoredPrice,
     http::{Policy, Problem},
-    measurement::{Freshness, Measured, nonnegative_integer, unavailable},
+    measurement::{Freshness, nonnegative_integer},
     path::{self, StoredPool},
     ratio,
     store::{Param, Statement, parse},
@@ -77,10 +77,8 @@ struct Row {
     reserve0: Option<String>,
     reserve1: Option<String>,
     state_at: Option<i64>,
-    depth_state: Option<String>,
-    depth_reason: Option<String>,
-    grid: Option<String>,
-    points: Value,
+    #[serde(flatten)]
+    depth: Distribution,
     #[serde(flatten)]
     quote: StoredPrice,
 }
@@ -136,19 +134,50 @@ fn is_kept<T>(
             <= MAX_STORED_BYTES
 }
 
-/// The distribution's points of the wanted grid, or why there are none.
-fn points<T: for<'a> Deserialize<'a>>(row: &Row, grid: &str) -> Result<Vec<T>, ReadError> {
-    match row.depth_state.as_deref() {
-        None => Err(none("The distribution is not stored yet")),
-        Some("unavailable") => {
-            Err(none(row.depth_reason.clone().unwrap_or_else(|| {
-                "The distribution is unavailable".to_owned()
-            })))
+/// A pool's row of `market.pool_depth`.
+#[derive(Deserialize)]
+pub(super) struct Distribution {
+    depth_state: Option<String>,
+    depth_reason: Option<String>,
+    grid: Option<String>,
+    points: Value,
+}
+
+impl Distribution {
+    /// The points of the wanted grid, or why there are none.
+    fn points<T: for<'a> Deserialize<'a>>(&self, grid: &str) -> Result<Vec<T>, ReadError> {
+        match self.depth_state.as_deref() {
+            None => Err(none("The distribution is not stored yet")),
+            Some("unavailable") => {
+                Err(none(self.depth_reason.clone().unwrap_or_else(|| {
+                    "The distribution is unavailable".to_owned()
+                })))
+            }
+            Some(_) => Vec::<T>::deserialize(&self.points)
+                .ok()
+                .filter(|_| self.grid.as_deref() == Some(grid))
+                .ok_or_else(unreadable),
         }
-        Some(_) => Vec::<T>::deserialize(&row.points)
-            .ok()
-            .filter(|_| row.grid.as_deref() == Some(grid))
-            .ok_or_else(unreadable),
+    }
+
+    /// The net liquidity of every initialised tick, ascending.
+    pub(super) fn ticks(&self) -> Result<Vec<(i32, i128)>, ReadError> {
+        let points: Vec<TickPoint> = self.points("ticks")?;
+        let kept = is_kept(&points, |point| point.tick, |point| point.net.len(), 18, 46);
+        points
+            .iter()
+            .map(|TickPoint { tick, net }| {
+                // The text of a nonzero integer within ±(2^127 − 1), as the writer spells it.
+                let value: i128 = net.parse().ok()?;
+                ((MIN_TICK..=MAX_TICK).contains(tick)
+                    && value != 0
+                    && value != i128::MIN
+                    && value.to_string() == *net)
+                    .then_some((*tick, value))
+            })
+            .collect::<Option<Vec<_>>>()
+            .filter(|_| kept)
+            .ok_or_else(unreadable)
     }
 }
 
@@ -188,26 +217,11 @@ fn tick_book(row: &Row) -> Result<Book, ReadError> {
     let (Some(root), Some(tick)) = (&row.sqrt_price, row.tick) else {
         return Err(none("The pool state is not stored yet"));
     };
-    let points: Vec<TickPoint> = points(row, "ticks")?;
-    let kept = is_kept(&points, |point| point.tick, |point| point.net.len(), 18, 46);
-    let nets = points
-        .iter()
-        .map(|TickPoint { tick, net }| {
-            // The text of a nonzero integer within ±(2^127 − 1), as the writer spells it.
-            let value: i128 = net.parse().ok()?;
-            ((MIN_TICK..=MAX_TICK).contains(tick)
-                && value != 0
-                && value != i128::MIN
-                && value.to_string() == *net)
-                .then(|| (*tick, Int::from(value)))
-        })
-        .collect::<Option<Vec<_>>>()
-        .filter(|_| kept)
-        .ok_or_else(unreadable)?;
+    let nets = row.depth.ticks()?;
     Ok(Book {
         root: ratio::integer(root)?,
         tick,
-        nets,
+        nets: nets.into_iter().map(|(at, net)| (at, net.into())).collect(),
         spot: None,
     })
 }
@@ -315,7 +329,7 @@ fn bin_grid(row: &Row, decimals: (u8, u8)) -> Result<Grid, ReadError> {
     let (Some(step), Some(active)) = (row.bin_step, row.active_bin_id) else {
         return Err(none("The pool state is not stored yet"));
     };
-    let points: Vec<BinPoint> = points(row, "bins")?;
+    let points: Vec<BinPoint> = row.depth.points("bins")?;
     let values = |point: &BinPoint| point.x.len() + point.y.len();
     let kept = is_kept(&points, |point| point.bin, values, 22, 38);
     let amounts = points
@@ -412,35 +426,14 @@ fn answer(row: &Row, now: i64) -> Result<Value, ReadError> {
             } else {
                 (&bin.amount1, &bin.amount0)
             };
-            let worth = |price: &Ratio| {
-                let base = ratio::multiply(&ratio::tokens(base, base_decimals)?, &spot);
-                let both = ratio::add(&base, &ratio::tokens(held, quote_decimals)?);
-                ratio::write(&ratio::multiply(&both, price), PLACES)
-            };
-            // A value is as old as its oldest input.
-            let value = match &quote {
-                Measured::Exact {
-                    value,
-                    observed_at: at,
-                } => Measured::Exact {
-                    value: worth(value)?,
-                    observed_at: observed_at.min(*at),
-                },
-                Measured::Stale {
-                    value,
-                    observed_at: at,
-                } => Measured::Stale {
-                    value: worth(value)?,
-                    observed_at: observed_at.min(*at),
-                },
-                Measured::Unavailable { reason } => unavailable(reason)?,
-            };
+            let base_worth = ratio::multiply(&ratio::tokens(base, base_decimals)?, &spot);
+            let both = ratio::add(&base_worth, &ratio::tokens(held, quote_decimals)?);
             Ok(json!({
                 "low": ratio::write(&low, PLACES)?,
                 "high": ratio::write(&high, PLACES)?,
                 "base": base.to_string(),
                 "quote": held.to_string(),
-                "valueUsd": value,
+                "valueUsd": ratio::worth(&both, observed_at, &quote, PLACES)?,
             }))
         })
         .collect::<Result<Vec<_>, ReadError>>()?;

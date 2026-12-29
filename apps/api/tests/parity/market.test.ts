@@ -11,7 +11,7 @@ import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
 import { PORTED } from './coverage.ts';
-import { DENSE, DLMM, seed, USDC } from './seed.ts';
+import { CLMM, CPMM, DAMM, DENSE, DLMM, seed, USDC } from './seed.ts';
 import { type Answer, askRust, askTypeScript, startRust } from './servers.ts';
 
 let database: TestDatabase;
@@ -94,6 +94,12 @@ const pool = (tail: string, key = `0x${'2'.padStart(40, '0')}`) => `/v1/pools/ba
 const reserve = (tail: string, byte: string) => `/v1/pools/base/uniswap/v2/base/0x${byte.repeat(20)}${tail}`;
 const tick = (tail: string, n: number) => pool(tail, `0x${n.toString(16).padStart(40, '0')}`);
 const dlmm = (tail: string) => `/v1/pools/solana/meteora/dlmm/solana/${DLMM}${tail}`;
+
+const range = (tail: string, n: number) => tick(`/range-estimate${tail}`, n);
+const swap = (tail: string, n = 1) => tick(`/swap-quote${tail}`, n);
+const solana = (tail: string, variant: string, key: string) =>
+  `/v1/pools/solana/${variant}/solana/${key}/swap-quote${tail}`;
+const BAND = 'low=400000000000&high=500000000000';
 
 /** What is asked of each ported operation, and the status both must answer with. */
 const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: number][]> = {
@@ -253,12 +259,114 @@ const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: num
     [pool('', `0x${'77'.repeat(20)}`), 404],
     [pool('', 'nope'), 404],
   ],
+  estimatePoolRange: [
+    ...[1, 3, 5].map((days) => [range(`?${BAND}&lookbackDays=${days}`, 8), 200] as [string, number]),
+    [range('?low=430000000000.5&high=450000000000&lookbackDays=5', 8), 200],
+    [range('?low=1&high=2&lookbackDays=5', 8), 200],
+    [range('?low=0.000001&high=99999999999999999999&lookbackDays=5', 8), 200],
+    [range(`?${BAND}&lookbackDays=6`, 8), 200],
+    [range(`?${BAND}`, 1), 200],
+    [range(`?${BAND}`, 7), 200],
+    [range(`?${BAND}`, 9), 200],
+    [range(`?${BAND}&lookbackDays=31`, 9), 200],
+    [range(`?${BAND}`, 10), 200],
+    [range('?low=2&high=2', 8), 400],
+    [range('?low=0&high=2', 8), 400],
+    [range('?low=-1&high=2', 8), 400],
+    [range('?low=1&high=1000000000000000000000000000000000000000000000000000000000000000', 8), 400],
+    [range('', 8), 400],
+    [range('?low=1e5&high=&lookbackDays=0', 8), 400],
+    [range(`?low=${'1'.repeat(81)}&high=x${'1'.repeat(81)}&lookbackDays=91`, 8), 400],
+    [range('?low=1&low=2&high=3', 8), 400],
+    [pool(`/range-estimate?${BAND}`, `0x${'99'.repeat(20)}`), 503],
+    [reserve(`/range-estimate?${BAND}`, 'd1'), 503],
+    [dlmm(`/range-estimate?${BAND}`), 503],
+    [pool(`/range-estimate?${BAND}`, `0x${'77'.repeat(20)}`), 404],
+  ],
+  quoteSwap: [
+    ...['base', 'quote'].flatMap((sell) =>
+      ['1000', '1000000000000000', '123456789012345678'].flatMap((amount) => [
+        [swap(`?sell=${sell}&amount=${amount}`), 200] as [string, number],
+        // A thousandth of a trillionth of the 18-decimal token buys less than one unit of the 6-decimal one.
+        [
+          reserve(`/swap-quote?sell=${sell}&amount=${amount}`, 'd1'),
+          sell === 'quote' && amount === '1000' ? 400 : 200,
+        ] as [string, number],
+      ]),
+    ),
+    ...['base', 'quote'].flatMap((sell) =>
+      ['100000', '123456789'].flatMap((amount) =>
+        [
+          ['raydium/cpmm', CPMM],
+          ['meteora/damm-v2', DAMM],
+          ['raydium/clmm', CLMM],
+        ].map(
+          ([variant, key]) =>
+            [solana(`?sell=${sell}&amount=${amount}`, variant as string, key as string), 200] as [string, number],
+        ),
+      ),
+    ),
+    [swap('?amount=1000000&slippage=0.25&speed=turbo'), 200],
+    [swap('?amount=1000000&slippage=100'), 200],
+    [swap('?amount=1000000&slippage=0'), 200],
+    [swap('?amount=1000000&slippage=auto&counter=quote'), 200],
+    [swap('?amount=1'), 400],
+    [swap('?amount=0'), 400],
+    [swap(`?amount=${2n ** 256n - 1n}`), 503],
+    [swap(`?amount=${2n ** 256n}`), 400],
+    [swap('?amount=01'), 400],
+    [swap(`?amount=${'9'.repeat(79)}`), 400],
+    [swap(''), 400],
+    [swap('?amount=1&amount=2&sell=both&pay=&receive=a&counter=x&slippage=lots&speed=slow'), 400],
+    [swap('?amount=5&slippage=1&slippage=2'), 400],
+    [swap(`?amount=5&slippage=x${'1'.repeat(81)}`), 400],
+    [swap('?amount=5&pay=USDC'), 400],
+    [swap('?amount=5&receive=USDC'), 400],
+    [swap('?amount=5&counter=native'), 400],
+    [swap('?amount=1000000', 2), 200],
+    ...[3, 4, 5, 6].map((n) => [swap('?amount=1000000', n), 503] as [string, number]),
+    [reserve('/swap-quote?sell=base&amount=1', 'd1'), 200],
+    [reserve('/swap-quote?amount=1000', 'd2'), 503],
+    [reserve('/swap-quote?amount=1000', 'd3'), 503],
+    [reserve('/swap-quote?amount=1000', 'd4'), 404],
+    [dlmm('/swap-quote?amount=1000'), 503],
+    [solana('?amount=1', 'raydium/cpmm', CPMM), 503],
+    [solana('?amount=0', 'raydium/cpmm', CPMM), 400],
+    [solana(`?amount=${2n ** 64n}`, 'raydium/cpmm', CPMM), 503],
+    [solana(`?amount=${2n ** 63n}`, 'raydium/clmm', CLMM), 503],
+    [solana(`?amount=${2n ** 63n}`, 'meteora/damm-v2', DAMM), 200],
+    [solana(`?sell=base&amount=${2n ** 64n}`, 'meteora/damm-v2', DAMM), 503],
+    [pool('/swap-quote?amount=5', `0x${'77'.repeat(20)}`), 404],
+    ['/v1/pools/optimism/uniswap/v3/base/0x1/swap-quote?amount=x', 400],
+  ],
 };
 
 describe.each(Object.entries(CASES))('%s', (_id, cases) => {
   it.each(cases)('%s answers %i the same', async (path, status) => {
     await same(path, status);
   });
+});
+
+it('compares figures of a replayed range, not only refusals', async () => {
+  const { body } = await askRust(rust.port, range(`?${BAND}&lookbackDays=5`, 8));
+  const { inRangePercent, feeAprPercent, versusHoldPercent } = body as Record<
+    string,
+    { status: string; value: string }
+  >;
+  for (const figure of [inRangePercent, feeAprPercent, versusHoldPercent]) {
+    expect(figure).toMatchObject({ status: 'exact' });
+    expect(Number(figure?.value), JSON.stringify(body)).not.toBe(0);
+  }
+});
+
+it('refuses a slippage that would raise the minimum above the output or below zero', async () => {
+  for (const slippage of ['-1', '100.01']) {
+    const answered = await askRust(rust.port, swap(`?amount=1000000&slippage=${slippage}`));
+    expect(answered, slippage).toMatchObject({
+      status: 400,
+      body: { code: 'invalid_input', title: 'The slippage must be between 0 and 100 percent' },
+    });
+  }
 });
 
 describe('the shared layer', () => {

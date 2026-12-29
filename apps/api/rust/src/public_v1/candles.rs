@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use axum::{
     extract::{Path, RawQuery, State, rejection::PathRejection},
     http::HeaderMap,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use invictus_carbon_events::{Int, Ratio, tick::sqrt_price_to_price};
 use serde::Deserialize;
@@ -13,10 +13,10 @@ use serde_json::{Value, json};
 
 use super::{
     ReadError,
-    http::{Policy, Problem, cached},
+    http::{Policy, Problem},
     input::{Input, SAFE_INTEGER},
     measurement::{Measured, nonnegative_integer, unavailable},
-    path::{PoolPath, StoredPool},
+    path::{self, StoredPool},
     ratio,
     store::{Param, Statement, parse},
     unix_seconds,
@@ -41,11 +41,11 @@ pub(super) const INTERVALS: [(&str, i64); 11] = [
     ("4h", 14_400),
     ("1d", 86_400),
 ];
-const DAY: i64 = 86_400;
+pub(super) const DAY: i64 = 86_400;
 const HOUR: i64 = 3_600;
 const PLACES: usize = 18; // The default of `api.market.candlePlaces`.
-const MAX_SWAPS: usize = 50_000; // The default of `api.market.secondsMaxSwaps`.
-const SWAP_DAYS: i64 = 30; // The default of `api.market.swapDays`.
+pub(super) const MAX_SWAPS: usize = 50_000; // The default of `api.market.secondsMaxSwaps`.
+pub(super) const SWAP_DAYS: i64 = 30; // The default of `api.market.swapDays`.
 
 const COLUMNS: &str = "
 extract(epoch FROM bucket)::bigint AS bucket, basis, coverage, open::text, high::text, low::text, close::text,
@@ -509,8 +509,8 @@ fn page(
     }))
 }
 
-async fn read(state: &super::State, pool: &StoredPool, query: &Query) -> Result<Value, ReadError> {
-    let Query { length, .. } = *query;
+async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Value, ReadError> {
+    let Query { length, .. } = query;
     let seconds = length < 60;
     let source = source(query.interval, length);
     let now = unix_seconds()?;
@@ -602,7 +602,7 @@ async fn read(state: &super::State, pool: &StoredPool, query: &Query) -> Result<
         earliest,
         now,
     };
-    page(query, &side, &window, &buckets, &ranges)
+    page(&query, &side, &window, &buckets, &ranges)
 }
 
 pub(super) async fn handle(
@@ -611,18 +611,8 @@ pub(super) async fn handle(
     RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    let (path, query) = (PoolPath::parse(path), parse_query(raw.as_deref()));
-    let ((path, path_input), (query, query_input)) = match (path, query) {
-        (Ok(path), Ok(query)) => (path, query),
-        (Err(first), Err(second)) => return first.and(second).into_response(),
-        (Err(problem), _) | (_, Err(problem)) => return problem.into_response(),
-    };
-    let input = json!({"path": path_input, "query": query_input});
-    let answer = async {
-        let pool = path.find(&state.store).await?;
-        read(&state, &pool, &query).await
-    };
-    cached(&state.cache, &headers, POLICY, &input, answer).await
+    let query = parse_query(raw.as_deref());
+    path::answer_query(state, path, query, &headers, POLICY, read).await
 }
 
 #[cfg(test)]

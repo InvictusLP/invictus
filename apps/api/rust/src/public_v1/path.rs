@@ -60,6 +60,29 @@ pub(super) async fn answer<F: Future<Output = Result<Value, ReadError>>>(
     cached(&cache, headers, policy, &input, build).await
 }
 
+/// `answer`, for an operation that also takes a query.
+pub(super) async fn answer_query<Q, F: Future<Output = Result<Value, ReadError>>>(
+    state: State,
+    path: Result<Path<HashMap<String, String>>, PathRejection>,
+    query: Result<(Q, Value), Problem>,
+    headers: &HeaderMap,
+    policy: Policy,
+    read: impl FnOnce(State, StoredPool, Q) -> F,
+) -> Response {
+    let ((path, path_input), (query, query_input)) = match (PoolPath::parse(path), query) {
+        (Ok(path), Ok(query)) => (path, query),
+        (Err(first), Err(second)) => return first.and(second).into_response(),
+        (Err(problem), _) | (_, Err(problem)) => return problem.into_response(),
+    };
+    let input = json!({"path": path_input, "query": query_input});
+    let cache = Arc::clone(&state.cache);
+    let build = async {
+        let pool = path.find(&state.store).await?;
+        read(state, pool, query).await
+    };
+    cached(&cache, headers, policy, &input, build).await
+}
+
 pub(super) struct PoolPath {
     slug: &'static str,
     chain: &'static str,

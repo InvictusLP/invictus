@@ -2,15 +2,19 @@
 //! the refusal with the code and message the contract's own schemas give, and the parsed input has its defaults filled.
 use std::{borrow::Cow, collections::BTreeMap};
 
+use invictus_carbon_events::Int;
 use serde_json::{Map, Value};
 
 use super::{
     CHAINS,
     http::{Issue, MAX_ERRORS, Problem},
+    measurement::is_decimal,
+    ratio,
 };
 
 const MAX_QUERY_BYTES: usize = 8_192;
 const MAX_LIST: usize = 32;
+const MAX_DECIMAL: usize = 80;
 /// `Number.MAX_SAFE_INTEGER`
 pub(super) const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
@@ -130,6 +134,66 @@ impl Input {
     fn take(&mut self, name: &str) -> Option<Vec<String>> {
         self.names.retain(|given| given != name);
         self.given.remove(name)
+    }
+
+    /// The one text of a field the contract requires.
+    fn required(&mut self, name: &str) -> Option<String> {
+        if self.given.contains_key(name) {
+            return self.one(name, "string");
+        }
+        let message = "Invalid input: expected string, received undefined";
+        self.refuse(name, "invalid_type", message);
+        None
+    }
+
+    /// Required exact decimal text.
+    pub(super) fn decimal(&mut self, name: &str) -> Option<String> {
+        let value = self.required(name)?;
+        let long = length(&value) > MAX_DECIMAL;
+        if long {
+            let message = format!("Too big: expected string to have <={MAX_DECIMAL} characters");
+            self.refuse(name, "too_big", message);
+        }
+        if !is_decimal(&value) {
+            self.refuse(name, "invalid_format", "not a decimal string");
+        } else if !long {
+            self.parsed.insert(name.to_owned(), value.clone().into());
+            return Some(value);
+        }
+        None
+    }
+
+    /// A required token amount in base units, a uint256 as integer text.
+    pub(super) fn units(&mut self, name: &str) -> Option<Int> {
+        let text = self.required(name)?;
+        let shaped = matches!(text.as_bytes(), [b'0'] | [b'1'..=b'9', ..])
+            && text.len() <= 78
+            && text.bytes().all(|b| b.is_ascii_digit());
+        let value = Some(&text)
+            .filter(|_| shaped)
+            .and_then(|text| ratio::units(text).ok());
+        if !shaped {
+            self.refuse(name, "invalid_format", "not base units");
+        }
+        if value.is_none() {
+            self.refuse(name, "custom", "exceeds uint256");
+        } else {
+            self.parsed.insert(name.to_owned(), text.into());
+        }
+        value
+    }
+
+    /// `auto`, the default, as `None`; else a percent as exact decimal text.
+    pub(super) fn slippage(&mut self, name: &str) -> Option<String> {
+        match self.given.get(name).map(Vec::as_slice) {
+            Some([one]) if one != "auto" => return self.decimal(name),
+            Some([_, _, ..]) => self.refuse(name, "invalid_union", "Invalid input"),
+            _ => {
+                self.parsed.insert(name.to_owned(), "auto".into());
+            }
+        }
+        self.take(name);
+        None
     }
 
     /// The one text given for `name`; a repeated name is a list, which no field of the contract takes.
