@@ -1,0 +1,357 @@
+// Run the entire script through the shared build gate. Only the two new
+// Testcontainer databases are passed to writers. No local stack is consulted.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+import { isDeepStrictEqual } from 'node:util';
+import { livePort } from '@invictus/data';
+import { startCheckpoint, upsertPoolStates } from '@invictus/db';
+import { startPostgres } from '@invictus/db/tests';
+import { fromBase58, raydium } from '@invictus/protocols';
+import { raydiumClmmPool } from '@invictus/protocols/tests';
+import { RedisContainer } from '@testcontainers/redis';
+import { Redis } from 'ioredis';
+import { sql } from 'kysely';
+import { createDepthRefresh } from '../../src/chains/solana/depth.ts';
+import { loadSolanaDeployments, registerSolanaPools } from '../../src/chains/solana/register.ts';
+import { poolState } from '../../src/chains/solana/state.ts';
+import { writeSolanaSwaps } from '../../src/chains/solana/store.ts';
+import { emptyDraft } from '../../src/engine/define.ts';
+import { createBatchContext } from '../../src/engine/indexing/context.ts';
+import { createDecoder } from '../../src/engine/indexing/decode.ts';
+import { dispatch } from '../../src/engine/indexing/dispatch.ts';
+import { reconcileLive } from '../../src/engine/publish/reconcile.ts';
+import { publishSwapsAndCandles } from '../../src/engine/publish/swaps.ts';
+import { publishWarm } from '../../src/engine/publish/warm.ts';
+import { takeCheckpoint } from '../../src/engine/runtime/lease.ts';
+import { flush } from '../../src/engine/store/flush.ts';
+import { loadDeployments, registerCreated } from '../../src/engine/store/register.ts';
+import { rollback } from '../../src/engine/store/rollback.ts';
+import { v3Variant } from '../../src/protocols/uniswap/v3.ts';
+import { v4Variant } from '../../src/protocols/uniswap/v4.ts';
+import { CHAIN_NO, createTestDatabase } from '../../tests/integration/database.ts';
+import { liquidityAt, outputOf, POOLS, swapAt } from '../../tests/integration/fixtures.ts';
+
+const archive = JSON.parse(
+  readFileSync(new URL('../../../../packages/db/tests/fixtures/robinhood-swaps.json', import.meta.url), 'utf8'),
+);
+const keyOf = ({ variant, log }) => (variant === 'v3' ? log.address : `${log.address}:${log.topics[1]}`);
+const pools = [...new Set(archive.map(keyOf))];
+// The integration database supplies test scales and a pair. The observations
+// supply every log, timestamp, pool reference and event identity.
+async function seed(owner) {
+  for (const pool of pools.slice(1)) {
+    const ref = Buffer.from(pool.split(':')[1].slice(2), 'hex');
+    await sql`INSERT INTO market.pools(chain_no,variant_id,family,pool_model,deployment_id,pool_ref,pair_id,
+      token0_id,token1_id,fee_kind,tick_spacing)
+      VALUES (${CHAIN_NO},2,'tick','singleton',2,${ref},1,1,2,'dynamic',60)`.execute(owner);
+  }
+}
+function recorded() {
+  const drafts = new Map(pools.map((pool) => [pool, emptyDraft()]));
+  const batch = createBatchContext('eip155:4663', drafts);
+  for (const row of archive) {
+    const { variant, log } = row;
+    const source = variant === 'v3' ? 'Pool' : 'PoolManager';
+    const spec = variant === 'v3' ? v3Variant : v4Variant;
+    const decode = createDecoder(`uniswap/${variant}`, new Map(Object.entries(spec.sources)));
+    const event = decode(log, source, log.blockTimestamp * 1000);
+    if (!event.args) throw Error('Undecodable recorded log');
+    dispatch([event], () => ({ pool: keyOf(row), handler: spec.handlers[event.key] }), batch);
+  }
+  const output = batch.output();
+  if (output.swaps.length !== archive.length) throw Error('Dropped recorded log');
+  return output;
+}
+const container = await startPostgres();
+async function withCache(run) {
+  const image = /^\s+image:\s*(redis:\S+)\s*$/m.exec(
+    readFileSync(new URL('../../../../infra/compose/compose-base.yaml', import.meta.url), 'utf8'),
+  )?.[1];
+  if (!image) throw Error('Missing Redis image');
+  const server = await new RedisContainer(image).start();
+  try {
+    const redis = new Redis(server.getConnectionUrl(), { maxRetriesPerRequest: 1 });
+    try {
+      await run(redis, server.getMappedPort(6379));
+      const keys = (await redis.keys('local:*')).sort();
+      const values = {};
+      for (const key of keys) {
+        if (key.startsWith('local:swaps:')) {
+          values[key] = (await redis.xrange(key, '-', '+')).map(([id, [field, row]]) => [id, field, JSON.parse(row)]);
+        } else {
+          const value = await redis.hgetall(key);
+          if (value.json) value.json = JSON.parse(value.json);
+          values[key] = value;
+        }
+      }
+      if (!values['local:pool:1'] || values['local:swaps:1']?.length !== 2 || !values['local:candle:1:1m'])
+        throw Error('Missing reconciled values');
+      return values;
+    } finally {
+      redis.disconnect();
+    }
+  } finally {
+    await server.stop();
+  }
+}
+async function reference(db, redis) {
+  const key = { chainNo: CHAIN_NO, dataset: 'swaps', scope: '' };
+  await startCheckpoint(db, key);
+  await takeCheckpoint(db, key);
+  const start = await takeCheckpoint(db, key);
+  const first = swapAt(POOLS[0], 1800000030, 1, 1n << 96n, 10n);
+  const second = swapAt(POOLS[0], 1800000050, 2, 2n << 96n, 20n);
+  const older = swapAt(POOLS[0], 1799999800, 3, 3n << 96n, 30n);
+  const changes = [
+    liquidityAt(POOLS[0], first.event.block, 0, -60, 60, 20n),
+    liquidityAt(POOLS[0], second.event.block, 1, -60, 60, -10n),
+  ];
+  const deployments = await loadDeployments(db, CHAIN_NO);
+  const [emitter] = [...deployments].find(([, d]) => d.variant === 'v3');
+  const token = (byte) => ({ kind: 'address', value: '0x' + byte.repeat(20) });
+  const registration = {
+    pool: POOLS[1],
+    event: { ...older.event, emitter },
+    info: { token0: token('33'), token1: token('44'), tickSpacing: 60, feePpb: 3000000n },
+  };
+  for (const expected of [1, 0]) {
+    const result = await registerCreated(db, 'eip155:4663', CHAIN_NO, deployments, [registration]);
+    if (result.registered !== expected) throw Error('Unexpected registration result');
+  }
+  const point = ({ event }) => ({ block: BigInt(event.block), hash: Buffer.from(event.blockHash.slice(2), 'hex') });
+  const directory = new Map([[POOLS[0], { poolId: '1', decimals0: 18, decimals1: 6 }]]);
+  const base = { db, chainNo: CHAIN_NO, directory };
+  const recordedDirectory = new Map(
+    pools.map((key, i) => [key, { poolId: String(i + 2), decimals0: 18, decimals1: 6 }]),
+  );
+  const output = recorded();
+  await flush({
+    ...base,
+    directory: recordedDirectory,
+    expect: start.revision,
+    tip: point(output.swaps.at(-1)),
+    forkBound: 64,
+    output,
+  });
+  const port = livePort(redis);
+  const bounds = { length: 100, ttlSeconds: 600 };
+  const batch = outputOf([older, first, second], changes);
+  for (const expect of [start.revision + 1n, start.revision + 2n]) {
+    const flushed = await flush({
+      ...base,
+      expect,
+      tip: point(second),
+      forkBound: 64,
+      output: batch,
+    });
+    await publishWarm(port, 'local', directory, batch.touched, 2);
+    await publishSwapsAndCandles(port, 'local', directory, batch, flushed.candles, bounds, 2);
+  }
+  await rollback({ ...base, expect: start.revision + 3n, to: point(first) });
+  await reconcileLive({ ...base, port, env: 'local', tip: point(first).block, window: 64, bounds, concurrency: 2 });
+}
+async function compare(a, b) {
+  let differences = 0;
+  const wallClock = new Set([
+    'network.checkpoints.updated_at',
+    'market.pools.created_at',
+    'market.pairs.decided_at',
+    'asset.tokens.created_at',
+    'system.outbox.created_at',
+  ]);
+  for (const table of [
+    'network.checkpoints',
+    'network.reorgs',
+    'dex.hooks',
+    'market.pools',
+    'market.pairs',
+    'asset.tokens',
+    'market.swaps',
+    'market.pool_state',
+    'market.pool_reserves',
+    'market.pool_days',
+    'market.candles_ltf',
+    'market.candles_htf',
+    'market.candle_coverage',
+    'market.pool_depth_changes',
+    'market.pool_depth',
+    'market.pool_invalidations',
+    'system.outbox',
+  ]) {
+    const rows = async (db) =>
+      (
+        await sql`SELECT to_jsonb(r)::text AS row FROM ${sql.table(table)} r
+          ORDER BY (to_jsonb(r)-'updated_at'-'created_at'-'decided_at')::text`.execute(db)
+      ).rows.map((r) => JSON.parse(r.row, (_k, v, ctx) => (typeof v === 'number' ? { number: ctx.source } : v)));
+    const [left, right] = await Promise.all([rows(a), rows(b)]);
+    for (let i = 0; i < Math.max(left.length, right.length); i++) {
+      for (const key of new Set([...Object.keys(left[i] ?? {}), ...Object.keys(right[i] ?? {})])) {
+        if (!isDeepStrictEqual(left[i]?.[key], right[i]?.[key])) {
+          // Column default now() is evaluated on independent database clocks.
+          if (wallClock.has(`${table}.${key}`) && left[i]?.[key] && right[i]?.[key]) {
+            console.log(table, i, key, 'database clock differs');
+            continue;
+          }
+          console.error(table, i, key, left[i]?.[key], right[i]?.[key]);
+          differences++;
+        }
+      }
+    }
+    console.log(table, left.length, right.length);
+  }
+  if (differences) throw new Error(`${differences} field differences`);
+}
+function runRust(test, url, port) {
+  execFileSync(
+    'cargo',
+    [
+      'test',
+      '--locked',
+      '-p',
+      'invictus-indexer',
+      '--features',
+      'live-store',
+      '--test',
+      'postgres',
+      '--',
+      '--ignored',
+      '--exact',
+      test,
+    ],
+    {
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        CARGO_BUILD_JOBS: '2',
+        INDEXER_TEST_CONTAINER: url,
+        INDEXER_REDIS_CONTAINER_PORT: String(port),
+      },
+    },
+  );
+}
+const solana = 8;
+async function program(owner) {
+  const address = Buffer.from(fromBase58(raydiumClmmPool.owner));
+  await owner.transaction().execute(async (trx) => {
+    await sql`INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms)
+        VALUES (${solana},'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','solana','svm','Solana',1,1,1000)`.execute(trx);
+    await sql`INSERT INTO dex.protocols(slug,name) VALUES ('raydium','Raydium')`.execute(trx);
+    await sql`INSERT INTO dex.variants(protocol_id,slug,vm,family,pool_model,position_model,fee_kind,fees_accrue,has_hooks)
+        VALUES (2,'clmm','svm','tick','account','nft','fixed','claimable',false)`.execute(trx);
+    await sql`INSERT INTO dex.deployments(chain_no,vm,variant_id,slug,official_source)
+        VALUES (${solana},'svm',3,'raydium-clmm','test')`.execute(trx);
+    await sql`INSERT INTO dex.contracts(deployment_id,role,vm,address) VALUES (3,'program','svm',${address})`.execute(
+      trx,
+    );
+  });
+}
+async function finalized() {
+  const open = () => createTestDatabase(container.url, []);
+  const ts = await open();
+  try {
+    const rust = await open();
+    try {
+      if (ts.url === rust.url) throw Error('Expected isolated databases');
+      const vectors = JSON.parse(readFileSync(new URL('./fixtures/swaps.json', import.meta.url), 'utf8'));
+      const { pool, normal } = vectors.find((v) => v.pool.variant === 'clmm');
+      const record = normal.swaps[0];
+      const swap = { ...record, blockHash: Buffer.alloc(32, 9), timeMs: 1700000001000 };
+      for (const key of ['sqrtPrice', 'amount0', 'amount1', 'liquidity', 'feePpb', 'reserve0', 'reserve1']) {
+        if (swap[key] !== null) swap[key] = BigInt(swap[key]);
+      }
+      const db = ts.indexer;
+      for (const { owner } of [ts, rust]) await program(owner);
+      const decoded = raydium.decodeClmmPool(raydiumClmmPool, raydiumClmmPool.owner);
+      if (!decoded.ok) throw Error('Invalid CLMM fixture');
+      const { tokenMint0, tokenMint1 } = decoded.pool;
+      const mint = { owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', lamports: 1n, data: new Uint8Array(82) };
+      const registration = {
+        address: pool.address,
+        pool: raydiumClmmPool,
+        mints: new Map([
+          [tokenMint0, mint],
+          [tokenMint1, mint],
+        ]),
+        slot: 1,
+        observedAt: new Date(0),
+      };
+      const deployments = await loadSolanaDeployments(db, solana);
+      for (const expected of [1, 0]) {
+        const result = await registerSolanaPools(db, solana, deployments, [registration]);
+        if (result.registered !== expected || result.refused.length) throw Error('CLMM registration failed');
+      }
+      runRust('registered', rust.url);
+      for (const { owner } of [ts, rust]) {
+        await sql`UPDATE asset.tokens SET decimals=CASE WHEN address=${Buffer.from(fromBase58(tokenMint0))} THEN 9 ELSE 6 END WHERE chain_no=${solana}`.execute(
+          owner,
+        );
+      }
+      await startCheckpoint(db, { chainNo: solana, dataset: 'swaps', scope: pool.address });
+      const directory = new Map([[pool.address, { poolId: '1', decimals0: 9, decimals1: 6 }]]);
+      for (const expect of [0n, 1n]) {
+        await writeSolanaSwaps({
+          db,
+          chainNo: solana,
+          pool: pool.address,
+          expect,
+          advance: { signature: swap.signature, slot: swap.slot },
+          directory,
+          swaps: [swap],
+        });
+      }
+      const slot = 466547986;
+      const now = () => 1794096000000;
+      const state = poolState({ poolId: 1n, slot, observedAt: new Date(now()), pool: raydiumClmmPool });
+      if (!state.ok) throw Error('Cannot read CLMM state');
+      await upsertPoolStates(db, [state.row]);
+      const reasons = [];
+      const refresh = createDepthRefresh({
+        db,
+        read: async () => [null],
+        settings: () => ({ depthRefreshMs: 60000, depthMaxArrays: 1 }),
+        now,
+        report: (_pool, reason) => reasons.push(reason),
+      });
+      await refresh([{ variant: 'clmm', key: pool.address, poolId: '1', slot, account: raydiumClmmPool }]);
+      if (!isDeepStrictEqual(reasons, ['extension-missing'])) throw Error('Unexpected CLMM depth');
+      runRust('finalized', rust.url);
+      await compare(ts.owner, rust.owner);
+    } finally {
+      await rust.close();
+    }
+  } finally {
+    await ts.close();
+  }
+}
+try {
+  await finalized();
+  const refs = [POOLS[0], pools[0]].map((s) => Buffer.from(s.slice(2), 'hex'));
+  const ts = await createTestDatabase(container.url, refs);
+  try {
+    const rust = await createTestDatabase(container.url, refs);
+    try {
+      if (ts.url === rust.url) throw new Error('Expected isolated databases');
+      await seed(ts.owner);
+      await seed(rust.owner);
+      const referenceCache = await withCache((redis) => reference(ts.indexer, redis));
+      const rustCache = await withCache((_redis, port) => {
+        runRust('transaction', rust.url, port);
+      });
+      await compare(ts.owner, rust.owner);
+      for (const key of new Set([...Object.keys(referenceCache), ...Object.keys(rustCache)])) {
+        if (!isDeepStrictEqual(referenceCache[key], rustCache[key])) {
+          console.error(key, referenceCache[key], rustCache[key]);
+          throw Error('Reconciled cache differs');
+        }
+      }
+      console.log('Reconciled Redis keys matched', Object.keys(rustCache).length);
+    } finally {
+      await rust.close();
+    }
+  } finally {
+    await ts.close();
+  }
+} finally {
+  await container.stop();
+}

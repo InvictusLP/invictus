@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "backoffMinMs": 1000,
+    "backoffMaxMs": 60000,
+    "backoffFactor": 3,
+    "healthyMs": 600000,
+    "crashLimit": 5,
+    "crashWindowMs": 600000,
+    "drainTimeoutMs": 20000,
+    "leaseTtlMs": 15000,
+    "leaseRenewMs": 5000,
+    "leaseStopMs": 10000
+  },
+  "rows": [
+    { "draw": 0, "durations": [0, 0, 0, 0, 0], "waits": [1000, 1000, 1000, 1000, null], "result": "halted" },
+    {
+      "draw": 0.9999999,
+      "durations": [30000, 30000, 30000, 30000, 600000, 1000],
+      "waits": [2999, 8996, 26987, 60000, 2999, 8996],
+      "result": "stopped"
+    },
+    {
+      "draw": 0.5,
+      "durations": [150000, 150000, 150000, 150000, 150000, 150000, 150000],
+      "waits": [2000, 3500, 5750, 9125, 14187, 21780, 33170],
+      "result": "stopped"
+    },
+    {
+      "draw": 0.9999999,
+      "durations": [155000, 155000, 155000, 155000, 155000, 155000, 155000],
+      "waits": [2999, 8996, 26987, 60000, 60000, 60000, 60000],
+      "result": "stopped"
+    }
+  ]
+}

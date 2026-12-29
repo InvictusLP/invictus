@@ -1,0 +1,17 @@
+WITH inserted AS (
+ INSERT INTO market.swaps
+ SELECT incoming.* FROM jsonb_populate_recordset(NULL::market.swaps, (
+   SELECT jsonb_agg(j||jsonb_build_object('block_time',
+     timestamptz 'epoch'+(j->>'ms')::bigint*interval '1 millisecond') ORDER BY i)
+   FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY input(j,i))) incoming
+ WHERE NOT EXISTS (
+ SELECT 1 FROM market.swaps stored WHERE stored.chain_no=incoming.chain_no AND stored.block_time=incoming.block_time
+ AND stored.block_hash=incoming.block_hash AND stored.tx_hash=incoming.tx_hash
+ AND stored.event_ordinal=0 AND stored.event_index=incoming.event_index)
+ ON CONFLICT DO NOTHING RETURNING pool_id,block_number,block_time
+), emitted AS (
+ INSERT INTO system.outbox(topic,key,payload)
+ SELECT 'swap',pool_id::text||'/'||block_number::text,
+ jsonb_build_object('poolId',pool_id::text,'blockNumber',block_number::text) FROM inserted
+)
+SELECT DISTINCT pool_id, floor(extract(epoch FROM block_time))::bigint AS seconds FROM inserted

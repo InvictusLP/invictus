@@ -17,3 +17,13 @@ for (let head = 2; head <= 7; head++) {
   }
 }
 writeFileSync(new URL('forks.jsonl', import.meta.url), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+
+// Optional parity suites keep the quick fork generator usable on its own.
+if (process.argv[2] === 'live') {
+  await import('./live.mjs');
+  await import('./accounts.mjs');
+  await import('./restarts.mjs');
+  await import('./adapters.mjs');
+  await import('./simulator.mjs');
+}
+if (process.argv[2] === 'postgres') await import('../postgres.mjs');
