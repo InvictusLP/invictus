@@ -16,6 +16,7 @@ let pending = [],
   failAck = false,
   setup = true;
 let send = async () => [200, { ok: true, result: { message_id: 70 } }];
+const stopped = [];
 let last;
 let tooOld = false;
 let tapped;
@@ -27,8 +28,12 @@ const api = await listen(async (req, res, body) => {
     return answer(res, 200, { items: pending, nextCursor: null });
   }
   if (req.url === '/v1/telegram/unreachable') {
-    assert.equal(req.headers['x-telegram-user'], '8');
-    assert.match(req.headers['idempotency-key'], /^unreachable-delivery-[23]$/);
+    const key = req.headers['idempotency-key'];
+    const item = pending.find((delivery) => `unreachable-${delivery.id}` === key);
+    assert(item, 'Unreachable event must identify a pending delivery');
+    assert.equal(req.method, 'POST');
+    assert.equal(req.headers['x-telegram-user'], item.telegramUser);
+    stopped.push(key);
     return answer(res, 204);
   }
   if (req.url.endsWith('/ack')) {
@@ -247,6 +252,7 @@ try {
   release();
   assert.equal((await app.done)[0], 0);
   assert.equal(acks.at(-1), 'delivery-5');
+  assert.deepEqual(stopped, ['unreachable-delivery-2', 'unreachable-delivery-3', 'unreachable-delivery-6']);
   for (const value of [bot, token, secret, 'ETH & USDC']) assert(!app.log().includes(value));
   console.log('Bot API golden screens, callbacks, limits, delivery retries and shutdown passed');
 } finally {
