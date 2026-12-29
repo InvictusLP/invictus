@@ -1,7 +1,7 @@
 //! One bounded due page. Every group has two calls. A damaged group cannot poison a sibling.
 use super::*;
 use alloy_primitives::U256;
-use invictus_carbon_events::{Int, tick};
+use invictus_protocols::{Int, tick};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;

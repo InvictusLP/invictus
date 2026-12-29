@@ -1,5 +1,5 @@
 //! The Solana programs' swaps against the TypeScript package's, which is held to swaps the programs executed.
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int, Result,
     meteora::damm,
     raydium::{clmm, cpmm},

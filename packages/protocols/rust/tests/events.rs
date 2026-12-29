@@ -1,6 +1,6 @@
 use alloy_dyn_abi::DynSolValue as V;
 use alloy_primitives::{I256, hex};
-use invictus_carbon_events::evm::REGISTRY;
+use invictus_protocols::evm::REGISTRY;
 fn word(n: &str) -> String {
     hex::encode(n.parse::<I256>().unwrap().to_be_bytes::<32>())
 }
@@ -83,7 +83,7 @@ fn failures() {
             .filter(|x| !x.is_empty())
             .collect::<Vec<_>>();
         assert_eq!(
-            invictus_carbon_events::uniswap::v3::POOL
+            invictus_protocols::uniswap::v3::POOL
                 .decode(&topics, v[1])
                 .unwrap_err(),
             v[2]

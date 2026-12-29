@@ -1,5 +1,5 @@
 //! Exact fractions of the figures an answer derives: read from decimal text, written toward zero. No binary float.
-use invictus_carbon_events::{Int, Ratio};
+use invictus_protocols::{Int, Ratio};
 
 use super::{
     ReadError,

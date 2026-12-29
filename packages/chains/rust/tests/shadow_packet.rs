@@ -117,7 +117,7 @@ fn quantity_matches_typescript() {
     for line in include_str!("fixtures/quantities.jsonl").lines() {
         let (input, expected): (String, Value) = serde_json::from_str(line).unwrap();
         let actual =
-            invictus_chain_proof::packet::quantity(&input).map_or(json!("invalid"), Value::from);
+            invictus_chains::packet::quantity(&input).map_or(json!("invalid"), Value::from);
         assert_eq!(actual, expected, "{input}");
     }
 }

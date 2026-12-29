@@ -5,7 +5,7 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use invictus_carbon_events::{Int, Ratio};
+use invictus_protocols::{Int, Ratio};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

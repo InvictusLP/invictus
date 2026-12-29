@@ -16,16 +16,9 @@
   ],
   "workspaces": {
     // Standalone generators replay TypeScript behavior for Rust tests.
-    "apps/api": {
-      "entry": ["rust/tests/fixtures/generate-privy-fixture.mjs"]
-    },
-    // The Rust tests start the fakes with Node, and CI starts linked.mjs.
+    // The Rust tests start the fakes with Node.
     "apps/telegram": {
-      "entry": [
-        "rust/tests/linked.mjs",
-        "rust/tests/fakes/{account,bot,webhook}.mjs",
-        "rust/tests/fixtures/generate.mjs"
-      ]
+      "entry": ["rust/tests/fakes/{account,bot,webhook}.mjs", "rust/tests/fixtures/generate.mjs"]
     },
     "packages/chains": {
       "entry": ["rust/tests/fixtures/generate.mjs"]

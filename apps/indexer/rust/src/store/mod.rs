@@ -195,8 +195,8 @@ pub async fn flush(
     for e in &batch.liquidity {
         let id = pool(&e.pool)?;
         if e.at.height >= keep {
-            if e.data.lower < invictus_carbon_events::tick::MIN_TICK
-                || e.data.upper > invictus_carbon_events::tick::MAX_TICK
+            if e.data.lower < invictus_protocols::tick::MIN_TICK
+                || e.data.upper > invictus_protocols::tick::MAX_TICK
             {
                 return Err("tick out of range".into());
             }

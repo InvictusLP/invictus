@@ -2,7 +2,7 @@
 //! provider-supplied event names. Reuse the protocol crate's strict ABI decoder.
 use crate::{batch::*, evm::Log};
 use alloy_primitives::{Address, hex, keccak256};
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int, Result,
     bin::unpack_amounts,
     evm::{Log as Decoded, REGISTRY},

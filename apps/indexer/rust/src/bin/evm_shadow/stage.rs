@@ -1,5 +1,5 @@
 use crate::Result;
-use invictus_chain_proof::{packet::Anchor, rpc::Source};
+use invictus_chains::{packet::Anchor, rpc::Source};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde_json::Value;
 
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn matches_typescript_and_naive_common_prefix() {
-        for line in include_str!("../tests/fixtures/forks.jsonl").lines() {
+        for line in include_str!("../../../tests/fixtures/forks.jsonl").lines() {
             let (head, common, expected): (u64, u64, Value) = serde_json::from_str(line).unwrap();
             let found = find_fork(1, 6, head, |h| branch(h, 6), |h| branch(h, common));
             let actual = match found {

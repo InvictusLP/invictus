@@ -1,48 +1,44 @@
-mod health;
-mod stage;
-
-use invictus_chain_proof::rpc::Source;
+use invictus_indexer::process::{self, Clock};
 use signal_hook::{
     consts::{SIGINT, SIGTERM},
     flag,
 };
 use std::{
-    env,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
+    collections::hash_map::RandomState,
+    hash::BuildHasher,
+    sync::{Arc, atomic::AtomicBool},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-
-fn main() -> Result<()> {
-    let args: Vec<_> = env::args().skip(1).collect();
-    if args.first().is_some_and(|s| s == "inspect") && matches!(args.len(), 2 | 3) {
-        return stage::inspect(&args[1], args.get(2).map(|v| v.parse()).transpose()?);
-    }
-    let [db, chain, witness, reader, start, address, topic] = args
-        .try_into()
-        .map_err(|_| "expected DB CHAIN_ID WITNESS_PORT READER_PORT FIRST_BLOCK ADDRESS TOPIC0")?;
+fn start() -> Result<(), &'static str> {
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [SIGINT, SIGTERM] {
-        flag::register(signal, stop.clone())?;
+        flag::register(signal, stop.clone()).map_err(|_| "signal registration failed")?;
     }
-    let source = Source::new(
-        chain.parse()?,
-        witness.parse()?,
-        reader.parse()?,
-        address.parse()?,
-        topic.parse()?,
-    )?;
-    let mut stage = stage::Stage::open(db, &source, start.parse()?)?;
-    let health = health::serve(stop.clone())?;
-    while !stop.load(Ordering::Acquire) {
-        let lag = stage.poll(&source)?;
-        health.success();
-        eprintln!("verified shadow lag={lag}");
-        std::thread::sleep(Duration::from_secs(1));
+    let start = Instant::now();
+    let epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "invalid clock")?
+        .as_millis();
+    let clock = Clock {
+        now: Arc::new(move || (epoch + start.elapsed().as_millis()) as u64),
+        draw: Arc::new(|| f64::from(RandomState::new().hash_one(0u8) as u32) / 4294967296.0),
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| "runtime unavailable")?;
+    let result = runtime.block_on(process::run(|k| std::env::var(k).ok(), None, clock, stop));
+    runtime.shutdown_background();
+    result
+}
+fn main() -> std::process::ExitCode {
+    std::panic::set_hook(Box::new(|_| eprintln!("indexer task panicked")));
+    match start() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(reason) => {
+            eprintln!("indexer stopped: {reason}");
+            std::process::ExitCode::FAILURE
+        }
     }
-    Ok(())
 }

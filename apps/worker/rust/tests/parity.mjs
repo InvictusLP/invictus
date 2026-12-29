@@ -15,7 +15,7 @@ if (
 )
   throw new Error('expected local Testcontainers endpoint');
 await import('./vectors.mjs');
-const cargo = ['test', '--locked', '-p', 'invictus-rust-worker', '--all-features'];
+const cargo = ['test', '--locked', '-p', 'invictus-worker', '--all-features'];
 const messages = execFileSync('cargo', [...cargo, '--no-run', '--message-format=json-render-diagnostics'], {
   encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'inherit'],
@@ -29,7 +29,7 @@ function binary(name) {
   if (!path) throw new Error(`missing ${name} test binary`);
   return path;
 }
-execFileSync(binary('invictus_rust_worker'), [], { stdio: 'inherit' });
+execFileSync(binary('invictus_worker'), [], { stdio: 'inherit' });
 await migration(cluster);
 await portfolio(cluster);
 await repair(cluster);

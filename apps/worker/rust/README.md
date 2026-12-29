@@ -37,7 +37,7 @@ The signer mentioned in worker documentation has no queue contract or handler.
 ## Processes
 
 Build with `--features dispatch-executable`. The original `invictus-dispatch-once` remains a restricted fixture tool.
-`invictus-sql-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
+`invictus-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
 `position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge`,
 `candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
 Startup refuses unknown roles. For a caller implementing `Cache`, warm-up, discover and

@@ -3,7 +3,7 @@ use alloy_consensus::{
     proofs::{calculate_receipt_root, calculate_transaction_root},
 };
 use alloy_primitives::{Address, B256, Bytes, Log, address, b256};
-use invictus_chain_proof::{
+use invictus_chains::{
     BaseInterval, BlockInput, BlockLog, IntervalError, ProofError, verify_base_block,
     verify_base_interval,
 };

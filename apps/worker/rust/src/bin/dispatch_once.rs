@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use invictus_rust_worker::dispatch;
+use invictus_worker::dispatch;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {

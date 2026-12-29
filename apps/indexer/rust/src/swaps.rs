@@ -1,6 +1,6 @@
 //! Attribution and exact balance changes for one normalized @invictus/chains transaction.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use invictus_carbon_events::{SwapEvent, Variant, decode};
+use invictus_protocols::{SwapEvent, Variant, decode};
 use serde::{Deserialize, Serialize};
 use solana_pubkey::Pubkey;
 
@@ -71,7 +71,7 @@ pub struct Swap {
 }
 
 fn logged(lines: &[String], program: &str) -> Result<Vec<Vec<u8>>, String> {
-    use invictus_chain_proof::solana_trace::{TraceError, transaction_data};
+    use invictus_chains::solana_trace::{TraceError, transaction_data};
     transaction_data(lines, program).map_err(|error| {
         match error {
             TraceError::Truncated if lines.iter().any(|line| line == "Log truncated") => {

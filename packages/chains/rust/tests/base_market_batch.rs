@@ -1,6 +1,6 @@
 use alloy_consensus::Header;
 use alloy_primitives::{Address, B256, address, b256};
-use invictus_chain_proof::{
+use invictus_chains::{
     ProofError,
     market_batch::{Admission, BatchError, BlockPoint, Cursor, Retained, prepare_base_v3_swaps},
 };

@@ -1,5 +1,5 @@
 [package]
-name = "invictus-rust-worker"
+name = "invictus-worker"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,7 @@ workspace = true
 
 [features]
 default = []
-dispatch-executable = ["dep:invictus-carbon-events", "solana-jupiter-enrich", "dep:alloy-primitives", "dep:url", "dep:invictus-providers", "postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
+dispatch-executable = ["dep:invictus-protocols", "solana-jupiter-enrich", "dep:alloy-primitives", "dep:url", "dep:invictus-providers", "postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
 solana-jupiter-enrich = ["postgres-intake", "dep:bs58", "dep:time"]
 postgres-intake = ["retained-outbox", "dep:sqlx", "dep:time", "dep:bs58"]
 retained-outbox = ["dep:serde", "dep:serde_json", "dep:sha2"]
@@ -26,12 +26,12 @@ path = "src/bin/dispatch_once.rs"
 required-features = ["dispatch-executable"]
 
 [[bin]]
-name = "invictus-sql-worker"
-path = "src/bin/sql_worker.rs"
+name = "invictus-worker"
+path = "src/main.rs"
 required-features = ["dispatch-executable"]
 
 [dependencies]
-invictus-carbon-events = { version = "=0.1.0", path = "../../../packages/protocols/rust", optional = true }
+invictus-protocols = { version = "=0.1.0", path = "../../../packages/protocols/rust", optional = true }
 alloy-primitives = { version = "=1.5.7", optional = true }
 url = { version = "=2.5.9", optional = true }
 invictus-providers = { version = "=0.1.0", path = "../../../packages/providers/rust", optional = true }

@@ -1,7 +1,7 @@
 //! Resolve a pool and its mint accounts against the chain's active deployments.
 use super::Account;
 use crate::store::{self, Error};
-use invictus_carbon_events::{
+use invictus_protocols::{
     Variant,
     meteora::{damm, dlmm},
     raydium::{clmm, cpmm},

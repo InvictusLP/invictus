@@ -42,17 +42,11 @@ pub(crate) struct PrivyVerifier {
 
 pub(crate) struct VerifiedSubject {
     subject: String,
-    #[cfg(feature = "sign-in-staging")]
-    expires_at: u64,
 }
 
 impl VerifiedSubject {
     pub(crate) fn subject(&self) -> &str {
         &self.subject
-    }
-    #[cfg(feature = "sign-in-staging")]
-    pub(crate) fn expires_at(&self) -> u64 {
-        self.expires_at
     }
 }
 
@@ -245,8 +239,6 @@ impl PrivyVerifier {
         }
         Ok(VerifiedSubject {
             subject: claims.sub,
-            #[cfg(feature = "sign-in-staging")]
-            expires_at: claims.exp,
         })
     }
 }

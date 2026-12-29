@@ -1,6 +1,6 @@
 use super::*;
 use crate::candles::{Candle, INTERVALS, price_text};
-use invictus_carbon_events::Int;
+use invictus_protocols::Int;
 use sqlx::postgres::PgRow;
 
 fn number(s: String) -> Result<Int> {

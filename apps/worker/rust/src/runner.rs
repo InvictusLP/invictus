@@ -48,7 +48,7 @@ pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
         .password(password)
         .ssl_mode(PgSslMode::VerifyFull)
         .ssl_root_cert_from_pem(ca)
-        .application_name("invictus-sql-worker");
+        .application_name("invictus-worker");
     let pool = PgPoolOptions::new()
         .max_connections(4)
         .acquire_timeout(Duration::from_secs(3))

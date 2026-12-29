@@ -8,7 +8,7 @@ use axum::{
     http::HeaderMap,
     response::{IntoResponse, Response},
 };
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int, Ratio,
     meteora::damm,
     product::amount_out,

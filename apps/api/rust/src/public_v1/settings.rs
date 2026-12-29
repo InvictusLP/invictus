@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use invictus_carbon_events::Int;
+use invictus_protocols::Int;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 

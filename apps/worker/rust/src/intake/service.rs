@@ -608,7 +608,7 @@ fn contain(kind: &str, result: Result<(), Error>) -> Result<(), Error> {
         Err(Error::NotOwner) => return Err(Error::NotOwner),
         // The provider or a prerequisite is not there yet, and the retry is scheduled.
         Ok(()) | Err(Error::NotReady) => {}
-        Err(error) => eprintln!("invictus-sql-worker: {kind}: {error}"),
+        Err(error) => eprintln!("invictus-worker: {kind}: {error}"),
     }
     Ok(())
 }

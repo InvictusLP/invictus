@@ -1,6 +1,6 @@
 #![cfg(feature = "live-store")]
-use invictus_carbon_events::Int;
 use invictus_indexer::{batch::*, candles::Scale, fork::Block, store::*};
+use invictus_protocols::Int;
 use serde_json::Value;
 use sqlx::{Connection, PgConnection, postgres::PgConnectOptions};
 use std::collections::BTreeMap;

@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
-use invictus_carbon_events::{DecodeError, SwapEvent, Variant, decode};
+use invictus_protocols::{DecodeError, SwapEvent, Variant, decode};
 use serde_json::Value;
 use solana_pubkey::Pubkey;
 

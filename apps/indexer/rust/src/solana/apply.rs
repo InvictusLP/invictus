@@ -9,7 +9,7 @@ use crate::{
     store::{self, Directory, Error, slots},
     swaps::Fees,
 };
-use invictus_carbon_events::{
+use invictus_protocols::{
     Variant,
     raydium::{clmm, cpmm},
     solana::base58,

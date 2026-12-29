@@ -1,4 +1,4 @@
-use invictus_carbon_events::{
+use invictus_protocols::{
     Result,
     meteora::{damm, dlmm},
     raydium::{clmm, cpmm},

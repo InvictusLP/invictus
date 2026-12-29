@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
-use invictus_carbon_events::clmm_source::{SourceRefusal, observed_deltas};
+use invictus_protocols::clmm_source::{SourceRefusal, observed_deltas};
 use serde_json::Value;
 
 #[test]

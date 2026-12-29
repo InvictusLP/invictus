@@ -9,7 +9,7 @@ use crate::{
     swaps::Instruction,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
-use invictus_carbon_events::{Variant, solana::from_base58};
+use invictus_protocols::{Variant, solana::from_base58};
 use serde_json::{Value, json};
 
 fn safe(v: &Value) -> Option<u64> {
@@ -256,7 +256,7 @@ impl Finalized for Rpc {
 #[cfg(test)]
 #[test]
 fn resolve_loaded_programs_before_extracting_recorded_swaps() {
-    use invictus_carbon_events::solana::base58;
+    use invictus_protocols::solana::base58;
     let recorded: Vec<Transaction> = serde_json::from_str(include_str!(
         "../../../tests/fixtures/solana-transactions.json"
     ))

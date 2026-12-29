@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
-use invictus_carbon_events::{
+use invictus_protocols::{
     SwapEvent, Variant,
     clmm_trace::{FrameError, TraceError, inspect_recorded_trace},
 };
@@ -145,9 +145,7 @@ fn failed_child_cannot_leave_an_archive_event_in_successful_parent() {
 
 #[test]
 fn archived_swap_keeps_its_log_offset_but_cannot_supply_checkpoint_order() {
-    use invictus_carbon_events::clmm_trace::{
-        ArchiveAdmissionRefusal, inspect_archived_transaction,
-    };
+    use invictus_protocols::clmm_trace::{ArchiveAdmissionRefusal, inspect_archived_transaction};
 
     let (trace, expected) = archive();
     let slot = trace["slot"].as_u64().unwrap();
@@ -179,7 +177,7 @@ fn archived_swap_keeps_its_log_offset_but_cannot_supply_checkpoint_order() {
 
 #[test]
 fn quiet_archive_does_not_close_a_slot_and_missing_trace_is_not_quiet() {
-    use invictus_carbon_events::clmm_trace::{
+    use invictus_protocols::clmm_trace::{
         ArchiveAdmissionRefusal, ArchiveError, inspect_archived_transaction,
     };
 
@@ -226,7 +224,7 @@ fn quiet_archive_does_not_close_a_slot_and_missing_trace_is_not_quiet() {
 
 #[test]
 fn archive_signature_text_must_decode_to_the_solana_width() {
-    use invictus_carbon_events::clmm_trace::{ArchiveError, inspect_archived_transaction};
+    use invictus_protocols::clmm_trace::{ArchiveError, inspect_archived_transaction};
 
     let (trace, _) = archive();
     let slot = trace["slot"].as_u64().unwrap();

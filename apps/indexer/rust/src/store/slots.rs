@@ -2,7 +2,7 @@
 //! State follows confirmed account reads. Only finalized slots supply swaps.
 use super::*;
 use crate::solana::{Scan, State};
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int,
     solana::{base58, from_base58},
 };

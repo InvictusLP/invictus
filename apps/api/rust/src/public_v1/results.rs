@@ -3,7 +3,7 @@
 //! unavailable with its reason, never 0 and never a partial sum shown as whole.
 use std::collections::HashMap;
 
-use invictus_carbon_events::Int;
+use invictus_protocols::Int;
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 

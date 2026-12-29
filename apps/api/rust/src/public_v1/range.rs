@@ -7,7 +7,7 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int, Ratio,
     tick::{MAX_TICK, MIN_TICK, amount0_delta, amount1_delta, price_to_tick, tick_to_sqrt_price},
 };

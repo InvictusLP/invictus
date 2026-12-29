@@ -2,7 +2,7 @@
 //! registry in tests/fixtures/adapters.mjs. Verify each against the shared ABI.
 use super::*;
 use crate::adapters::Snapshot;
-use invictus_carbon_events::evm::REGISTRY;
+use invictus_protocols::evm::REGISTRY;
 use serde::Deserialize;
 
 #[derive(Deserialize)]

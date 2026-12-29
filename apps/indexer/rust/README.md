@@ -1,7 +1,7 @@
 # Rust indexer engine
 
 The `live-store` feature provides the EVM runner and Solana follower as library entry points.
-The archive commands remain separate. No Compose service runs this engine.
+The `invictus-indexer` binary runs them; no Compose service starts it yet. `evm-shadow` is a separate check.
 
 ## Replay
 

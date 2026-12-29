@@ -2,7 +2,7 @@
 //! the refusal with the code and message the contract's own schemas give, and the parsed input has its defaults filled.
 use std::{borrow::Cow, collections::BTreeMap};
 
-use invictus_carbon_events::Int;
+use invictus_protocols::Int;
 use serde_json::{Map, Value};
 
 use super::{

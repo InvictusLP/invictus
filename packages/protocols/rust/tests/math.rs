@@ -1,4 +1,4 @@
-use invictus_carbon_events::{Int, Result, bin, product::*, tick::*};
+use invictus_protocols::{Int, Result, bin, product::*, tick::*};
 fn eval(v: &[&str]) -> Result<String> {
     let a: Int = v[1].parse().unwrap();
     let x = 100000000.into();
@@ -14,9 +14,9 @@ fn eval(v: &[&str]) -> Result<String> {
     };
     Ok(match v[0] {
         "ray" => {
-            invictus_carbon_events::raydium::clmm::sqrt_price_at_tick(v[1].parse().unwrap())?.into()
+            invictus_protocols::raydium::clmm::sqrt_price_at_tick(v[1].parse().unwrap())?.into()
         }
-        "dlmm" => invictus_carbon_events::meteora::dlmm::bin_price(
+        "dlmm" => invictus_protocols::meteora::dlmm::bin_price(
             v[1].parse().unwrap(),
             v[2].parse().unwrap(),
         )?

@@ -1,7 +1,7 @@
 //! Provider-owned fields only. Percentages stay decimal all the way to SQL.
 use super::*;
 mod pass;
-use invictus_carbon_events::Int;
+use invictus_protocols::Int;
 pub use pass::Pass;
 use serde_json::{Value, json, value::RawValue};
 use std::collections::BTreeMap;

@@ -2,7 +2,7 @@
 //! the requested range, contract, topics and block hash before it reaches a writer.
 use super::*;
 use alloy_primitives::{Address, B256};
-use invictus_carbon_events::{evm::Contract, uniswap::v3};
+use invictus_protocols::{evm::Contract, uniswap::v3};
 use invictus_providers::http::Client;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

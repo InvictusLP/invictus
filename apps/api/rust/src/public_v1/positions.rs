@@ -6,7 +6,7 @@ use axum::{
     response::Response,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use invictus_carbon_events::{Ratio, tick::tick_to_price};
+use invictus_protocols::{Ratio, tick::tick_to_price};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

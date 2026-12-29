@@ -1,6 +1,6 @@
 use super::*;
 use axum::http::{HeaderMap, HeaderValue};
-use invictus_console_probes::{SessionHeaders, SessionLimits, touch};
+use invictus_console::{SessionHeaders, SessionLimits, touch};
 
 #[tokio::test]
 #[ignore = "requires the isolated Console PostgreSQL fixture"]
@@ -77,7 +77,7 @@ async fn session_touch_respects_owner_device_expiry_and_revocation() {
 #[ignore = "requires the isolated Console PostgreSQL fixture"]
 async fn identity_http_respects_connected_peer_rate_and_session() {
     use axum::extract::ConnectInfo;
-    use invictus_console_probes::{DirectPeerGate, PeerRefusal};
+    use invictus_console::{DirectPeerGate, PeerRefusal};
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -212,7 +212,7 @@ async fn identity_http_respects_connected_peer_rate_and_session() {
 #[ignore = "requires the isolated Console PostgreSQL fixture"]
 async fn maintainers_http_respects_connected_peer_rate_and_session() {
     use axum::extract::ConnectInfo;
-    use invictus_console_probes::{DirectPeerGate, PeerRefusal, list_maintainers};
+    use invictus_console::{DirectPeerGate, PeerRefusal, list_maintainers};
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -362,7 +362,7 @@ async fn maintainers_http_respects_connected_peer_rate_and_session() {
 #[ignore = "requires the isolated Console PostgreSQL fixture"]
 async fn overview_http_respects_connected_peer_rate_and_session() {
     use axum::extract::ConnectInfo;
-    use invictus_console_probes::{DirectPeerGate, PeerRefusal, read_overview};
+    use invictus_console::{DirectPeerGate, PeerRefusal, read_overview};
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

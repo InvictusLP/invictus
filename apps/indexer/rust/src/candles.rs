@@ -1,7 +1,7 @@
 //! Exact swap candles. Fold complete sets of stored swaps, never just the delta
 //! of a minute. A missing price is not a zero-price trade.
 use crate::batch::{Event, Swap};
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int, Ratio, Result, bin::bin_price, product::reserve_price, tick::sqrt_price_to_price,
 };
 use std::collections::BTreeMap;

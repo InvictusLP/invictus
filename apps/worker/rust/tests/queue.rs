@@ -1,5 +1,5 @@
 #![cfg(feature = "dispatch-executable")]
-use invictus_rust_worker::intake::{
+use invictus_worker::intake::{
     DrainCancellation, Error, Intake,
     queue::{Failure, Request},
 };
@@ -130,7 +130,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     .execute(&pool)
     .await
     .unwrap();
-    let mut service = invictus_rust_worker::intake::service::Service::new(
+    let mut service = invictus_worker::intake::service::Service::new(
         "position-valuation,alert-range,alert-account,alert-digest,idempotency-purge,candle-repair",
     )
     .unwrap();
@@ -158,7 +158,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     .execute(&pool)
     .await
     .unwrap();
-    invictus_rust_worker::intake::service::Service::new("candle-repair,alert-range")
+    invictus_worker::intake::service::Service::new("candle-repair,alert-range")
         .unwrap()
         .pass(&queue, 1_800_000_060_000, &DrainCancellation::new())
         .await
@@ -173,7 +173,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
         states,
         [("alert-range", "done"), ("candle-repair", "dead")].map(|(k, s)| (k.into(), s.into()))
     );
-    use invictus_rust_worker::intake::service::CacheRole;
+    use invictus_worker::intake::service::CacheRole;
     let mut cache = FakeCache::default();
     for _ in 0..2 {
         for role in [
@@ -213,7 +213,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
 }
 
 async fn verify_fx(queue: &Intake, pool: &sqlx::PgPool) {
-    use invictus_rust_worker::intake::service::fx_pass;
+    use invictus_worker::intake::service::fx_pass;
     let stop = DrainCancellation::new();
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("fixtures/fx.json")).unwrap();
@@ -249,7 +249,7 @@ async fn verify_fx(queue: &Intake, pool: &sqlx::PgPool) {
 
 async fn verify_fees(queue: &Intake, pool: &sqlx::PgPool) {
     let stop = DrainCancellation::new();
-    let mut fees = invictus_rust_worker::intake::service::PoolFees::default();
+    let mut fees = invictus_worker::intake::service::PoolFees::default();
     let mut reads = 0;
     for ms in [0, 0, 10000, 20000, 3600000, 3610000] {
         fees.pass(queue, "eip155:8453", ms, &stop, async |calls| {
@@ -276,7 +276,7 @@ async fn verify_metadata(queue: &Intake, pool: &sqlx::PgPool) {
     let stop = DrainCancellation::new();
     let other = Request::tick("token-metadata", "eip155:1", 0, 5000).unwrap();
     assert!(queue.enqueue(&other).await.unwrap());
-    let mut tokens = invictus_rust_worker::intake::service::TokenMetadata::default();
+    let mut tokens = invictus_worker::intake::service::TokenMetadata::default();
     // Kill the fence while a remote read is suspended. The heartbeat must cancel it
     // without advancing the cursor or persisting an unavailable token answer.
     let expired=tokio::time::timeout(Duration::from_secs(3),
@@ -317,12 +317,12 @@ async fn verify_metadata(queue: &Intake, pool: &sqlx::PgPool) {
 }
 
 async fn verify_sanctions(queue: &Intake, pool: &sqlx::PgPool) {
-    use invictus_rust_worker::intake::sanctions::{COMMENTS, File, LIST};
+    use invictus_worker::intake::sanctions::{COMMENTS, File, LIST};
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("fixtures/sanctions.json")).unwrap();
     let mut requests = Vec::new();
     for _ in 0..2 {
-        invictus_rust_worker::intake::service::sanctions_pass(
+        invictus_worker::intake::service::sanctions_pass(
             queue,
             1000,
             &DrainCancellation::new(),
@@ -403,7 +403,7 @@ struct FakeCache {
     pages: usize,
     trims: usize,
 }
-impl invictus_rust_worker::intake::Cache for FakeCache {
+impl invictus_worker::intake::Cache for FakeCache {
     async fn command(&mut self, args: Vec<String>) -> Result<serde_json::Value, Error> {
         use serde_json::json;
         match args[0].as_str() {
@@ -438,7 +438,7 @@ struct RefreshCache {
     fixture: serde_json::Value,
     index: usize,
 }
-impl invictus_rust_worker::intake::Cache for RefreshCache {
+impl invictus_worker::intake::Cache for RefreshCache {
     async fn command(&mut self, args: Vec<String>) -> Result<serde_json::Value, Error> {
         let expected = &self.fixture["events"][self.index];
         let mut normalized = args;
@@ -464,7 +464,7 @@ impl invictus_rust_worker::intake::Cache for RefreshCache {
     }
 }
 async fn verify_refresh(queue: &Intake) {
-    use invictus_rust_worker::intake::{refresh::Page, service::refresh_pass};
+    use invictus_worker::intake::{refresh::Page, service::refresh_pass};
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/refresh.json")).unwrap();
     let mut cache = RefreshCache {
@@ -500,7 +500,7 @@ async fn verify_refresh(queue: &Intake) {
 }
 
 async fn verify_entropy(queue: &Intake, pool: &sqlx::PgPool) {
-    use invictus_rust_worker::intake::{
+    use invictus_worker::intake::{
         entropy::{Tick, Verifier},
         refresh::Page,
     };
@@ -509,7 +509,7 @@ async fn verify_entropy(queue: &Intake, pool: &sqlx::PgPool) {
         fixture: Value,
         index: usize,
     }
-    impl invictus_rust_worker::intake::Cache for Live {
+    impl invictus_worker::intake::Cache for Live {
         async fn command(&mut self, mut args: Vec<String>) -> Result<Value, Error> {
             if args[0] == "EVAL" {
                 args[1] = args[1].replace("\r\n", "\n");
@@ -577,7 +577,7 @@ async fn verify_entropy(queue: &Intake, pool: &sqlx::PgPool) {
 
 async fn verify_risks(queue: &Intake, pool: &sqlx::PgPool) {
     use invictus_providers::http::Response;
-    use invictus_rust_worker::intake::{Cache, risk::Pass};
+    use invictus_worker::intake::{Cache, risk::Pass};
     use serde_json::{Value, json};
     use std::sync::Arc;
     #[derive(Default)]

@@ -1025,20 +1025,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
-name = "combine"
-version = "4.6.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4975c25ba6a0c525b83d1595ce81a38c8fdfe494c9d54a16d4b5509c57f8dc22"
-dependencies = [
- "bytes",
- "futures-core",
- "memchr",
- "pin-project-lite",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
 name = "const-hex"
 version = "1.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2191,46 +2177,24 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bs58",
- "form_urlencoded",
- "invictus-carbon-events",
+ "invictus-protocols",
  "invictus-providers",
  "jsonwebtoken",
- "redis",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
- "time",
  "tokio",
  "tokio-postgres",
  "tokio-postgres-rustls",
  "tower",
  "unicode-normalization",
  "url",
- "zeroize",
 ]
 
 [[package]]
-name = "invictus-carbon-events"
-version = "0.1.0"
-dependencies = [
- "alloy-dyn-abi",
- "alloy-json-abi",
- "alloy-primitives",
- "base64 0.22.1",
- "borsh",
- "bs58",
- "num-bigint",
- "num-integer",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "solana-pubkey",
-]
-
-[[package]]
-name = "invictus-chain-proof"
+name = "invictus-chains"
 version = "0.1.0"
 dependencies = [
  "alloy-consensus",
@@ -2245,7 +2209,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "invictus-console-probes"
+name = "invictus-console"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -2273,8 +2237,8 @@ dependencies = [
  "base64 0.22.1",
  "bs58",
  "curve25519-dalek",
- "invictus-carbon-events",
- "invictus-chain-proof",
+ "invictus-chains",
+ "invictus-protocols",
  "invictus-providers",
  "redb",
  "serde",
@@ -2287,28 +2251,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "invictus-protocols"
+version = "0.1.0"
+dependencies = [
+ "alloy-dyn-abi",
+ "alloy-json-abi",
+ "alloy-primitives",
+ "base64 0.22.1",
+ "borsh",
+ "bs58",
+ "num-bigint",
+ "num-integer",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "solana-pubkey",
+]
+
+[[package]]
 name = "invictus-providers"
 version = "0.1.0"
 dependencies = [
  "reqwest",
  "tokio",
-]
-
-[[package]]
-name = "invictus-rust-worker"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "bs58",
- "invictus-carbon-events",
- "invictus-providers",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "sqlx",
- "time",
- "tokio",
- "url",
 ]
 
 [[package]]
@@ -2345,6 +2310,23 @@ dependencies = [
  "num-bigint",
  "proptest",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "invictus-worker"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "bs58",
+ "invictus-protocols",
+ "invictus-providers",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "time",
+ "tokio",
+ "url",
 ]
 
 [[package]]
@@ -3391,27 +3373,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "redis"
-version = "0.32.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "014cc767fefab6a3e798ca45112bccad9c6e0e218fbd49720042716c73cfef44"
-dependencies = [
- "bytes",
- "cfg-if",
- "combine",
- "futures-util",
- "itoa",
- "num-bigint",
- "percent-encoding",
- "pin-project-lite",
- "ryu",
- "socket2",
- "tokio",
- "tokio-util",
- "url",
-]
-
-[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3726,12 +3687,6 @@ dependencies = [
  "tempfile",
  "wait-timeout",
 ]
-
-[[package]]
-name = "ryu"
-version = "1.0.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "schannel"

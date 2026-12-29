@@ -12,36 +12,24 @@ workspace = true
 [features]
 live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers"]
 solana-clmm-rpc = ["dep:bs58"]
-configured-scope-audit = []
-fixture-robinhood-held = ["dep:sha2", "dep:sqlx", "dep:tokio"]
-
-[[bin]]
-name = "invictus-robinhood-held"
-path = "src/bin/robinhood_held.rs"
-required-features = ["fixture-robinhood-held"]
-
-[[bin]]
-name = "invictus-configured-scope-audit"
-path = "src/bin/configured_scope_audit.rs"
-required-features = ["configured-scope-audit"]
 
 [[bin]]
 name = "evm-shadow"
-path = "src/main.rs"
+path = "src/bin/evm_shadow/main.rs"
 
 [[bin]]
-name = "invictus-indexer-live"
-path = "src/bin/live.rs"
+name = "invictus-indexer"
+path = "src/main.rs"
 required-features = ["live-store"]
 
 [dependencies]
-invictus-chain-proof = { version = "=0.1.0", path = "../../../packages/chains/rust" }
+invictus-chains = { version = "=0.1.0", path = "../../../packages/chains/rust" }
 curve25519-dalek = { version = "=5.1.0", optional = true }
 invictus-providers = { version = "=0.1.0", path = "../../../packages/providers/rust", optional = true }
 redb = "=3.1.3"
 signal-hook = "=0.3.18"
 bs58 = { version = "=0.5.1", optional = true }
-invictus-carbon-events = { version = "=0.1.0", path = "../../../packages/protocols/rust" }
+invictus-protocols = { version = "=0.1.0", path = "../../../packages/protocols/rust" }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["raw_value"] }
 sha2 = { version = "=0.11.3", optional = true }

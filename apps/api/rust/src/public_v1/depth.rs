@@ -7,7 +7,7 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int, Ratio,
     meteora::dlmm::{bin_price, bin_price_to_price},
     product::{reserve_liquidity, reserve_price},

@@ -105,39 +105,20 @@ fn lifecycle() {
     });
     assert_eq!(json!(trace), vectors()["states"]);
 }
+#[cfg(feature = "live-store")]
 #[test]
-fn refuse_all_requested_chains() {
-    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_invictus-indexer"));
-    let defaults = cmd.env_clear().output().unwrap();
-    assert!(!defaults.status.success());
-    assert_eq!(
-        String::from_utf8(defaults.stderr)
-            .unwrap()
-            .matches(" refused:")
-            .count(),
-        6
-    );
-    let mixed = cmd
-        .env(
-            "INDEXER_CHAINS",
-            "eip155:8453, solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
-        )
-        .output()
-        .unwrap();
-    assert!(!mixed.status.success());
-    assert_eq!(
-        String::from_utf8(mixed.stderr)
-            .unwrap()
-            .matches(" refused:")
-            .count(),
-        2
-    );
+fn a_process_without_settings_refuses_to_start() {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_invictus-indexer"));
+    let refused = command.env_clear().output().unwrap();
+    assert!(!refused.status.success());
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(said.starts_with("indexer stopped: "), "{said}");
 }
 
 #[cfg(feature = "live-store")]
 #[test]
 fn live_startup_rejects_unknown_chains_and_redacts_endpoint_errors() {
-    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_invictus-indexer-live"));
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_invictus-indexer"));
     cmd.env_clear()
         .env("INVICTUS_ENV", "local")
         .env("DATABASE_URL", "postgres://localhost/indexer")

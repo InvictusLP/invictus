@@ -1,9 +1,9 @@
-use invictus_carbon_events::Int;
 use invictus_indexer::{
     batch::*,
     candles::{Scale, fold, price_text},
     follow::{Span, next},
 };
+use invictus_protocols::Int;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

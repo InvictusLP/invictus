@@ -166,7 +166,7 @@ async fn serve() -> Option<()> {
     let probe = Arc::new(Probe::from_env()?);
     // Enforce actual loopback, independent of forwarded headers or container network trust.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await.ok()?;
-    println!("invictus-console-probes {}", listener.local_addr().ok()?);
+    println!("invictus-console {}", listener.local_addr().ok()?);
     let router = Router::new()
         .route("/livez", get(|| async { health(true) }))
         .route(
@@ -183,7 +183,7 @@ async fn main() -> ExitCode {
     if serve().await.is_some() {
         ExitCode::SUCCESS
     } else {
-        eprintln!("invictus-console-probes: startup failed");
+        eprintln!("invictus-console: startup failed");
         ExitCode::FAILURE
     }
 }

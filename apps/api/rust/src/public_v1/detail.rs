@@ -10,7 +10,7 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use invictus_carbon_events::{Int, product::reserve_price, tick::sqrt_price_to_price};
+use invictus_protocols::{Int, product::reserve_price, tick::sqrt_price_to_price};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 

@@ -1,7 +1,7 @@
 //! Depth account inputs are program-derived addresses. The account adapter
 //! resolves these seeds and reads up to 100 accounts at a time.
 use super::Account;
-use invictus_carbon_events::{
+use invictus_protocols::{
     Variant,
     meteora::dlmm,
     raydium::clmm,

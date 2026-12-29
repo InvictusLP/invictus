@@ -2,7 +2,7 @@
 //! chain-specific snapshot. No draft escapes a failed batch.
 use crate::fork::Hash;
 use alloy_primitives::Address;
-use invictus_carbon_events::{Int, Result, tick::in_range};
+use invictus_protocols::{Int, Result, tick::in_range};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

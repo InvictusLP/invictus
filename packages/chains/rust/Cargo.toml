@@ -1,5 +1,5 @@
 [package]
-name = "invictus-chain-proof"
+name = "invictus-chains"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

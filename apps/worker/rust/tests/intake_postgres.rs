@@ -2,7 +2,7 @@
 
 use std::{net::Ipv4Addr, num::NonZeroU8, time::Duration};
 
-use invictus_rust_worker::intake::{DrainResult, DrainStop, Error, Intake, Outcome};
+use invictus_worker::intake::{DrainResult, DrainStop, Error, Intake, Outcome};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
@@ -614,9 +614,9 @@ async fn aged_pending_sources_record_once_without_replaying_legacy_acks() {
     assert!(legacy_has_no_native_receipts);
     sql(&admin,r#"INSERT INTO system.settings(key,value) VALUES('worker.outbox','{"batch":1,"poll_ms":71,"rebuild_window_s":10}')"#).await;
     let pending = outbox(&admin, "token.discovered", &TOKEN.replace("0x1", "0x4")).await;
-    let wait = invictus_rust_worker::intake::service::dispatch_pass(
+    let wait = invictus_worker::intake::service::dispatch_pass(
         &intake,
-        &invictus_rust_worker::intake::DrainCancellation::new(),
+        &invictus_worker::intake::DrainCancellation::new(),
     )
     .await
     .unwrap();
@@ -633,7 +633,7 @@ async fn aged_pending_sources_record_once_without_replaying_legacy_acks() {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires the explicitly seeded disposable PostgreSQL fixture"]
 async fn enrich_lease_fences_the_sql_effect_and_terminal_marker() {
-    use invictus_rust_worker::intake::{MetadataObservation, StoreObservation};
+    use invictus_worker::intake::{MetadataObservation, StoreObservation};
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
     let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
@@ -798,7 +798,7 @@ async fn enrich_lease_fences_the_sql_effect_and_terminal_marker() {
         [("queued".into(), 0), ("done".into(), 4), ("done".into(), 1)]
     );
 
-    use invictus_rust_worker::intake::{DisplayAnswer, DisplayAnswers};
+    use invictus_worker::intake::{DisplayAnswer, DisplayAnswers};
     sql(&admin, "GRANT UPDATE(due_at) ON worker_job.jobs TO marker_fixture_worker;
         INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address) OVERRIDING SYSTEM VALUE VALUES (3,1,'evm','erc20',decode(repeat('cd',20),'hex'))").await;
     let raw = TOKEN
@@ -865,7 +865,7 @@ async fn enrich_lease_fences_the_sql_effect_and_terminal_marker() {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires the explicitly seeded disposable PostgreSQL fixture"]
 async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
-    use invictus_rust_worker::intake::{
+    use invictus_worker::intake::{
         OtherSources, PreparedDisplayStatus as Seen, SolanaJupiterOutcome as Result,
     };
 
@@ -1060,7 +1060,7 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
     );
     assert!(matches!(
         intake.claim_solana_jupiter().await.unwrap(),
-        invictus_rust_worker::intake::SolanaJupiterClaim::Empty
+        invictus_worker::intake::SolanaJupiterClaim::Empty
     ));
     assert_eq!(
         intake.claim_enrich().await.unwrap().unwrap().caip2(),
@@ -1081,9 +1081,7 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
     .unwrap();
     assert!(final_state);
 
-    use invictus_rust_worker::intake::{
-        DisplayAnswer, DisplayAnswers, JupiterRead, StoreObservation,
-    };
+    use invictus_worker::intake::{DisplayAnswer, DisplayAnswers, JupiterRead, StoreObservation};
     let case: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/launch.json")).unwrap();
     sql(&admin,"INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address) OVERRIDING SYSTEM VALUE VALUES(11,2,'svm','spl',decode(repeat('0b',32),'hex'));
@@ -1142,8 +1140,8 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
 }
 
 #[cfg(feature = "solana-jupiter-enrich")]
-async fn expect_solana_lease(intake: &Intake) -> invictus_rust_worker::intake::SolanaEnrichLease {
-    use invictus_rust_worker::intake::SolanaJupiterClaim;
+async fn expect_solana_lease(intake: &Intake) -> invictus_worker::intake::SolanaEnrichLease {
+    use invictus_worker::intake::SolanaJupiterClaim;
     match intake.claim_solana_jupiter().await.unwrap() {
         SolanaJupiterClaim::Claimed { lease, parked: 0 } => lease,
         other => panic!("expected one lease without unrelated park: {other:?}"),
@@ -1154,7 +1152,7 @@ async fn expect_solana_lease(intake: &Intake) -> invictus_rust_worker::intake::S
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires the explicitly seeded disposable PostgreSQL fixture"]
 async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
-    use invictus_rust_worker::intake::SolanaJupiterClaim;
+    use invictus_worker::intake::SolanaJupiterClaim;
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
     let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
@@ -1309,7 +1307,7 @@ async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires the explicitly seeded disposable PostgreSQL fixture"]
 async fn expired_final_enrichment_leases_park_without_replay() {
-    use invictus_rust_worker::intake::{
+    use invictus_worker::intake::{
         MetadataObservation, OtherSources, PreparedDisplayStatus, SolanaJupiterClaim,
         SolanaJupiterOutcome, StoreObservation,
     };

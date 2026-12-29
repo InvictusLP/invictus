@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use invictus_chain_proof::solana_trace::{Raydium, TraceError, swaps, transaction_data};
+use invictus_chains::solana_trace::{Raydium, TraceError, swaps, transaction_data};
 use serde_json::Value;
 
 fn archive() -> Vec<Value> {
@@ -151,8 +151,8 @@ fn refuses_forged_depth_returns_truncation_and_data() {
     );
 }
 
-fn inner(tx: &Value) -> Vec<invictus_chain_proof::solana_trace::InnerInstruction<'_>> {
-    use invictus_chain_proof::solana_trace::InnerInstruction;
+fn inner(tx: &Value) -> Vec<invictus_chains::solana_trace::InnerInstruction<'_>> {
+    use invictus_chains::solana_trace::InnerInstruction;
     tx["inner"]
         .as_array()
         .unwrap()
@@ -166,7 +166,7 @@ fn inner(tx: &Value) -> Vec<invictus_chain_proof::solana_trace::InnerInstruction
 
 #[test]
 fn binds_meteora_to_ordered_committed_self_invokes_in_the_archives() {
-    use invictus_chain_proof::solana_trace::{Meteora, cpi_swaps};
+    use invictus_chains::solana_trace::{Meteora, cpi_swaps};
     let mut accepted = Vec::new();
     for tx in archive() {
         let logs = logs(&tx);
@@ -210,7 +210,7 @@ fn binds_meteora_to_ordered_committed_self_invokes_in_the_archives() {
 
 #[test]
 fn refuses_foreign_cpi_parent_wrong_order_and_incomplete_or_short_input() {
-    use invictus_chain_proof::solana_trace::{InnerInstruction, Meteora, cpi_swaps};
+    use invictus_chains::solana_trace::{InnerInstruction, Meteora, cpi_swaps};
     let txs = archive();
     let tx = txs
         .iter()
@@ -260,7 +260,7 @@ fn refuses_foreign_cpi_parent_wrong_order_and_incomplete_or_short_input() {
 
 #[test]
 fn discards_meteora_self_call_under_rolled_back_ancestor() {
-    use invictus_chain_proof::solana_trace::{InnerInstruction, Meteora, cpi_swaps};
+    use invictus_chains::solana_trace::{InnerInstruction, Meteora, cpi_swaps};
     let txs = archive();
     let tx = txs.iter().find(|v| v["variant"] == "damm").unwrap();
     let original = inner(tx);

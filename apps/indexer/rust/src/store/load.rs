@@ -26,7 +26,7 @@ pub async fn load(db: &mut PgConnection, chain: i16) -> Result<Loaded> {
         let address =
             Address::from(<[u8; 20]>::try_from(raw).map_err(|_| "invalid deployment address")?);
         let source: String = row.try_get(1)?;
-        if invictus_carbon_events::evm::REGISTRY
+        if invictus_protocols::evm::REGISTRY
             .iter()
             .any(|(k, _)| *k == source)
             && sources.insert(address, source).is_some()
@@ -100,7 +100,7 @@ pub async fn load(db: &mut PgConnection, chain: i16) -> Result<Loaded> {
             }),
             _ => None,
         };
-        let number = |name: &str| -> Result<Option<invictus_carbon_events::Int>> {
+        let number = |name: &str| -> Result<Option<invictus_protocols::Int>> {
             row.try_get::<Option<String>, _>(name)?
                 .map(|s| {
                     s.parse()

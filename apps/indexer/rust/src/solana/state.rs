@@ -1,5 +1,5 @@
 use super::Account;
-use invictus_carbon_events::{
+use invictus_protocols::{
     Int, Result, Variant,
     meteora::{damm, dlmm},
     raydium::{clmm, cpmm},

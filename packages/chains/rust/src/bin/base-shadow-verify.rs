@@ -1,6 +1,6 @@
 use std::io::{self, Read};
 
-use invictus_chain_proof::packet::{Packet, verify};
+use invictus_chains::packet::{Packet, verify};
 
 fn read_packet() -> Result<Packet, String> {
     let mut args = std::env::args().skip(1);

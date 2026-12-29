@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use invictus_carbon_events::clmm_source::{ObservedDelta, SourceRefusal, observed_deltas};
+use invictus_protocols::clmm_source::{ObservedDelta, SourceRefusal, observed_deltas};
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 
