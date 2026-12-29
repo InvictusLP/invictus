@@ -76,8 +76,9 @@ then) or when a follower who owns it has no open holding; a later pass reads onl
   block gives it in the other token. With neither feed the value is `unavailable`. Most feeds are on Ethereum, so an
   archive endpoint for it is needed whatever chain the position is on.
 - A holding closes when its liquidity and the principal owed to it reach zero, burned or not, and new liquidity opens
-  another. What is collected beyond the principal is fees. The result is withdrawn plus fees minus capital, before gas;
-  it stays unknown when a move has no value or the position arrived or left by transfer with liquidity in it.
+  another. A withdrawal counts when it is collected, and what is collected beyond it is fees. The result is withdrawn
+  plus fees minus capital, before gas; it stays unknown when a move has no value or the position arrived or left by
+  transfer with liquidity in it.
 - `portfolio.days` and `portfolio.totals` are rebuilt from a principal's holdings each time one of its positions is
   stored. A day holds the positions closed on it (UTC). A total is partial while an owned position has no history yet.
 - Gas is the fee in the receipt of each transaction that moved the position, L1 data included, split evenly over the

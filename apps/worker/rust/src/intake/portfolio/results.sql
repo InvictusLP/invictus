@@ -1,5 +1,5 @@
 -- The results of each holding, summed from its ledger. A sum with an amount that has no value is NULL, never the rest of
--- it. A closed holding's exit is what was withdrawn; realized is fees plus price effect, before gas, and net
+-- it. The exit is what was withdrawn so far; realized is fees plus price effect, before gas, and net
 -- is after it. An unknown fee leaves only the gas and the net result unknown.
 WITH sums AS (
   SELECT h.id,h.status='closed' AS closed,
@@ -18,7 +18,7 @@ WITH sums AS (
   LEFT JOIN portfolio.ledger l ON l.holding_id=h.id
   GROUP BY h.id,h.status,x.received,x.given,x.gas_unknown
 ), results AS (
-  SELECT id,capital,CASE WHEN closed THEN withdrawn END AS exit,fees,gas,
+  SELECT id,capital,withdrawn AS exit,fees,gas,
     CASE WHEN closed THEN withdrawn+fees-capital END AS realized,
     CASE WHEN closed THEN withdrawn+fees-capital-gas END AS net,
     capital IS NULL OR withdrawn IS NULL OR fees IS NULL AS partial

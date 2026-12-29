@@ -147,7 +147,7 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
     let mut out: Vec<Holding> = vec![];
     let zero = Int::ZERO;
     let mut liquidity = Int::ZERO;
-    // Withdrawn and not yet collected, by anyone. A collection beyond it is fees.
+    // Withdrawn and not yet collected, by anyone. It leaves the position when it is; a collection beyond it is fees.
     let mut owed = [Int::ZERO, Int::ZERO];
     let (mut mine, mut open) = (false, false);
     // The transaction being read, and its fee until a holding has it.
@@ -232,9 +232,6 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
                 liquidity -= l.parse::<Int>().ok()?;
                 for (token, units) in removed.iter().enumerate() {
                     owed[token] += units;
-                    if mine {
-                        push(out.last_mut()?, "remove", token, units, true);
-                    }
                 }
             }
             Event::Collect { a0, a1 } => {
@@ -242,9 +239,10 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
                 for (token, units) in taken.iter().enumerate() {
                     let principal = units.min(&owed[token]).clone();
                     let fees = units - &principal;
-                    owed[token] -= principal;
+                    owed[token] -= &principal;
                     // Fees taken after the withdrawal still belong to the holding that earned them.
                     if mine && let Some(last) = out.last_mut() {
+                        push(last, "remove", token, &principal, true);
                         push(last, "claim", token, &fees, true);
                     }
                 }
@@ -393,7 +391,7 @@ mod tests {
         assert_eq!(
             brief(&held),
             [
-                "1-Some(4) 00 open0:7 gas2:21 add0:1 remove0:-8 gas2:21",
+                "1-Some(4) 00 open0:7 gas2:21 add0:1 gas2:21 remove0:-8",
                 "5-None 00 open0:6"
             ]
         );
@@ -446,9 +444,9 @@ mod tests {
         assert_eq!(
             brief(&rows),
             [
-                "1-Some(6) 00 open0:100 open1:50 add0:10 claim0:-3 remove0:-90 remove1:-60 claim0:-2 claim1:-1 claim1:-1",
+                "1-Some(6) 00 open0:100 open1:50 add0:10 claim0:-3 remove0:-40 remove0:-50 claim0:-2 remove1:-60 claim1:-1 claim1:-1",
                 // Withdrawn but not collected: the money is still in the position.
-                "8-None 00 open0:7 remove1:-6",
+                "8-None 00 open0:7",
             ]
         );
         assert!(rows.iter().flat_map(|h| &h.moves).all(|m| m.usd.is_none()));
@@ -487,6 +485,7 @@ mod tests {
                     give("0", ME),
                     add(1, 10u128.pow(18) / 2, 3_000_000),
                     remove(1, 0, 1),
+                    collect(0, 1),
                 ],
                 Some(rates),
             );

@@ -47,7 +47,8 @@ SELECT principal_id,chain_no,
   CASE WHEN count(net_usd)=count(*) FILTER (WHERE closed) THEN coalesce(sum(net_usd),0) END,
   CASE WHEN count(fees_usd) FILTER (WHERE closed)=count(*) FILTER (WHERE closed)
     THEN coalesce(sum(fees_usd) FILTER (WHERE closed),0) END,
-  CASE WHEN count(volume_usd)=count(*) FILTER (WHERE closed) THEN coalesce(sum(volume_usd),0) END,
+  CASE WHEN count(volume_usd) FILTER (WHERE closed)=count(*) FILTER (WHERE closed)
+    THEN coalesce(sum(volume_usd) FILTER (WHERE closed),0) END,
   count(*) FILTER (WHERE closed),count(*) FILTER (WHERE net_usd>0),bool_or(partial),now()
 FROM parts GROUP BY GROUPING SETS ((principal_id,chain_no),(principal_id))
 ON CONFLICT(principal_id,chain_no) DO UPDATE SET capital_usd=excluded.capital_usd,realized_usd=excluded.realized_usd,

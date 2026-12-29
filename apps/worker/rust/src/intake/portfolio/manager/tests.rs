@@ -339,7 +339,7 @@ async fn followed_positions() {
         sqlx::query_scalar(
             "SELECT concat_ws(' ',encode(w.address,'hex')=repeat('04',20),h.status,extract(epoch FROM h.opened_at)::bigint-1700000000,
                extract(epoch FROM h.closed_at)::bigint-1700000000,
-               (SELECT string_agg(l.kind||l.amount::text,',' ORDER BY l.block_number,l.event_index,l.token_id)
+               (SELECT string_agg(l.kind||l.amount::text,',' ORDER BY l.block_number,l.event_index,l.token_id,l.kind)
                 FROM portfolio.ledger l WHERE l.holding_id=h.id),
                'in',coalesce(trim_scale(h.capital_usd)::text,'?'),'out',coalesce(trim_scale(h.exit_usd)::text,'?'),
                'fees',trim_scale(h.fees_usd),'pnl',coalesce(trim_scale(h.realized_usd)::text,'?'),
@@ -418,7 +418,7 @@ async fn followed_positions() {
     assert_eq!(read!(5000, 4000), Ok(true));
     assert_eq!(cursor().await, (5000, Some(0), 0, true));
     // 50 units at 3 dollars and 100 at 2.
-    let first = "t open 100 open50,open100,gas2 in 350 out ? fees 0 pnl ? gas 6 net ? f";
+    let first = "t open 100 open50,open100,gas2 in 350 out 0 fees 0 pnl ? gas 6 net ? f";
     assert_eq!(holdings().await, [first]);
     // Nothing closed is a measured zero; the user's other position is not read yet, so it is not the whole of it.
     assert_eq!(rollup().await, ["all 0 0 0 0 0 t"]);
@@ -437,12 +437,12 @@ async fn followed_positions() {
     assert_eq!(read!(6000, 4000), Ok(true));
     assert!(chain.probes.get() < 4 * 12, "{}", chain.probes.get());
     // What it was worth when it moved to the other wallet is not known, so neither is that result.
-    let moved = "t closed 100 5300 open50,open100,gas2,remove-20,remove-40,gas2,claim-3,claim-6,gas2 in 350 out ? fees 21 pnl ? gas 18 net ? t";
+    let moved = "t closed 100 5300 open50,open100,gas2,gas2,claim-3,remove-20,claim-6,remove-40,gas2 in 350 out ? fees 21 pnl ? gas 18 net ? t";
     assert_eq!(
         holdings().await,
         [
             moved,
-            "f open 5300 add1,add2,gas2 in ? out ? fees 0 pnl ? gas 6 net ? t"
+            "f open 5300 add1,add2,gas2 in ? out 0 fees 0 pnl ? gas 6 net ? t"
         ]
     );
     assert_eq!(rollup().await, ["2023-11-14 1 ? 21 t", "all 1 ? 350 21 t"]);
@@ -453,7 +453,7 @@ async fn followed_positions() {
     chain.acts.extend([(6100, Remove(31)), (6200, Claim(31))]);
     step("emptied").await;
     assert_eq!(read!(7000, 4000), Ok(true));
-    let emptied = "f closed 5300 6200 add1,add2,gas2,remove-31,remove-62,gas2,gas2 in ? out 217 fees 0 pnl ? gas 18 net ? t";
+    let emptied = "f closed 5300 6200 add1,add2,gas2,gas2,remove-31,remove-62,gas2 in ? out 217 fees 0 pnl ? gas 18 net ? t";
     assert_eq!(holdings().await, [moved, emptied]);
     assert_eq!(read!(8000, 4000), Ok(false));
 
@@ -466,7 +466,7 @@ async fn followed_positions() {
     ]);
     step("burned").await;
     assert_eq!(read!(9000, 4000), Ok(true));
-    let again = "f closed 8100 8300 open10,open20,gas2,remove-10,remove-20,gas2,claim-2,claim-4,gas2 in 70 out 70 fees 14 pnl 14 gas 18 net -4 f";
+    let again = "f closed 8100 8300 open10,open20,gas2,gas2,claim-2,remove-10,claim-4,remove-20,gas2 in 70 out 70 fees 14 pnl 14 gas 18 net -4 f";
     assert_eq!(holdings().await, [moved, emptied, again]);
     let days = ["2023-11-14 2 ? 21 t", "2023-11-15 1 14 14 0 14 140 f"];
     assert_eq!(rollup().await, [days[0], days[1], "all 3 ? 35 t"]);
