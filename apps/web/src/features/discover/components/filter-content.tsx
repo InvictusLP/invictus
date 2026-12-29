@@ -1,5 +1,6 @@
 'use client';
 
+import { compareRatios, parseRatio } from '@invictus/core';
 import type { PoolFacets, PoolTimeframe } from '@invictus/schemas';
 import { ChevronDown, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
@@ -101,8 +102,7 @@ function RangeField({ range, timeframe, value, onChange }: RangeFieldProps) {
   const min = value[`${range.id}Min`];
   const max = value[`${range.id}Max`];
   const set = min !== '' || max !== '';
-  // Both ends are plain numbers here, so they can be compared as numbers to say that the range is empty.
-  const empty = min !== '' && max !== '' && Number(min) > Number(max);
+  const empty = NUMBER.test(min) && NUMBER.test(max) && compareRatios(parseRatio(min), parseRatio(max)) > 0;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">

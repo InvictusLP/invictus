@@ -180,7 +180,7 @@ export function TradePanel({
 
   const price = Number(depth.data?.price ?? Number.NaN);
   // The pool price as the live stream has it, for what follows the active bin; the depth's when there is none yet.
-  const livePrice = useLivePrice(identity) ?? price;
+  const livePrice = useLivePrice(identity, detail.asOf) ?? shownNumber(detail.poolPrice) ?? price;
   const grid = useMemo(
     (): Grid => (depth.data ? gridOf(depth.data, pool.spacing) : { kind: 'none' }),
     [depth.data, pool.spacing],

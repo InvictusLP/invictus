@@ -63,7 +63,7 @@ export function MobileWorkstation({
 }: Props) {
   const auth = useAuth();
   const preferences = usePreferences();
-  const query = usePositions(preferences.live);
+  const query = usePositions(false, false);
   const [tab, setTab] = useLastTab('pool-mobile', MOBILE_TABS, 'positions');
   const [sheet, setSheet] = useState<Sheet>('create');
   const [sheetOpen, setSheetOpen] = useState(Boolean(zapAmount));

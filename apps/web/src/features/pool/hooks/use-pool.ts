@@ -35,6 +35,7 @@ const detailOptions = (identity: PoolPathIdentity) =>
     queryKey: queryKeys.pool(poolKeyOf(identity)),
     queryFn: ({ signal }) => get(poolPath(identity), poolDetailSchema, { signal }),
     staleTime: 30_000,
+    refetchOnReconnect: false,
     structuralSharing: newestFirst,
     retry: retryOnce,
   });
