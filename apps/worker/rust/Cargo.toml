@@ -17,7 +17,7 @@ workspace = true
 default = []
 dispatch-executable = ["postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
 solana-jupiter-enrich = ["postgres-intake", "dep:bs58", "dep:time"]
-postgres-intake = ["retained-outbox", "dep:sqlx", "dep:time"]
+postgres-intake = ["retained-outbox", "dep:sqlx", "dep:time", "dep:bs58"]
 retained-outbox = ["dep:serde", "dep:serde_json", "dep:sha2"]
 
 [[bin]]

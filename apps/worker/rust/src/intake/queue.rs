@@ -57,6 +57,10 @@ impl Request {
         })
     }
 
+    pub(super) fn history_row(&self) -> Value {
+        json!({"key":self.key,"payload":self.payload})
+    }
+
     pub fn pool(pool: Value, repair: Option<(i64, i64)>) -> Result<Self, Error> {
         let mut key = crate::outbox::pool_key(&pool).ok_or(Error::InvalidConfig)?;
         let (kind, payload) = match repair {

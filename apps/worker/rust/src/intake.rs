@@ -21,6 +21,7 @@ pub mod alerts;
 pub mod purge;
 pub mod service;
 pub mod fx;
+pub mod attention;
 pub use fenced_enrich::{DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation};
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome};
