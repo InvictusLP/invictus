@@ -8,5 +8,7 @@ JOIN market.pools pool ON pool.chain_no=$1 AND pool.deployment_id=$2 AND pool.po
 JOIN dex.variants v ON v.variant_id=pool.variant_id
 ORDER BY pool.pool_id,j.id
 ON CONFLICT(pool_id,position_ref) DO UPDATE SET owner=excluded.owner,operator=excluded.operator,
- liquidity=excluded.liquidity,state=excluded.state,block_number=excluded.block_number,revision=p.revision+1
+ liquidity=excluded.liquidity,state=excluded.state,block_number=excluded.block_number,
+ revision=p.revision+((p.owner,p.operator,p.liquidity,p.state)
+  IS DISTINCT FROM (excluded.owner,excluded.operator,excluded.liquidity,excluded.state))::integer
 WHERE p.block_number<excluded.block_number AND p.status='open'

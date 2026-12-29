@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { directory } from './directory.mjs';
+import { compare as histories } from './histories.mjs';
 import { intake } from './intake.mjs';
 import { compare as migration } from './migrations.mjs';
 import { compare as portfolio } from './portfolio.mjs';
@@ -37,5 +38,6 @@ await portfolio(cluster);
 await repair(cluster);
 await queue(cluster, binary('queue'));
 await prices(cluster, binary('prices'));
+await histories(cluster, binary('invictus_worker'));
 await directory(cluster, binary('invictus_worker'));
 await intake(cluster, binary('intake_postgres'));

@@ -295,6 +295,11 @@ async fn followed_wallets_from_an_empty_database() {
             "012d t 500000 verified -120 60 9 open 12 7 1",
         ]
     );
+    // A later read of the same position moves its block and not its revision.
     chain.height = 13;
     assert_eq!(pass!().written, 1);
+    assert_eq!(
+        rows().await[0],
+        "01 f 3000000 verified -120 60 70 open 13 7 1"
+    );
 }

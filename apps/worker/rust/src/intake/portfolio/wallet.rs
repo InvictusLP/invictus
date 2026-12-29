@@ -1,8 +1,8 @@
 //! Backfill from verified manager logs. Each chain's logs have already been decoded and checked against its headers.
 use crate::intake::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Log {
     pub position_ref: String,
     pub block: i64,
@@ -13,7 +13,7 @@ pub struct Log {
     pub event: Event,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "event")]
 pub enum Event {
     Transfer { sender: String, receiver: String },
@@ -83,16 +83,48 @@ pub(in crate::intake) fn address(job: &queue::Job) -> Result<String, Error> {
     Ok(address)
 }
 
+pub(in crate::intake) fn ordered(logs: &[Log]) -> bool {
+    logs.iter().all(Log::valid)
+        && logs
+            .windows(2)
+            .all(|p| (p[0].block, p[0].idx) < (p[1].block, p[1].idx))
+}
+
+/// What one wallet held and moved, from the whole ordered history of each position. The same history adds no row.
+pub(in crate::intake) async fn record(
+    conn: &mut sqlx::PgConnection,
+    logs: &str,
+    address: &str,
+    chain_no: i16,
+    variant_id: i32,
+) -> Result<(), Error> {
+    let history: String = sqlx::query_scalar(concat!(
+        "WITH holdings AS (",
+        include_str!("ledger.sql"),
+        ")
+         SELECT coalesce(jsonb_agg(to_jsonb(h)),'[]'::jsonb)::text FROM holdings h"
+    ))
+    .bind(logs)
+    .bind(address)
+    .fetch_one(&mut *conn)
+    .await?;
+    for statement in [include_str!("holdings.sql"), include_str!("moves.sql")] {
+        sqlx::query(statement)
+            .bind(&history)
+            .bind(address)
+            .bind(chain_no)
+            .bind(variant_id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
 impl Intake {
     pub async fn backfill(&self, job: &queue::Job, chains: &[Chain]) -> Result<(), Error> {
         let address = address(job)?;
         for chain in chains {
-            if !chain.logs.iter().all(Log::valid)
-                || !chain
-                    .logs
-                    .windows(2)
-                    .all(|p| (p[0].block, p[0].idx) < (p[1].block, p[1].idx))
-            {
+            if !ordered(&chain.logs) {
                 return Err(Error::InvalidConfig);
             }
         }
@@ -102,25 +134,7 @@ impl Intake {
                     continue;
                 }
                 let logs = serde_json::to_string(&chain.logs).map_err(|_| Error::InvalidConfig)?;
-                let history: String = sqlx::query_scalar(concat!(
-                    "WITH holdings AS (",
-                    include_str!("ledger.sql"),
-                    ")
-                     SELECT coalesce(jsonb_agg(to_jsonb(h)),'[]'::jsonb)::text FROM holdings h"
-                ))
-                .bind(logs)
-                .bind(&address)
-                .fetch_one(&mut *conn)
-                .await?;
-                for statement in [include_str!("holdings.sql"), include_str!("moves.sql")] {
-                    sqlx::query(statement)
-                        .bind(&history)
-                        .bind(&address)
-                        .bind(chain.chain_no)
-                        .bind(chain.variant_id)
-                        .execute(&mut *conn)
-                        .await?;
-                }
+                record(conn, &logs, &address, chain.chain_no, chain.variant_id).await?;
             }
             Ok(())
         })
