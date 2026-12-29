@@ -18,6 +18,7 @@ struct Replay {
     accounts: BTreeMap<String, Account>,
     transactions: BTreeMap<String, Observed>,
     missing_block: bool,
+    failed_read: bool,
 }
 fn account(v: &Value) -> Account {
     Account {
@@ -104,6 +105,7 @@ impl Replay {
             accounts,
             transactions,
             missing_block: false,
+            failed_read: false,
         }
     }
 }
@@ -149,6 +151,9 @@ impl Reads for Replay {
     }
     fn confirmed(&mut self, keys: &[String], min: Option<u64>) -> Result<Accounts, String> {
         assert!((1..=100).contains(&keys.len()));
+        if self.failed_read {
+            return Err("offline".into());
+        }
         Ok(Accounts {
             slot: min.unwrap(),
             accounts: keys.iter().map(|k| self.accounts.get(k).cloned()).collect(),
@@ -214,6 +219,7 @@ async fn discovery() {
         .unwrap();
     assert_eq!(before, snapshot(&mut db).await);
     for reason in [
+        "account read failed",
         "missing account",
         "missing block",
         "unknown-mint-owner",
@@ -222,6 +228,7 @@ async fn discovery() {
         let mut tx = db.begin().await.unwrap();
         let mut rpc = Replay::new();
         match reason {
+            "account read failed" => rpc.failed_read = true,
             "missing account" => rpc.accounts.clear(),
             "missing block" => rpc.missing_block = true,
             "unknown-mint-owner" => {
@@ -247,11 +254,16 @@ async fn discovery() {
             "{:?}",
             report.refused
         );
-        if matches!(reason, "missing account" | "missing block") {
+        if matches!(reason, "account read failed" | "missing block") {
             let retry = discover(&mut tx, chain, &mut Replay::new(), &limits, || true)
                 .await
                 .unwrap();
             assert_eq!((retry.registered, retry.swaps), (4, 3));
+        } else {
+            let retry = discover(&mut tx, chain, &mut Replay::new(), &limits, || true)
+                .await
+                .unwrap();
+            assert_eq!((retry.registered, retry.swaps), (0, 0));
         }
         tx.rollback().await.unwrap();
     }
