@@ -1137,6 +1137,17 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
             FROM asset.metadata WHERE token_id=11) AND (SELECT state='done' FROM worker_job.jobs WHERE outbox_id=$3)")
         .bind(case["created"].as_str().unwrap()).bind(case["rows"].to_string()).bind(new_id).fetch_one(&admin).await.unwrap();
     assert!(rows_match);
+    // A discovered mint can reach the queue before the token row is committed.
+    outbox(&admin, "token.discovered", &submit(MAINNET, &mint(12))).await;
+    intake.drain(NonZeroU8::new(8).unwrap()).await.unwrap();
+    let missing = expect_solana_lease(&intake).await;
+    assert_eq!(
+        intake
+            .store_solana_results(&missing, display(), JupiterRead::Missing, OBSERVED)
+            .await
+            .unwrap(),
+        StoreObservation::RetryScheduled
+    );
 }
 
 #[cfg(feature = "solana-jupiter-enrich")]

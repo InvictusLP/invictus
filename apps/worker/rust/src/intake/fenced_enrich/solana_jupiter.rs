@@ -300,7 +300,7 @@ impl Intake {
                 SolanaJupiterOutcome::Superseded if empty => StoreObservation::Unavailable,
                 SolanaJupiterOutcome::Superseded => StoreObservation::Superseded,
                 SolanaJupiterOutcome::LeaseLost => StoreObservation::LeaseLost,
-                SolanaJupiterOutcome::NoEffect => return Err(Error::ReceiptNotRecorded),
+                SolanaJupiterOutcome::NoEffect => return self.retry_display(&claimed.lease).await,
             },
         )
     }
@@ -340,7 +340,9 @@ impl Intake {
         if !acceptable {
             return Err(Error::InvalidConfig);
         }
-        let (token_id, previous) = read_token(&mut tx, &claimed.mint).await?;
+        let Some((token_id, previous)) = read_token(&mut tx, &claimed.mint).await? else {
+            return Ok(SolanaJupiterOutcome::NoEffect);
+        };
         let mut stored = false;
         let expected = match (previous, input.created) {
             (None, Some(created)) => {
@@ -393,7 +395,7 @@ impl Intake {
         .bind(&lease.payload)
         .fetch_one(&mut *tx)
         .await?;
-        if !witnessed || read_token(&mut tx, &claimed.mint).await? != (token_id, expected) {
+        if !witnessed || read_token(&mut tx, &claimed.mint).await? != Some((token_id, expected)) {
             return Err(Error::ReceiptNotRecorded);
         }
         stored |= witness_declarations(&mut tx, token_id, &rows).await?;
@@ -409,7 +411,7 @@ impl Intake {
 async fn read_token(
     tx: &mut Transaction<'_, Postgres>,
     mint: &[u8; 32],
-) -> Result<(i64, Option<String>), Error> {
+) -> Result<Option<(i64, Option<String>)>, Error> {
     let mut found: Vec<(i64, Option<String>)> = sqlx::query_as(
         "SELECT t.token_id,t.created_on_chain_at::text
          FROM asset.tokens t JOIN network.chains n USING(chain_no)
@@ -420,10 +422,10 @@ async fn read_token(
     .bind(mint.as_slice())
     .fetch_all(&mut **tx)
     .await?;
-    if found.len() != 1 {
+    if found.len() > 1 {
         return Err(Error::ReceiptNotRecorded);
     }
-    found.pop().ok_or(Error::ReceiptNotRecorded)
+    Ok(found.pop())
 }
 
 #[cfg(test)]
