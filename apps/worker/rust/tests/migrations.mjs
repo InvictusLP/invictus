@@ -66,6 +66,17 @@ try {
     assert.equal(await sweep('refresh'), '1');
     assert.equal(await sweep('enrich'), '0');
     await sql('RESET ROLE');
+    await sql('SET ROLE console');
+    const counts = await sql(`SELECT kind,state,min(due_at) AS oldest,count(*) AS n
+      FROM worker_job.jobs GROUP BY kind,state`);
+    assert.ok(counts.rows.some((row) => row.kind === 'enrich' && row.n === '1' && row.oldest instanceof Date));
+    for (const column of ['payload', 'key', 'last_error', 'outbox_id', 'lease_owner']) {
+      await assert.rejects(sql(`SELECT ${column} FROM worker_job.jobs`), { code: '42501' });
+    }
+    await assert.rejects(sql("UPDATE worker_job.jobs SET state='queued'"), { code: '42501' });
+    await assert.rejects(sql("DELETE FROM worker_job.jobs WHERE kind='enrich'"), { code: '42501' });
+    await assert.rejects(sql("SELECT worker_job.sweep('enrich', 1)"), { code: '42501' });
+    await sql('RESET ROLE');
     console.log('Migration 0064 up/down/up, job kinds, retry limits, grants and uniqueness passed');
   } finally {
     client.release();

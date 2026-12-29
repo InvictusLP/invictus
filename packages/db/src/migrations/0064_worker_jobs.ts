@@ -89,7 +89,9 @@ CREATE FUNCTION worker_job.sweep(job_kind text, batch integer) RETURNS bigint
 $sweep$;
 REVOKE ALL ON FUNCTION worker_job.sweep(text,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION worker_job.sweep(text,integer) TO worker;
-GRANT USAGE ON SCHEMA worker_job TO worker;
+GRANT USAGE ON SCHEMA worker_job TO worker, console;
+-- The console counts jobs and measures backlog age. It has no per-job detail or write action.
+GRANT SELECT (kind,state,due_at) ON worker_job.jobs TO console;
 GRANT SELECT (singleton,owner), UPDATE (lock_marker) ON worker_job.control TO worker;
 GRANT SELECT, INSERT (kind,key,outbox_id,payload,state,terminal_code,finished_at,due_at),
   UPDATE (state,attempts,due_at,lease_owner,lease_until,fence,last_error,terminal_code,finished_at)
