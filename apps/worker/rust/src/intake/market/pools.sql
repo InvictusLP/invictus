@@ -1,21 +1,28 @@
--- The pools of one chain that can price a token: their price and what they hold are both measured. Tokens are folded onto
--- the one they are 1:1 with, so WETH and ETH are one. An EVM chain is read block by block for every pool, so a quiet
--- pool holds at the latest block any pool moved in; on Solana each pool has its own cursor and is as old as its state.
-WITH states AS (
-  SELECT p.pool_id, p.family, p.curve, p.token0_id, p.token1_id, s.reserve0, s.reserve1, s.sqrt_price, s.block_time,
-         max(s.block_time) OVER () AS latest
-  FROM market.pools p JOIN market.pool_state s USING (pool_id)
-  WHERE p.chain_no = $1 AND p.status IN ('discovered', 'verified')
+WITH targets AS MATERIALIZED (
+ SELECT token_id FROM asset.tokens WHERE chain_no=$1 AND (token_id=ANY($3) OR equivalent_id=ANY($3))
+), anchors AS MATERIALIZED (
+ SELECT token_id FROM asset.tokens WHERE chain_no=$1 AND (token_id=ANY($4) OR equivalent_id=ANY($4))
+), direct AS MATERIALIZED (
+ SELECT p.pool_id,p.token0_id,p.token1_id FROM market.pools p
+ WHERE p.chain_no=$1 AND p.status='verified'
+   AND (p.token0_id IN (SELECT token_id FROM targets) OR p.token1_id IN (SELECT token_id FROM targets))
+ ORDER BY p.pool_id LIMIT $2
+), middle AS (
+ SELECT token0_id AS id FROM direct UNION SELECT token1_id FROM direct
+ EXCEPT SELECT token_id FROM anchors
+), candidates AS (
+ SELECT pool_id FROM direct UNION
+ SELECT p.pool_id FROM market.pools p WHERE p.chain_no=$1 AND p.status='verified' AND (
+  (p.token0_id IN (SELECT id FROM middle) AND p.token1_id IN (SELECT token_id FROM anchors))
+  OR (p.token1_id IN (SELECT id FROM middle) AND p.token0_id IN (SELECT token_id FROM anchors)))
 )
-SELECT s.pool_id, coalesce(a.equivalent_id, a.token_id), coalesce(b.equivalent_id, b.token_id), a.decimals, b.decimals,
-       s.reserve0::text, s.reserve1::text, CASE s.family WHEN 'tick' THEN s.sqrt_price::text END,
-       extract(epoch FROM CASE a.vm WHEN 'evm' THEN s.latest ELSE s.block_time END)::bigint
-FROM states s
-JOIN asset.tokens a ON a.token_id = s.token0_id
-JOIN asset.tokens b ON b.token_id = s.token1_id
-WHERE s.curve IS NULL AND s.reserve0 > 0 AND s.reserve1 > 0
-  AND (s.family = 'reserve' OR (s.family = 'tick' AND s.sqrt_price > 0))
-  AND a.decimals IS NOT NULL AND b.decimals IS NOT NULL
-  AND coalesce(a.equivalent_id, a.token_id) <> coalesce(b.equivalent_id, b.token_id)
-ORDER BY s.pool_id
+SELECT p.pool_id,coalesce(a.equivalent_id,a.token_id),coalesce(b.equivalent_id,b.token_id),
+ a.decimals,b.decimals,s.reserve0::text,s.reserve1::text,
+ CASE p.family WHEN 'tick' THEN s.sqrt_price::text END,extract(epoch FROM s.block_time)::bigint
+FROM candidates c JOIN market.pools p USING(pool_id) JOIN market.pool_state s USING(pool_id)
+JOIN asset.tokens a ON a.token_id=p.token0_id JOIN asset.tokens b ON b.token_id=p.token1_id
+WHERE (SELECT count(*) FROM direct)<$2 AND p.curve IS NULL AND s.reserve0>0 AND s.reserve1>0 AND p.pool_model<>'singleton'
+ AND (p.family='reserve' OR (p.family='tick' AND s.sqrt_price>0))
+ AND a.decimals IS NOT NULL AND b.decimals IS NOT NULL
+ AND coalesce(a.equivalent_id,a.token_id)<>coalesce(b.equivalent_id,b.token_id)
 LIMIT $2

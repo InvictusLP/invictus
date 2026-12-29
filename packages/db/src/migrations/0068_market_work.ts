@@ -31,6 +31,8 @@ CREATE TABLE market.pool_due (
   balance_at timestamptz,
   trade_block bigint,
   balance_block bigint,
+  -- Preserve the two identities until the last route through a deleted pool has been repriced.
+  token_ids bigint[] NOT NULL CHECK (cardinality(token_ids)=2),
   membership types.doc
 );
 -- Due-page scans take the earliest deadline, breaking ties by pool.
@@ -53,13 +55,10 @@ BEGIN
   IF TG_TABLE_NAME='pools' THEN
     IF TG_OP='DELETE' THEN id:=OLD.pool_id; chain:=OLD.chain_no;
     ELSE id:=NEW.pool_id; chain:=NEW.chain_no; END IF;
-    INSERT INTO market.pool_due AS q(pool_id,chain_no) VALUES(id,chain)
-      ON CONFLICT(pool_id) DO UPDATE SET revision=q.revision+1,price_at=now(),card_at=now(),window_at=now();
-    IF TG_OP='DELETE' THEN
-      UPDATE market.pool_due q SET price_at=now(),revision=q.revision+1 FROM market.pools p
-      WHERE p.pool_id=q.pool_id AND (p.token0_id IN (OLD.token0_id,OLD.token1_id)
-        OR p.token1_id IN (OLD.token0_id,OLD.token1_id));
-    END IF;
+    INSERT INTO market.pool_due AS q(pool_id,chain_no,token_ids) VALUES(id,chain,
+      CASE WHEN TG_OP='DELETE' THEN ARRAY[OLD.token0_id,OLD.token1_id] ELSE ARRAY[NEW.token0_id,NEW.token1_id] END)
+      ON CONFLICT(pool_id) DO UPDATE SET revision=q.revision+1,price_at=now(),card_at=now(),
+        window_at=now(),token_ids=excluded.token_ids;
   ELSIF TG_TABLE_NAME='pool_windows' THEN
     UPDATE market.pool_due SET revision=revision+1,card_at=now() WHERE pool_id=NEW.pool_id;
   ELSIF TG_TABLE_NAME='pairs' THEN
@@ -69,10 +68,14 @@ BEGIN
     UPDATE market.pool_due SET revision=revision+1,price_at=now(),window_at=now(),card_at=now()
       WHERE pool_id=coalesce(NEW.pool_id,OLD.pool_id);
   ELSE
-    UPDATE market.pool_due q SET revision=q.revision+1,
-      price_at=CASE WHEN TG_TABLE_NAME IN ('anchors','tokens') THEN now() ELSE q.price_at END,
+    -- A changed intermediate can affect a two-hop price. Unchanged observations
+    -- never fire this trigger, so a second pass converges without propagation loops.
+    UPDATE market.pool_due q SET revision=q.revision+1,price_at=now(),
       window_at=now(),card_at=now()
     FROM market.pools p WHERE (p.token0_id=coalesce(NEW.token_id,OLD.token_id) OR p.token1_id=coalesce(NEW.token_id,OLD.token_id)) AND p.pool_id=q.pool_id;
+  END IF;
+  IF TG_TABLE_NAME='prices' THEN
+    PERFORM pg_notify('market_prices',NEW.token_id::text);
   END IF;
   PERFORM pg_notify('market_due','');
   RETURN NULL;
@@ -92,7 +95,8 @@ CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE ON asset.prices
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
 CREATE TRIGGER market_dirty AFTER UPDATE OF decimals,group_id,equivalent_id,launchpad_id,created_on_chain_at ON asset.tokens
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
-INSERT INTO market.pool_due(pool_id,chain_no) SELECT pool_id,chain_no FROM market.pools ON CONFLICT DO NOTHING;
+INSERT INTO market.pool_due(pool_id,chain_no,token_ids)
+  SELECT pool_id,chain_no,ARRAY[token0_id,token1_id] FROM market.pools ON CONFLICT DO NOTHING;
 `,
   );
 }
