@@ -8,7 +8,7 @@ use crate::{
 use alloy_primitives::{Address, hex, keccak256};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet, VecDeque},
     num::{NonZeroU64, NonZeroUsize},
 };
 
@@ -29,6 +29,9 @@ pub struct Source<E> {
     bits: Vec<[usize; 3]>,
     span: Span,
     last_head: Option<u64>,
+    capacity: NonZeroUsize,
+    order: VecDeque<u64>,
+    ring: BTreeMap<u64, Full>,
 }
 #[derive(Debug)]
 pub struct Log {
@@ -43,6 +46,7 @@ pub enum Read {
     Fork,
     Ready { tip: Block, logs: Vec<Log> },
 }
+#[derive(Clone, Copy)]
 struct Full {
     header: Header,
     bloom: [u8; 256],
@@ -175,16 +179,66 @@ impl<E: Endpoint> Source<E> {
             bits,
             span: Span::new(max, ring.get() as u64).map_err(|_| Invalid)?,
             last_head: None,
+            capacity: ring,
+            order: VecDeque::new(),
+            ring: BTreeMap::new(),
         })
     }
     fn block(&mut self, n: Option<u64>) -> Result<Full> {
         let tag = n.map_or_else(|| "latest".into(), |n| format!("{n:#x}"));
-        request(
+        let full = request(
             &mut self.endpoints,
             "eth_getBlockByNumber",
             json!([tag, false]),
             |v| header(v, n),
+        )?;
+        self.remember(full);
+        Ok(full)
+    }
+    fn remember(&mut self, full: Full) {
+        let n = full.header.block.height;
+        if self.ring.insert(n, full).is_some() {
+            self.order.retain(|&x| x != n);
+        }
+        self.order.push_back(n);
+        if self.order.len() > self.capacity.get()
+            && let Some(old) = self.order.pop_front()
+        {
+            self.ring.remove(&old);
+        }
+    }
+    pub fn forget_from(&mut self, from: u64) {
+        self.order.retain(|&n| n < from);
+        self.ring.retain(|&n, _| n < from);
+    }
+    pub fn fresh_header(&mut self, height: u64) -> Result<Header> {
+        Ok(self.block(Some(height))?.header)
+    }
+    pub fn receipt_block(&mut self, tx: Hash) -> Result<Option<Hash>> {
+        request(
+            &mut self.endpoints,
+            "eth_getTransactionReceipt",
+            json!([hex::encode_prefixed(tx)]),
+            |v| {
+                if v.is_null() {
+                    return Ok(None);
+                }
+                bytes(&v["blockHash"]).map(Some)
+            },
         )
+    }
+    /// Always fetch independently, even on a retry following a reorg.
+    pub fn audit_logs(&mut self, range: Range) -> Result<Vec<Log>> {
+        if range.from > range.to || range.to - range.from >= self.capacity.get() as u64 {
+            return Err(Invalid);
+        }
+        self.forget_from(range.from);
+        let headers = (range.from..=range.to)
+            .map(|n| self.block(Some(n)))
+            .collect::<Result<Vec<_>>>()?;
+        let mut logs = vec![];
+        self.logs(&headers, false, &mut logs)?;
+        Ok(logs)
     }
     pub fn last_head(&self) -> Option<u64> {
         self.last_head
@@ -258,11 +312,22 @@ impl<E: Endpoint> Source<E> {
                 headers.push(head);
                 break;
             }
-            headers.push(self.block(Some(n))?);
+            headers.push(match self.ring.get(&n) {
+                Some(&h) => h,
+                None => self.block(Some(n))?,
+            });
         }
         let chain = headers.iter().map(|b| b.header).collect::<Vec<_>>();
-        let Link::Extend(tip) = range.link(cp, &chain).map_err(|_| Invalid)? else {
-            return Ok(Read::Fork);
+        let tip = match range.link(cp, &chain) {
+            Ok(Link::Extend(tip)) => tip,
+            other => {
+                self.forget_from(from);
+                return if other.is_err() {
+                    Err(Invalid)
+                } else {
+                    Ok(Read::Fork)
+                };
+            }
         };
         let hits: Vec<_> = headers.iter().filter(|b| self.hit(b)).collect();
         let mut logs = vec![];

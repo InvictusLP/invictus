@@ -3,6 +3,8 @@ use invictus_carbon_events::Int;
 use invictus_indexer::{batch::*, candles::Scale, fork::Block, store::*};
 use sqlx::{Connection, PgConnection, postgres::PgConnectOptions};
 use std::collections::BTreeMap;
+#[path = "sim/auditor.rs"]
+mod auditor;
 fn hash(n: u64) -> [u8; 32] {
     let mut h = [0; 32];
     h[24..].copy_from_slice(&n.to_be_bytes());
@@ -256,6 +258,7 @@ async fn transaction() {
         0
     );
     b.release(&mut db).await.unwrap();
+    auditor::replay(&mut db, fork).await;
 }
 
 #[derive(serde::Deserialize)]

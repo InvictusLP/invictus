@@ -1,0 +1,150 @@
+use super::*;
+use alloy_primitives::hex;
+use invictus_indexer::{
+    audit::{Queue, Range},
+    evm::{Endpoint, Failure, Source},
+    runner::{AuditPolicy, AuditResult, Runner, Settings},
+};
+use serde_json::{Value, json};
+
+struct Fake {
+    log: Value,
+    tip: Block,
+    answers: bool,
+    offline: bool,
+}
+impl Endpoint for Fake {
+    fn call(&mut self, method: &str, params: &Value) -> Result<Value, Failure> {
+        if self.offline {
+            return Err(Failure::Unavailable);
+        }
+        match method {
+            "eth_getBlockByNumber" => {
+                let block = params[0].as_str().unwrap();
+                let hash = if block == format!("{:#x}", self.tip.height) {
+                    json!(hex::encode_prefixed(self.tip.hash))
+                } else {
+                    self.log["blockHash"].clone()
+                };
+                Ok(
+                    json!({"number":block,"hash":hash,"parentHash":hex::encode_prefixed([0u8;32]),"timestamp":format!("{:#x}",self.log["blockTimestamp"].as_u64().unwrap()),"logsBloom":hex::encode_prefixed([255u8;256])}),
+                )
+            }
+            "eth_getLogs" => Ok(if self.answers {
+                json!([self.log])
+            } else {
+                json!([])
+            }),
+            "eth_getTransactionReceipt" => Ok(
+                json!({"blockHash":if self.answers{self.log["blockHash"].clone()}else{json!(hex::encode_prefixed([1u8;32]))}}),
+            ),
+            _ => Err(Failure::Invalid),
+        }
+    }
+}
+pub async fn replay(db: &mut PgConnection, tip: Block) {
+    let mut outer = db.begin().await.unwrap();
+    let raws: Value = serde_json::from_str(include_str!(
+        "../../../../../packages/db/tests/fixtures/robinhood-swaps.json"
+    ))
+    .unwrap();
+    let mut log = raws[0]["log"].clone();
+    let height = log["blockNumber"].as_u64().unwrap();
+    for field in ["blockNumber", "logIndex", "transactionIndex"] {
+        log[field] = json!(format!("{:#x}", log[field].as_u64().unwrap()));
+    }
+    let source = |answers, offline| {
+        let topic = hex::decode_to_array(log["topics"][0].as_str().unwrap()).unwrap();
+        Source::new(
+            vec![Fake {
+                log: log.clone(),
+                tip,
+                answers,
+                offline,
+            }],
+            [topic].into(),
+            1,
+            1.try_into().unwrap(),
+        )
+        .unwrap()
+    };
+    let mut live = source(true, false);
+    let lease = Lease {
+        scope: "robinhood",
+        holder: "audit",
+    };
+    let settings = Settings {
+        chain: 7,
+        bound: 64.try_into().unwrap(),
+        max_span: 1.try_into().unwrap(),
+        capacity: 2.try_into().unwrap(),
+        ttl_ms: 10000.try_into().unwrap(),
+        stop_ms: 5000.try_into().unwrap(),
+        margin: 0,
+        span_step: 1,
+    };
+    let policy = AuditPolicy {
+        span: 1.try_into().unwrap(),
+        lag: 0,
+        retry_ms: 5.try_into().unwrap(),
+    };
+    let mut runner = Runner::start(&mut outer, &mut live, &lease, &settings, || 0)
+        .await
+        .unwrap()
+        .unwrap();
+    let range = Range {
+        from: height,
+        to: height,
+        mode: "range".to_owned(),
+    };
+    runner.queue = Queue::new(settings.capacity);
+    runner.queue.push(range.clone());
+    let audit = runner
+        .audit_step(
+            &mut outer,
+            &mut live,
+            &mut source(false, true),
+            &policy,
+            || 1,
+        )
+        .await
+        .unwrap();
+    assert!(matches!(audit, AuditResult::Retry(_)));
+    assert_eq!(runner.queue.oldest(), Some(height));
+    let removed = runner
+        .audit_step(
+            &mut outer,
+            &mut live,
+            &mut source(false, false),
+            &policy,
+            || 6,
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(removed, AuditResult::Compared { removed: 1, .. }),
+        "{removed:?}"
+    );
+    let count = || {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM market.swaps WHERE block_number=$1")
+            .bind(i64::try_from(height).unwrap())
+    };
+    assert_eq!(count().fetch_one(&mut *outer).await.unwrap(), 0);
+    runner.queue.push(range);
+    let repaired = runner
+        .audit_step(
+            &mut outer,
+            &mut live,
+            &mut source(true, false),
+            &policy,
+            || 7,
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(repaired, AuditResult::Compared { repaired: 1, .. }),
+        "{repaired:?}"
+    );
+    assert_eq!(count().fetch_one(&mut *outer).await.unwrap(), 1);
+    outer.rollback().await.unwrap();
+}

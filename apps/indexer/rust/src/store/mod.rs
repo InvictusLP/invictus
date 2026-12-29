@@ -15,6 +15,8 @@ mod load;
 mod register;
 pub use load::{Loaded, load};
 pub use register::register;
+mod remove;
+pub(crate) use remove::{positions, remove};
 mod rollback;
 pub use rollback::rollback;
 async fn depth(db: &mut PgConnection, changes: &str, fork: Option<i64>) -> Result<()> {

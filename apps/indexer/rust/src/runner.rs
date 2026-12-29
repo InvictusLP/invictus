@@ -24,20 +24,20 @@ pub struct Runner {
     max_span: u64,
     loaded: Loaded,
     confirmed: u64,
+    marker: i64,
+    next_retry: u64,
+    prefer_recheck: bool,
+    held: Vec<(Range, u64)>,
+    stop_ms: NonZeroU32,
+    capacity: NonZeroUsize,
 }
 pub enum Step {
     Idle,
     RolledBack(Vec<i64>),
     Committed { batch: Batch, quarantined: usize },
 }
-async fn owe(db: &mut PgConnection, chain: i16, first: u64) -> Result<()> {
-    sqlx::query("INSERT INTO network.checkpoints(chain_no,dataset,scope,cursor_block) VALUES ($1,'audit_held','',$2)
- ON CONFLICT (chain_no,dataset,scope) DO UPDATE SET cursor_block=excluded.cursor_block,
- revision=network.checkpoints.revision+1,updated_at=clock_timestamp()
- WHERE network.checkpoints.cursor_block<0 OR network.checkpoints.cursor_block>excluded.cursor_block")
- .bind(chain).bind(i64::try_from(first).map_err(|_|"invalid audit height")?).execute(db).await?;
-    Ok(())
-}
+mod check;
+pub use check::{AuditPolicy, AuditResult};
 pub struct Settings {
     pub chain: i16,
     pub bound: NonZeroU64,
@@ -122,6 +122,12 @@ impl Runner {
             max_span,
             loaded,
             confirmed,
+            marker: held.unwrap_or(-1),
+            next_retry: 0,
+            prefer_recheck: false,
+            held: vec![],
+            stop_ms: settings.stop_ms,
+            capacity: settings.capacity,
         }))
     }
     pub fn directory(&self) -> &store::Directory {
@@ -198,48 +204,14 @@ impl Runner {
                     store::rollback(db, self.cursor, fork, &self.loaded.directory).await?;
                 self.cursor = cursor;
                 self.committed.truncate(fork.height);
+                source.forget_from(fork.height.saturating_add(1));
                 self.loaded = store::load(db, cursor.chain).await?;
                 Ok(Step::RolledBack(ids))
             }
             Read::Ready { tip, logs } => {
-                let decoded = decode(self.loaded.sources.clone(), logs, &BTreeMap::new())?;
-                let mut loaded = BTreeMap::new();
-                for event in &decoded.events {
-                    loaded.entry(event.pool.clone()).or_insert_with(|| {
-                        self.loaded
-                            .drafts
-                            .get(&event.pool)
-                            .cloned()
-                            .unwrap_or_default()
-                    });
-                }
-                let mut batch = transform(loaded, decoded.events)?;
-                if !batch.registered.is_empty() {
-                    self.check(now(), settings.stop_ms)?;
-                    store::register(
-                        db,
-                        self.cursor,
-                        &batch.registered,
-                        &decoded.creators,
-                        &self.loaded.sources,
-                    )
-                    .await?;
-                    self.loaded = store::load(db, self.cursor.chain).await?;
-                }
-                let known = &self.loaded.directory;
-                let offered = batch.swaps.len();
-                batch.swaps.retain(|e| known.contains_key(&e.pool));
-                batch.skipped += offered - batch.swaps.len();
-                batch.liquidity.retain(|e| known.contains_key(&e.pool));
-                batch.reserves.retain(|e| known.contains_key(&e.pool));
-                batch.touched.retain(|k, _| known.contains_key(k));
+                let (batch, quarantined) = self.prepare(db, logs, settings.stop_ms, &now).await?;
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
-                owe(
-                    db,
-                    self.cursor.chain,
-                    self.queue.oldest().map_or(first, |n| n.min(first)),
-                )
-                .await?;
+                self.save_marker(db, Some(first)).await?;
                 self.check(now(), settings.stop_ms)?;
                 self.cursor = store::flush(
                     db,
@@ -274,11 +246,51 @@ impl Runner {
                     ),
                     self.max_span,
                 );
-                Ok(Step::Committed {
-                    batch,
-                    quarantined: decoded.quarantine.len(),
-                })
+                Ok(Step::Committed { batch, quarantined })
             }
         }
+    }
+}
+
+impl Runner {
+    async fn prepare(
+        &mut self,
+        db: &mut PgConnection,
+        logs: Vec<crate::evm::Log>,
+        stop: NonZeroU32,
+        now: impl Fn() -> u64,
+    ) -> Result<(Batch, usize)> {
+        let decoded = decode(self.loaded.sources.clone(), logs, &BTreeMap::new())?;
+        let mut loaded = BTreeMap::new();
+        for event in &decoded.events {
+            loaded.entry(event.pool.clone()).or_insert_with(|| {
+                self.loaded
+                    .drafts
+                    .get(&event.pool)
+                    .cloned()
+                    .unwrap_or_default()
+            });
+        }
+        let mut batch = transform(loaded, decoded.events)?;
+        if !batch.registered.is_empty() {
+            self.check(now(), stop)?;
+            store::register(
+                db,
+                self.cursor,
+                &batch.registered,
+                &decoded.creators,
+                &self.loaded.sources,
+            )
+            .await?;
+            self.loaded = store::load(db, self.cursor.chain).await?;
+        }
+        let known = &self.loaded.directory;
+        let offered = batch.swaps.len();
+        batch.swaps.retain(|e| known.contains_key(&e.pool));
+        batch.skipped += offered - batch.swaps.len();
+        batch.liquidity.retain(|e| known.contains_key(&e.pool));
+        batch.reserves.retain(|e| known.contains_key(&e.pool));
+        batch.touched.retain(|k, _| known.contains_key(k));
+        Ok((batch, decoded.quarantine.len()))
     }
 }
