@@ -23,8 +23,9 @@
     "packages/chains": {
       "entry": ["rust/tests/fixtures/generate.mjs"]
     },
+    // The bootstrap image of infra/compose/rust.yaml runs the logins script.
     "packages/db": {
-      "entry": ["rust/tests/fixtures/generate.mjs"]
+      "entry": ["rust/tests/fixtures/generate.mjs", "bootstrap/logins.mjs"]
     },
     "packages/protocols": {
       "entry": ["rust/src/pump/generate.mjs", "rust/tests/fixtures/{events,math,quotes,solana}.mjs"]
