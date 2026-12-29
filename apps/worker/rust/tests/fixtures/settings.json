@@ -9,6 +9,22 @@
     "poll_ms": 500,
     "rebuild_window_s": 86400
   },
+  "worker.refresh": {
+    "tick_ms": 1000,
+    "batch": 500,
+    "lookahead_ms": 1000,
+    "retry": {
+      "base_ms": 1000,
+      "cap_ms": 60000
+    },
+    "max_attempts": 5,
+    "done_batch": 100,
+    "multicall": {
+      "gasPerMember": 500000,
+      "maxReturnBytes": 4096,
+      "maxMembers": 200
+    }
+  },
   "worker.sanctions": {
     "tick_s": 86400
   },

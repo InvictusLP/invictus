@@ -168,6 +168,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     verify_metadata(&queue, &pool).await;
     verify_fees(&queue, &pool).await;
     verify_fx(&queue, &pool).await;
+    verify_refresh(&queue).await;
     pool.close().await;
 }
 
@@ -373,4 +374,69 @@ impl invictus_rust_worker::intake::Cache for FakeCache {
         self.warm += 1;
         Ok(vec![serde_json::json!(1)])
     }
+}
+
+struct RefreshCache {
+    fixture: serde_json::Value,
+    index: usize,
+}
+impl invictus_rust_worker::intake::Cache for RefreshCache {
+    async fn command(&mut self, args: Vec<String>) -> Result<serde_json::Value, Error> {
+        let expected = &self.fixture["events"][self.index];
+        let mut normalized = args;
+        if normalized[0] == "EVAL" {
+            normalized[1] = normalized[1].replace("\r\n", "\n");
+        }
+        assert_eq!(serde_json::json!(normalized), *expected);
+        self.index += 1;
+        Ok(match self.index {
+            1 => self.fixture["due"].clone(),
+            2 => serde_json::json!(1),
+            3 => serde_json::json!(3),
+            4 => serde_json::json!(0),
+            _ => serde_json::json!([1, 1]),
+        })
+    }
+    async fn pipeline(&mut self, calls: Vec<Vec<String>>) -> Result<Vec<serde_json::Value>, Error> {
+        let mut replies = Vec::new();
+        for args in calls {
+            replies.push(self.command(args).await?)
+        }
+        Ok(replies)
+    }
+}
+async fn verify_refresh(queue: &Intake) {
+    use invictus_rust_worker::intake::{refresh::Page, service::refresh_pass};
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/refresh.json")).unwrap();
+    let mut cache = RefreshCache {
+        fixture: fixture.clone(),
+        index: 0,
+    };
+    let stop = DrainCancellation::new();
+    for _ in 0..2 {
+        refresh_pass(
+            queue,
+            "local",
+            "eip155:8453",
+            1000,
+            &stop,
+            &mut cache,
+            async |calls, limits| {
+                assert_eq!(limits.max_members, 200);
+                assert_eq!(serde_json::json!(calls), fixture["requests"]);
+                Some(Page {
+                    block: 501,
+                    answers: fixture["answers"]
+                        .as_array()?
+                        .iter()
+                        .map(|s| alloy_primitives::hex::decode(s.as_str()?).ok())
+                        .collect(),
+                })
+            },
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(cache.index, fixture["events"].as_array().unwrap().len());
 }

@@ -21,6 +21,8 @@ pub mod fx;
 mod providers;
 pub mod purge;
 pub mod queue;
+#[cfg(feature = "dispatch-executable")]
+pub mod refresh;
 pub mod repair;
 pub mod replay;
 pub mod sanctions;

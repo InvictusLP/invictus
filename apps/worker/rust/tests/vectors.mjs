@@ -10,6 +10,7 @@ const names = [
   'fees',
   'fx',
   'history',
+  'refresh',
   'sanctions',
   'settings',
   'token-facts',

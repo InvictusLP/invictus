@@ -21,7 +21,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | alert-range | Tick evaluates range edges and stale pool sources | SQL runner checks edges, baselines, silence and cooldown. Adds safe pair and chain titles. |
 | alert-account | Tick checks sessions and key exports | SQL runner checks login and export events and deduplicates deliveries. |
 | alert-digest | Tick groups yesterday's notifications by account and title | SQL runner groups daily Telegram digests by title and principal. |
-| refresh | Chain tick reads due fields at a pinned head | Missing cache due-set protocol and pinned field readers. No cache client in this crate. |
+| refresh | Chain tick reads due fields at a pinned head | Schedules due reads, validates v3 fields, publishes by revision and retries failed groups. Requires cache and pinned Multicall transports. |
 | anti-entropy | Level tick checks chains against indexer watermarks | Missing watermark comparison and revision repairs. Requires cache and block-pinned reads. |
 | provider-refresh | Provider tick refreshes token risks | Missing token-risk adapters, budget counter and provider lease. Requires guarded HTTP and cache. |
 | fx | Tick refreshes fiat rates | Schedules the provider sequence, selects the first usable JSON answer and stores exact rates. Guarded HTTP runner. |

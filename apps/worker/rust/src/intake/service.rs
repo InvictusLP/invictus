@@ -27,6 +27,7 @@ pub struct Service {
 
 fn defaults() -> Value {
     json!({
+        "worker.refresh":{"tick_ms":1000,"batch":500,"lookahead_ms":1000,"retry":{"base_ms":1000,"cap_ms":60000},"max_attempts":5,"done_batch":100,"multicall":{"gasPerMember":500000,"maxReturnBytes":4096,"maxMembers":200}},
         "worker.sanctions":{"tick_s":86400},
         "worker.fx":{"tick_ms":3600000,"currencies":["EUR","IDR"]},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
@@ -53,6 +54,12 @@ fn number(value: &Value, key: &str) -> Result<i32, Error> {
 }
 
 fn valid(key: &str, default: &Value, row: &Value) -> bool {
+    if key == "worker.refresh" {
+        #[cfg(feature = "dispatch-executable")]
+        return refresh::Settings::parse(row).is_some();
+        #[cfg(not(feature = "dispatch-executable"))]
+        return row == default;
+    }
     let (Some(default), Some(row)) = (default.as_object(), row.as_object()) else {
         return false;
     };
@@ -132,7 +139,7 @@ async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.sanctions','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.refresh','worker.sanctions','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if valid(&k, &settings[&k], &value) {
@@ -355,6 +362,33 @@ impl PoolFees {
             .map(|page| *cursor = page.cursor);
         settle_read(queue, &job, result).await
     }
+}
+
+#[cfg(feature = "dispatch-executable")]
+pub async fn refresh_pass(
+    queue: &Intake,
+    env: &str,
+    chain: &str,
+    now_ms: i64,
+    stop: &DrainCancellation,
+    cache: &mut impl Cache,
+    read: impl AsyncFnOnce(Vec<refresh::Member>, refresh::Limits) -> Option<refresh::Page>,
+) -> Result<(), Error> {
+    if !matches!(env, "local" | "staging" | "production") {
+        return Err(Error::InvalidConfig);
+    }
+    let Some((job, cfg)) = chain_job(queue, "refresh", chain, now_ms, stop).await? else {
+        return Ok(());
+    };
+    let settings = refresh::Settings::parse(&cfg).ok_or(Error::InvalidConfig)?;
+    let pass = attention::Pass {
+        env,
+        now_ms,
+        stop,
+        batch: number(&cfg, "batch")? as usize,
+    };
+    let result = refresh::run(queue, &job, &pass, settings, cache, read).await;
+    settle_read(queue, &job, result).await
 }
 
 /// The renewal future only runs while waiting on HTTP. It never races the fenced write.
