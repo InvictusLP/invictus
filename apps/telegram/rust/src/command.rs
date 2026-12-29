@@ -11,6 +11,7 @@ impl LinkCandidate {
 
 pub enum Command {
     Status,
+    Start,
     Help,
     Link(LinkCandidate),
 }
@@ -23,6 +24,9 @@ fn command_space(c: char) -> bool {
 }
 
 pub fn command_of(text: &str) -> Option<Command> {
+    if text.len()==8 && text.bytes().all(|b|b.is_ascii_alphanumeric()){
+        return Some(Command::Link(LinkCandidate(text.to_ascii_uppercase())));
+    }
     let (token, tail) = text.split_once(command_space).unwrap_or((text, ""));
     let token = token.strip_prefix('/')?;
     let verb = match token.split_once('@') {
@@ -32,7 +36,8 @@ pub fn command_of(text: &str) -> Option<Command> {
     };
     let arg = tail.trim_matches(command_space);
     if arg.is_empty() {
-        if verb.eq_ignore_ascii_case("status") {
+        if verb.eq_ignore_ascii_case("start"){return Some(Command::Start)}
+        if verb.eq_ignore_ascii_case("status") || verb.eq_ignore_ascii_case("menu") {
             return Some(Command::Status);
         }
         if verb.eq_ignore_ascii_case("help") {
