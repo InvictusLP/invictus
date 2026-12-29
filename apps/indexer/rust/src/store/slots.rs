@@ -1,5 +1,5 @@
-//! A Solana cursor belongs to a pool, not the chain's EVM checkpoint.
-//! State follows confirmed account reads. Only finalized slots supply swaps.
+//! Per-pool signature cursors advance only on finalized data. Confirmed
+//! swaps carry the slot hash for rollback until the chain cursor catches up.
 use super::*;
 use crate::solana::{Scan, State};
 use invictus_protocols::{
@@ -178,8 +178,18 @@ pub(crate) async fn insert(
             .map(decode::<32>)
             .transpose()?
             .map(|b| bytes(&b));
+        let index = scan
+            .transaction_indices
+            .get(&s.signature)
+            .copied()
+            .unwrap_or_default();
+        let ordinal = u16::try_from(s.ordinal).map_err(|_| "event index overflow")?;
+        let event_index = index
+            .checked_mul(1 << 16)
+            .and_then(|i| i.checked_add(i32::from(ordinal)))
+            .ok_or("transaction index overflow")?;
         swaps.push(json!({"chain_no":chain,"pool_id":pool.id,"ms":ms,"block_number":s.slot,
-                "block_hash":bytes(hash),"tx_hash":bytes(&decode::<64>(&s.signature)?),"tx_index":0,"event_index":s.ordinal,
+                "block_hash":bytes(hash),"tx_hash":bytes(&decode::<64>(&s.signature)?),"tx_index":index,"event_index":event_index,
                 "event_ordinal":s.ordinal,"amount0":s.amount0,"amount1":s.amount1,"sqrt_price":root,"tick":s.tick,"liquidity":s.liquidity,
                 "active_bin_id":s.active_bin_id,"reserve0":s.reserve0,"reserve1":s.reserve1,"fee_ppb":s.fee_ppb,"sender":sender,"decoder_rev":1}));
     }
@@ -206,6 +216,61 @@ pub(crate) async fn insert(
     Ok(())
 }
 
+/// Rebuild the same candle buckets as the EVM rollback, scoped to exactly one fork slot.
+pub(crate) async fn remove_slot(
+    db: &mut PgConnection,
+    chain: i16,
+    slot: i64,
+    hash: &[u8],
+    directory: &Directory,
+) -> Result<()> {
+    let rows = sqlx::query(
+        "DELETE FROM market.swaps WHERE chain_no=$1 AND block_number=$2 AND block_hash=$3
+        RETURNING pool_id,floor(extract(epoch FROM block_time))::bigint AS seconds",
+    )
+    .bind(chain)
+    .bind(slot)
+    .bind(hash)
+    .fetch_all(&mut *db)
+    .await?;
+    fold::rebuild(db, directory, &rows, true).await?;
+    let ids: Vec<_> = directory.values().map(|p| p.id).collect();
+    // A removed swap may have closed a bucket. Clip only this writer's
+    // ranges to the remaining tip, preserving the lower retention boundary.
+    let (resolutions, seconds): (Vec<_>, Vec<_>) = crate::candles::INTERVALS
+        .into_iter()
+        .map(|(name, len)| (name, len as i64))
+        .unzip();
+    sqlx::query(
+        "WITH affected AS (
+            SELECT p.id,extract(epoch FROM (SELECT max(block_time) FROM market.swaps s
+                WHERE s.pool_id=p.id)) AS last_at FROM unnest($1::bigint[]) p(id)
+        ), clipped AS (
+            DELETE FROM market.candle_coverage c USING affected a,unnest($2::text[],$3::bigint[]) i(res,len)
+            WHERE c.pool_id=a.id AND c.resolution=i.res AND c.source='indexer'
+            AND (a.last_at IS NULL OR c.ends_at>to_timestamp(floor(a.last_at/i.len)*i.len))
+            RETURNING c.pool_id,c.resolution,c.starts_at,to_timestamp(floor(a.last_at/i.len)*i.len) AS until
+        )
+        INSERT INTO market.candle_coverage(pool_id,resolution,starts_at,ends_at,basis,source)
+        SELECT pool_id,resolution,starts_at,until,'swap','indexer' FROM clipped WHERE starts_at<until",
+    )
+    .bind(&ids).bind(resolutions).bind(seconds).execute(&mut *db).await?;
+    sqlx::query(
+        "WITH changed AS (
+        INSERT INTO market.pool_invalidations(chain_no,pool_id,block_number)
+        SELECT $1,id,NULL FROM unnest($2::bigint[]) id
+        ON CONFLICT(chain_no,pool_id) DO UPDATE SET block_number=NULL RETURNING pool_id)
+        INSERT INTO system.outbox(topic,key,payload)
+        SELECT 'swap',pool_id::text||'/'||$3::bigint::text,
+        jsonb_build_object('poolId',pool_id::text,'blockNumber',$3::bigint::text) FROM changed",
+    )
+    .bind(chain)
+    .bind(ids)
+    .bind(slot)
+    .execute(db)
+    .await?;
+    Ok(())
+}
 pub async fn depths(db: &mut PgConnection, updates: &[crate::solana::depth::Depth]) -> Result<()> {
     if updates.is_empty() {
         return Ok(());

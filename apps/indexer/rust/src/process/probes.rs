@@ -5,6 +5,7 @@ use tokio::{
 };
 
 pub struct Health {
+    pub budgets: Vec<budget::Shared>,
     pub started: Vec<Arc<AtomicBool>>,
     pub draining: Arc<AtomicBool>,
     pub work: PgPool,
@@ -67,7 +68,23 @@ impl Health {
                 _ => "404 Not Found",
             }
         };
-        let reply = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let metrics = matches!(
+            first,
+            Some(b"GET /metrics HTTP/1.1" | b"GET /metrics HTTP/1.0")
+        );
+        let body: String = if metrics {
+            self.budgets
+                .iter()
+                .filter_map(|b| b.lock().ok().map(|b| b.metrics()))
+                .collect()
+        } else {
+            String::new()
+        };
+        let status = if metrics { "200 OK" } else { status };
+        let reply = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
         let mut rest = reply.as_bytes();
         while !rest.is_empty() {
             s.writable().await?;
@@ -111,7 +128,8 @@ async fn a_single_unstarted_halted_or_draining_chain_prevents_readiness() {
         draining: Arc::new(AtomicBool::new(false)),
         work: pool.clone(),
         renewals: pool,
-        cache: Cache(None, 1),
+        cache: Cache(None, 1, None),
+        budgets: vec![],
         timeout: Duration::from_millis(100),
     };
     assert!(health.running());

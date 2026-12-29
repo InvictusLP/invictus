@@ -44,6 +44,9 @@ fn identify(account: &Account) -> Option<Named> {
         let p = clmm::decode_pool(a, a.owner).ok()?;
         spacing = Some(p.tick_spacing);
         [p.token_mint0, p.token_mint1]
+    } else if a.owner == Variant::PumpSwap.program().to_string() {
+        let p = invictus_protocols::pump::amm::pool(a).ok()?;
+        [p.base_mint.to_string(), p.quote_mint.to_string()]
     } else if a.owner == Variant::Cpmm.program().to_string() {
         let p = cpmm::decode_pool(a, a.owner).ok()?;
         [p.token0_mint, p.token1_mint]

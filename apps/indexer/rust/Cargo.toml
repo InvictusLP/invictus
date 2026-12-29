@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers"]
+live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers", "dep:alloy-json-rpc", "dep:alloy-rpc-client", "dep:alloy-transport", "dep:tower", "dep:redis", "dep:yellowstone-grpc-client", "dep:yellowstone-grpc-proto", "dep:tokio-stream"]
 solana-clmm-rpc = ["dep:bs58"]
 
 [[bin]]
@@ -24,6 +24,11 @@ required-features = ["live-store"]
 
 [dependencies]
 invictus-data = { version = "=0.1.0", path = "../../../packages/data/rust" }
+alloy-json-rpc = { version = "=2.0.4", default-features = false, optional = true }
+alloy-rpc-client = { version = "=2.0.4", default-features = false, optional = true }
+alloy-transport = { version = "=2.0.4", default-features = false, optional = true }
+tower = { version = "=0.5.3", features = ["util"], optional = true }
+redis = { version = "=0.32.7", default-features = false, optional = true }
 invictus-chains = { version = "=0.1.0", path = "../../../packages/chains/rust" }
 curve25519-dalek = { version = "=5.1.0", optional = true }
 invictus-providers = { version = "=0.1.0", path = "../../../packages/providers/rust", optional = true }
@@ -35,13 +40,22 @@ serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["raw_value"] }
 sha2 = { version = "=0.11.3", optional = true }
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres"], optional = true }
-tokio = { version = "=1.54.1", features = ["rt", "macros", "time"], optional = true }
+tokio = { version = "=1.54.1", features = ["rt", "macros", "time", "sync"], optional = true }
 alloy-primitives = "=1.5.7"
 alloy-sol-types = "=1.5.7"
 
 base64 = "=0.22.1"
 solana-pubkey = "=4.2.1"
 
+tokio-stream = { version = "=0.1.19", optional = true }
+yellowstone-grpc-proto = { version = "=14.0.1", default-features = false, features = ["tonic"], optional = true }
+
+# The client imports tokio::net::UnixStream unconditionally.
+[target.'cfg(unix)'.dependencies]
+yellowstone-grpc-client = { version = "=17.0.0", default-features = false, optional = true }
+
 [dev-dependencies]
+tonic = "=0.14.11"
+tokio-stream = { version = "=0.1.19", features = ["net"] }
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "derive"] }
 tokio = { version = "=1.54.1", features = ["rt", "macros"] }

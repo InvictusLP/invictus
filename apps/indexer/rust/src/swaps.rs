@@ -110,7 +110,7 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
     }
     let program = pool.variant.program();
     let events = match pool.variant {
-        Variant::Dlmm | Variant::Damm => inner(
+        Variant::Dlmm | Variant::Damm | Variant::PumpSwap => inner(
             tx.inner
                 .as_deref()
                 .ok_or("transaction inner instructions are unavailable")?,
@@ -125,7 +125,36 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
     };
     let mut swaps = Vec::new();
     let mut legacy = None;
-    let mut ordinal = 0;
+    // A route can visit several venues. Rank the emitting programs in
+    // invocation order and reserve disjoint ranges within this signature.
+    let venues = [
+        Variant::Dlmm,
+        Variant::Damm,
+        Variant::Clmm,
+        Variant::Cpmm,
+        Variant::PumpSwap,
+    ]
+    .map(|v| v.program().to_string());
+    let mut invoked = Vec::new();
+    let log_programs = tx.logs.iter().flatten().filter_map(|line| {
+        line.strip_prefix("Program ")?
+            .split_once(" invoke [")
+            .map(|(key, _)| key)
+    });
+    for key in log_programs.chain(tx.inner.iter().flatten().map(|i| i.program.as_str())) {
+        if venues.iter().any(|v| v == key) && !invoked.contains(&key) {
+            invoked.push(key);
+        }
+    }
+    let program_key = program.to_string();
+    let rank = invoked
+        .iter()
+        .position(|&key| key == program_key)
+        .unwrap_or_default();
+    if events.len() >= 8192 {
+        return Err("too many swap events".into());
+    }
+    let mut ordinal = rank * 8192;
     for data in &events {
         // The recorded DLMM program emits Swap followed by Swap2Evt for the same fill.
         if pool.variant == Variant::Dlmm && data.starts_with(&LEGACY_SWAP) {
@@ -135,15 +164,20 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
             continue;
         }
         if matches!(pool.variant, Variant::Clmm | Variant::Cpmm)
-            && data.len() != pool.variant.size()
+            && let Some(size) = pool.variant.fixed_size()
+            && data.len() != size
         {
-            return Err(format!(
-                "SwapEvent is {} bytes, got {}",
-                pool.variant.size(),
-                data.len()
-            ));
+            return Err(format!("SwapEvent is {} bytes, got {}", size, data.len()));
         }
-        let event = decode(pool.variant, program, data).map_err(|_| "unknown event layout")?;
+        let event = if pool.variant == Variant::PumpSwap {
+            use invictus_protocols::pump::amm::{Event, event};
+            let Event::Trade(trade) = event(data)? else {
+                continue;
+            };
+            SwapEvent::PumpSwap(trade)
+        } else {
+            decode(pool.variant, program, data).map_err(|_| "unknown event layout")?
+        };
         let mut row = Swap {
             pool: pool.address.clone(),
             signature: tx.signature.clone(),
@@ -214,6 +248,20 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
                     (true, e.amount0.into(), e.amount1.into())
                 } else {
                     (false, e.amount1.into(), e.amount0.into())
+                }
+            }
+            SwapEvent::PumpSwap(e) => {
+                if e.pool.to_string() != pool.address {
+                    continue;
+                }
+                row.sender = Some(e.user.to_string());
+                row.reserve0 = Some(e.reserves[0].to_string());
+                row.reserve1 = Some(e.reserves[1].to_string());
+                row.fee_ppb = Some((e.lp_fee_bps * 100_000).to_string());
+                if e.sell {
+                    (true, e.base.into(), e.quote.into())
+                } else {
+                    (false, e.quote.into(), e.base.into())
                 }
             }
             SwapEvent::Cpmm(e) => {
@@ -296,4 +344,24 @@ fn another_pool_in_the_same_transaction_keeps_its_ordinal() {
     let swaps = extract(&pool, &tx).unwrap();
     assert_eq!(swaps.len(), 1);
     assert_eq!(swaps[0].ordinal, 1);
+}
+
+#[test]
+fn routed_programs_have_distinct_event_ordinals() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../tests/fixtures/swaps.json")).unwrap();
+    let recorded: Vec<Transaction> = serde_json::from_str(include_str!(
+        "../../tests/fixtures/solana-transactions.json"
+    ))
+    .unwrap();
+    let mut tx = recorded[2].clone();
+    tx.logs
+        .as_mut()
+        .unwrap()
+        .extend(recorded[5].logs.clone().unwrap());
+    let first: Pool = serde_json::from_value(cases[2]["pool"].clone()).unwrap();
+    let second: Pool = serde_json::from_value(cases[5]["pool"].clone()).unwrap();
+    let a = extract(&first, &tx).unwrap();
+    let b = extract(&second, &tx).unwrap();
+    assert!(a[0].ordinal < b[0].ordinal);
 }

@@ -158,7 +158,8 @@ impl Service<'_> {
                     let renew = task.lost();
                     tokio::pin!(renew);
                     let mut shutdown = false;
-                    let result = loop {
+                    let result = 'cycles: loop {
+                        let tick = tokio::time::Instant::now();
                         let outcome = {
                             let cycle = runner.cycle(
                                 db.work,
@@ -197,10 +198,23 @@ impl Service<'_> {
                         if matches!(step, Step::Idle)
                             || matches!(runner.state.phase, Phase::Live | Phase::Polled)
                         {
-                            tokio::select! {
-                                lost=&mut renew=>break lost,
-                                ()=&mut stop=>break Ok(()),
-                                ()=sleep(Duration::from_millis(self.coalesce_ms.get()))=>()
+                            let empty = matches!(step, Step::Idle)
+                                || matches!(&step,Step::Committed{batch,..} if batch.touched.is_empty() && batch.registered.is_empty());
+                            loop {
+                                let ms = io.port.wait_ms(
+                                    self.coalesce_ms.get(),
+                                    empty,
+                                    now(),
+                                    tick.elapsed().as_millis() as u64,
+                                );
+                                if ms == 0 {
+                                    break;
+                                }
+                                tokio::select! {
+                                    lost=&mut renew=>break 'cycles lost,
+                                    ()=&mut stop=>break 'cycles Ok(()),
+                                    ()=sleep(Duration::from_millis(ms))=>()
+                                }
                             }
                         }
                     };

@@ -12,6 +12,8 @@ mod reads;
 #[cfg(feature = "live-store")]
 pub mod register;
 mod state;
+#[cfg(feature = "live-store")]
+pub(crate) mod stream;
 use crate::swaps::{Pool, Swap, Transaction, extract};
 pub use state::{PoolRead, State, state};
 use std::{
@@ -139,6 +141,7 @@ pub trait Finalized {
 }
 #[derive(Default)]
 pub struct Scan {
+    pub transaction_indices: BTreeMap<String, i32>,
     pub swaps: Vec<(Swap, [u8; 32], u64)>,
     pub advance: Option<Signature>,
     pub gap: bool,

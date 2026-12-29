@@ -1,0 +1,257 @@
+# Opt in only over compose-base.yaml and local.yaml, with an isolated project and data.
+# From the repository root: node infra/compose/smoke.mjs
+name: invictus-rust
+
+x-small: &small
+  mem_limit: 256m
+  cpus: 0.5
+  pids_limit: 128
+x-hardened: &hardened
+  <<: *small
+  init: true
+  read_only: true
+  security_opt: !override [no-new-privileges:true]
+  cap_drop: !override [ALL]
+  tmpfs: [/tmp]
+x-bootstrap: &bootstrap
+  <<: *hardened
+  image: invictus-rust-bootstrap:local
+  build: { context: ../.., dockerfile: infra/compose/bootstrap.Dockerfile }
+x-ready: &ready
+  test: ["CMD", "probe", "8081", "/readyz"]
+  interval: 5s
+  timeout: 3s
+  retries: 6
+  start_period: 30s
+x-worker: &worker
+  <<: *hardened
+  image: invictus-rust-worker:local
+  build: { context: ../.., dockerfile: apps/worker/rust/Dockerfile }
+  healthcheck: *ready
+  restart: "on-failure:10"
+  depends_on:
+    logins: { condition: service_completed_successfully }
+    queue: { condition: service_healthy }
+    postgres: { condition: service_healthy }
+x-worker-env: &worker-env
+  INVICTUS_ENV: local
+  INVICTUS_WORKER_DB_HOST: postgres
+  INVICTUS_WORKER_DB_PORT: "5432"
+  INVICTUS_WORKER_DB_DATABASE: invictus
+  INVICTUS_WORKER_DB_PASSWORD_FILE: /db/password
+  INVICTUS_WORKER_DB_CA_FILE: /db/ca.pem
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
+
+services:
+  certify:
+    <<: *bootstrap
+    network_mode: none
+    user: "0:65532"
+    command: [sh, certify.sh]
+    volumes:
+      - server:/server
+      - admin:/admin
+      - api-login:/api
+      - queue-login:/queue
+      - history-login:/history
+      - dispatch-login:/dispatch
+      - console-login:/console
+      - indexer-login:/indexer
+      - telegram-login:/telegram
+  postgres:
+    depends_on:
+      certify: { condition: service_completed_successfully }
+    networks:
+      db: { ipv4_address: 10.231.77.2 }
+    mem_limit: 768m
+    cpus: 1
+    pids_limit: 256
+    group_add: ["65532"]
+    ports: !reset []
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_PASSWORD_FILE: /admin/password
+      NO_TS_TUNE: "true"
+    volumes:
+      - rust-pgdata:/var/lib/postgresql
+      - server:/server:ro
+      - admin:/admin:ro
+      - ./pg_hba.conf:/etc/pg_hba.conf:ro
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=timescaledb,pg_stat_statements,auto_explain
+      - -c
+      - auto_explain.log_min_duration=1000
+      - -c
+      - auto_explain.log_analyze=off
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/server/server.pem
+      - -c
+      - ssl_key_file=/server/server.key
+      - -c
+      - hba_file=/etc/pg_hba.conf
+  logins:
+    <<: *bootstrap
+    networks: [db]
+    depends_on:
+      postgres: { condition: service_healthy }
+    volumes:
+      - admin:/admin:ro
+      - api-login:/api:ro
+      - queue-login:/queue:ro
+      - history-login:/history:ro
+      - dispatch-login:/dispatch:ro
+      - console-login:/console:ro
+      - indexer-login:/indexer:ro
+  queue:
+    <<: *small
+    ports: !reset []
+  cache:
+    <<: *small
+    mem_limit: 640m
+    ports: !reset []
+  collector:
+    <<: *small
+    ports: !reset []
+  web:
+    <<: *small
+    ports: !override ["127.0.0.1::3000"]
+  api:
+    <<: *small
+    image: invictus-rust-api:local
+    build: { context: ../.., dockerfile: apps/api/rust/Dockerfile }
+    ports: !override ["127.0.0.1::8080"]
+    depends_on:
+      logins: { condition: service_completed_successfully }
+    volumes: [api-login:/db:ro]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export INVICTUS_PUBLIC_DB_CA_SHA256=$$(sha256sum /db/ca.pem | cut -d' ' -f1)
+        exec invictus-api
+    environment: !override
+      INVICTUS_ENV: local
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
+      REDIS_URL: redis://cache:6379
+      INVICTUS_PUBLIC_WEB_ORIGIN: http://localhost:3000
+      INVICTUS_PUBLIC_DB_HOST: postgres
+      INVICTUS_PUBLIC_DB_PORT: "5432"
+      INVICTUS_PUBLIC_DB_DATABASE: invictus
+      INVICTUS_PUBLIC_DB_USER: readonly
+      INVICTUS_PUBLIC_DB_CA_FILE: /db/ca.pem
+      INVICTUS_PUBLIC_DB_PASSWORD_FILE: /db/password
+      INVICTUS_PUBLIC_WRITER_USER: api
+      INVICTUS_PUBLIC_WRITER_PASSWORD_FILE: /db/second
+      API_TRUST_PROXY: 127.0.0.1
+    healthcheck:
+      test: ["CMD", "invictus-api", "check"]
+
+  # Only dispatch marks the outbox. SQL-only consumers have separate logins.
+  worker-dispatch:
+    <<: *worker
+    profiles: [apps, worker, worker-dispatch]
+    networks: [db, queue, default]
+    volumes: [dispatch-login:/db:ro]
+    environment:
+      <<: *worker-env
+      INVICTUS_WORKER_DB_USER: local_dispatch
+      WORKER_ROLES: outbox-dispatch
+  worker-queue:
+    <<: *worker
+    volumes: [queue-login:/db:ro]
+    environment: !override
+      <<: *worker-env
+      INVICTUS_WORKER_DB_USER: local_queue
+      WORKER_ROLES: idempotency-purge,position-valuation,alert-range,alert-account,alert-digest
+  worker-history:
+    <<: *worker
+    volumes: [history-login:/db:ro]
+    environment: !override
+      <<: *worker-env
+      INVICTUS_WORKER_DB_USER: local_history
+      WORKER_ROLES: candle-repair
+  # No offline loop role. check-compose.mjs accounts for every omitted job by name and reason.
+  worker-loops: !reset null
+
+  console:
+    <<: *hardened
+    profiles: [apps, console]
+    image: invictus-rust-console:local
+    build: { context: ../.., dockerfile: apps/console/rust/Dockerfile }
+    networks: [db]
+    depends_on:
+      logins: { condition: service_completed_successfully }
+    volumes: [console-login:/db:ro]
+    environment:
+      INVICTUS_CONSOLE_DB_HOST: postgres
+      INVICTUS_CONSOLE_DB_ADDR: 10.231.77.2
+      INVICTUS_CONSOLE_DB_PORT: "5432"
+      INVICTUS_CONSOLE_DB_NAME: invictus
+      INVICTUS_CONSOLE_DB_USER: local_console
+      INVICTUS_CONSOLE_DB_CA_FILE: /db/ca.pem
+      INVICTUS_CONSOLE_DB_PASSWORD_FILE: /db/password
+      INVICTUS_CONSOLE_PROBE_PORT: "8081"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export INVICTUS_CONSOLE_DB_CA_SHA256=$$(sha256sum /db/ca.pem | cut -d' ' -f1)
+        exec invictus-console
+    healthcheck: *ready
+
+  # A local stack has no RPC. Only an explicit start exercises the missing-endpoint refusal.
+  indexer:
+    <<: *small
+    profiles: !override [indexer]
+    image: invictus-rust-indexer:local
+    build: { context: ../.., dockerfile: infra/compose/indexer.Dockerfile }
+    depends_on:
+      logins: { condition: service_completed_successfully }
+    volumes: [indexer-login:/db:ro]
+    environment: !override
+      INVICTUS_ENV: local
+      CACHE_REDIS_URL: redis://cache:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
+    entrypoint: ["/bin/sh", "-ec", 'export DATABASE_URL="postgres://indexer:$$(cat /db/password)@postgres:5432/invictus"; exec invictus-indexer']
+    healthcheck: *ready
+  telegram:
+    <<: *small
+    image: invictus-rust-telegram:local
+    build: { context: ../.., dockerfile: apps/telegram/rust/Dockerfile }
+    volumes: [telegram-login:/db:ro, ./probe.sh:/probe.sh:ro]
+    environment: !override
+      INVICTUS_ENV: local
+      API_INTERNAL_URL: http://api:8081
+      WEB_PUBLIC_ORIGIN: http://localhost:3000
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export SERVICE_TOKEN=$$(cat /db/password)
+        export TELEGRAM_WEBHOOK_SECRET=$$(cat /db/second)
+        exec invictus-telegram
+    healthcheck:
+      test: ["CMD", "bash", "/probe.sh", "8082", "/livez"]
+
+# The console pins its database's address, so Postgres must keep the same one after a restart: the others draw from a
+# range without it. Only one of these stacks can therefore run at a time.
+networks:
+  db:
+    ipam:
+      config: [{ subnet: 10.231.77.0/24, ip_range: 10.231.77.128/25 }]
+
+volumes:
+  rust-pgdata:
+  server:
+  admin:
+  api-login:
+  queue-login:
+  history-login:
+  dispatch-login:
+  console-login:
+  indexer-login:
+  telegram-login:

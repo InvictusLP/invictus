@@ -58,6 +58,20 @@ pub(super) fn call(variant: Variant, bytes: &[u8]) -> Option<Call> {
         (Cpmm, [143, 190, 90, 218, 196, 30, 51, 222]) => Pool(3, true),
         // swap_base_output
         (Cpmm, [55, 217, 98, 86, 163, 74, 180, 173]) => Pool(3, true),
+        // buy
+        (PumpSwap, [102, 6, 61, 18, 1, 218, 235, 234]) => Pool(0, true),
+        // buy_exact_quote_in
+        (PumpSwap, [198, 46, 21, 82, 180, 217, 232, 112]) => Pool(0, true),
+        // buy_exact_quote_in_v2
+        (PumpSwap, [194, 171, 28, 70, 104, 77, 91, 47]) => Pool(0, true),
+        // buy_v2
+        (PumpSwap, [184, 23, 238, 97, 103, 197, 211, 61]) => Pool(0, true),
+        // create_pool
+        (PumpSwap, [233, 146, 209, 142, 207, 104, 64, 188]) => Pool(0, false),
+        // sell
+        (PumpSwap, [51, 230, 133, 164, 1, 127, 131, 173]) => Pool(0, true),
+        // sell_v2
+        (PumpSwap, [93, 246, 130, 60, 231, 233, 64, 178]) => Pool(0, true),
         _ => return None,
     })
 }

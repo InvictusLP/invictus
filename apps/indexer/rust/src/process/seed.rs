@@ -46,6 +46,13 @@ fn deployments() -> Result<Vec<Value>, Error> {
         }));
     }
     rows.extend(registry.programs);
+    rows.push(json!({
+        "chain":"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp","vm":"svm",
+        "protocol":"pump","variant":"pumpswap","family":"reserve","hooked":false,
+        "positionModel":"lp_token","feesAccrue":"in_reserves","poolModel":"account",
+        "role":"program","feeKind":"dynamic","source":"pump-fun/pump-public-docs idl/pump_amm.json",
+        "addressHex":alloy_primitives::hex::encode(invictus_protocols::pump::layouts::PROGRAM.to_bytes())
+    }));
     Ok(rows)
 }
 
@@ -58,6 +65,13 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('indexer.seedRegistry'))")
         .execute(&mut *tx)
         .await?;
+    let solana =
+        sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key='indexer.solana'")
+            .fetch_all(&mut *tx)
+            .await?;
+    let settings = super::settings::resolve(solana.into_iter().collect(), &mut Default::default())?;
+    let window_slots = i32::try_from(settings.settings.solana.window_slots.get())
+        .map_err(|_| "invalid slot window")?;
     let mut svm = vec![];
     for chain in &chains {
         let (vm, window) = match &chain.evm {
@@ -67,7 +81,7 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
             ),
             None => {
                 svm.push(chain.id.clone());
-                ("svm", 1)
+                ("svm", window_slots)
             }
         };
         sqlx::query("INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms,enabled)
@@ -77,6 +91,8 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
           .bind(data.as_array().is_some_and(|entries|entries.iter().any(|entry|entry["chain"]==chain.id)))
           .execute(&mut *tx).await?;
     }
+    sqlx::query("UPDATE network.chains SET reorg_window=$1 WHERE caip2=ANY($2) AND vm='svm' AND reorg_window<>$1")
+        .bind(window_slots).bind(&svm).execute(&mut *tx).await?;
     // Preserve configuration order, including conflicts, for the same generated IDs as TypeScript.
     let input = data.to_string();
     for sql in [

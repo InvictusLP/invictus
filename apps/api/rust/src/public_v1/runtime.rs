@@ -615,8 +615,15 @@ pub async fn run() -> Result<(), StartupError> {
         .route("/livez", get(|| async { health(StatusCode::NO_CONTENT) }))
         .route("/readyz", get(readiness))
         .with_state(probe);
+    let hub = super::live::Hub::start(
+        optional("REDIS_URL")?,
+        optional("INVICTUS_ENV")?,
+        Arc::clone(&settings),
+        is_draining.clone(),
+    );
     let app = serve(routes(), store, Arc::clone(&settings), origin, accounts)
         .map_err(|_| StartupError::InvalidSettings)?
+        .layer(axum::Extension(hub))
         .layer(from_fn_with_state(proxies, identify))
         .into_make_service_with_connect_info::<SocketAddr>();
     let private = axum::serve(listener("private", private).await?, probes);
