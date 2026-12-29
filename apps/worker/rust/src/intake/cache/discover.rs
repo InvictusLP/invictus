@@ -1,5 +1,5 @@
 //! The highest k figures per sort. Each offer is O(log k), retaining k candidates per sort.
-use super::*;
+use crate::intake::*;
 use attention::Pass;
 use serde::Serialize;
 #[cfg(test)]
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn typescript_ranked_pages_preserve_decimal_and_id_precision() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/discover.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/discover.json")).unwrap();
         let pass = Pass {
             env: "local",
             now_ms: 1700000000123,

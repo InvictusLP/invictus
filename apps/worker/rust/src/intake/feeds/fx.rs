@@ -1,6 +1,6 @@
 //! Select the first usable response in allocation order. The transport supplies only
 //! successful JSON responses from guarded fetch, or None on refusal and HTTP errors.
-use super::*;
+use crate::intake::*;
 use serde_json::value::RawValue;
 use std::collections::BTreeMap;
 
@@ -16,7 +16,7 @@ pub enum Feed {
 }
 
 impl Feed {
-    pub(super) fn url(self, currencies: &[String]) -> String {
+    pub(in crate::intake) fn url(self, currencies: &[String]) -> String {
         match self {
             Self::ExchangeRate => "https://open.er-api.com/v6/latest/USD".into(),
             Self::Frankfurter => format!("https://api.frankfurter.dev/v1/latest?base=USD&symbols={}",currencies.join(",")),
@@ -197,7 +197,7 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn typescript_source_selection_and_rate_text() {
         let cases: Vec<Case> =
-            serde_json::from_str(include_str!("../../tests/fixtures/fx.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/fx.json")).unwrap();
         let currencies = ["EUR", "IDR", "JPY"].map(String::from);
         for case in cases {
             let mut bodies = case.bodies.into_iter();

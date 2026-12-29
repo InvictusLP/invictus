@@ -1,4 +1,4 @@
-use super::*;
+use crate::intake::*;
 
 pub struct Report {
     pub valued: i64,

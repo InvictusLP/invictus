@@ -1,6 +1,6 @@
 //! Two scans of transfers identify the touched position tokens. Subsequent filtered
 //! reads start at the first touch and overlap those transfers by design.
-use super::*;
+use crate::intake::*;
 use alloy_primitives::{Address, hex};
 use invictus_protocols::uniswap::v3::POSITION_MANAGER;
 use invictus_providers::http::Client;
@@ -90,7 +90,7 @@ async fn history(
     Ok(ordered.into_values().collect())
 }
 
-pub(super) async fn run(
+pub(in crate::intake) async fn run(
     queue: &Intake,
     job: &queue::Job,
     client: &Client,
@@ -150,7 +150,7 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn typescript_transfer_filters_and_overlapping_manager_events() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/manager.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/manager.json")).unwrap();
         let manager = fixture["address"].as_str().unwrap().parse().unwrap();
         let account = fixture["account"].as_str().unwrap().parse().unwrap();
         let mut requests = vec![];

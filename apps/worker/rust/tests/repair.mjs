@@ -74,7 +74,7 @@ export async function compare(urlOfCluster) {
       ).rows;
     const expected = await rows();
     assert.ok(expected.length > 0);
-    const statement = (name) => readFileSync(new URL(`../src/intake/${name}.sql`, import.meta.url), 'utf8');
+    const statement = (name) => readFileSync(new URL(`../src/intake/history/${name}.sql`, import.meta.url), 'utf8');
     const fold = statement('repair');
     for (let i = 0; i < 2; i++) {
       await pool.query(

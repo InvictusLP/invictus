@@ -1,5 +1,5 @@
 //! One bounded due page. Every group has two calls. A damaged group cannot poison a sibling.
-use super::*;
+use crate::intake::*;
 use alloy_primitives::U256;
 use invictus_protocols::{Int, tick};
 use serde::{Deserialize, Serialize};
@@ -8,14 +8,14 @@ use std::collections::HashMap;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Settings {
+pub(in crate::intake) struct Settings {
     tick_ms: i32,
     batch: usize,
     lookahead_ms: i64,
     retry: Retry,
     max_attempts: i32,
     done_batch: usize,
-    pub(super) multicall: Limits,
+    pub(in crate::intake) multicall: Limits,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,7 +31,7 @@ pub struct Limits {
     pub max_members: usize,
 }
 impl Settings {
-    pub(super) fn parse(row: &Value) -> Option<Self> {
+    pub(in crate::intake) fn parse(row: &Value) -> Option<Self> {
         let s: Self = serde_json::from_value(row.clone()).ok()?;
         ((1..=3600000).contains(&s.tick_ms)
             && (1..=5000).contains(&s.batch)
@@ -57,14 +57,14 @@ pub struct Page {
     pub block: i64,
     pub answers: Vec<Option<Vec<u8>>>,
 }
-pub(super) struct Target {
-    pub(super) deployment: i32,
+pub(in crate::intake) struct Target {
+    pub(in crate::intake) deployment: i32,
     pool: String,
     token0: String,
     token1: String,
 }
 
-pub(super) async fn targets(
+pub(in crate::intake) async fn targets(
     queue: &Intake,
     chain: &str,
     ids: &[i64],
@@ -97,7 +97,7 @@ pub(super) async fn targets(
 }
 
 impl Target {
-    pub(super) fn calls(&self, group: &str) -> Option<[Member; 2]> {
+    pub(in crate::intake) fn calls(&self, group: &str) -> Option<[Member; 2]> {
         let call = |address: &str, data: &str| Member {
             target: format!("0x{address}"),
             call_data: format!("0x{data}"),
@@ -114,8 +114,8 @@ impl Target {
     }
 }
 
-pub(super) type Fields = Vec<(&'static str, String)>;
-pub(super) fn decode(group: &str, answers: &[Option<Vec<u8>>]) -> Option<Fields> {
+pub(in crate::intake) type Fields = Vec<(&'static str, String)>;
+pub(in crate::intake) fn decode(group: &str, answers: &[Option<Vec<u8>>]) -> Option<Fields> {
     let a = answers.first()?.as_deref()?;
     let b = answers.get(1)?.as_deref()?;
     let uint = |word: &[u8]| (word.len() == 32).then(|| U256::from_be_slice(word).to_string());
@@ -154,7 +154,7 @@ pub(super) fn decode(group: &str, answers: &[Option<Vec<u8>>]) -> Option<Fields>
     }
 }
 
-pub(super) fn publish(env: &str, id: &str, block: i64, fields: Fields) -> Vec<String> {
+pub(in crate::intake) fn publish(env: &str, id: &str, block: i64, fields: Fields) -> Vec<String> {
     // Keys are static and values are integer strings. Preserve insertion order in the wire JSON.
     let pairs = fields
         .iter()
@@ -164,7 +164,7 @@ pub(super) fn publish(env: &str, id: &str, block: i64, fields: Fields) -> Vec<St
     let payload = format!(r#"{{"writer":"read","readRev":"{block}","fields":{{{pairs}}}}}"#);
     let mut cmd = vec![
         "EVAL".into(),
-        include_str!("newer.lua").into(),
+        include_str!("../newer.lua").into(),
         "1".into(),
         format!("{env}:pool:{id}"),
         format!("{env}:t:pool/{id}"),
@@ -178,7 +178,10 @@ pub(super) fn publish(env: &str, id: &str, block: i64, fields: Fields) -> Vec<St
     cmd
 }
 
-pub(super) async fn pipeline(cache: &mut impl Cache, calls: Vec<Vec<String>>) -> Result<(), Error> {
+pub(in crate::intake) async fn pipeline(
+    cache: &mut impl Cache,
+    calls: Vec<Vec<String>>,
+) -> Result<(), Error> {
     let count = calls.len();
     if count == 0 {
         return Ok(());
@@ -204,7 +207,7 @@ impl Due {
     }
 }
 
-pub(super) async fn run(
+pub(in crate::intake) async fn run(
     queue: &Intake,
     job: &queue::Job,
     pass: &attention::Pass<'_>,

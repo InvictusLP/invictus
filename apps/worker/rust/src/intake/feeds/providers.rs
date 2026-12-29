@@ -1,11 +1,11 @@
 //! Shared guarded transport. A rejected response never crosses the scheduling boundary.
-use super::*;
+use crate::intake::*;
 use invictus_providers::http::{Client, Request, Response};
 
 const JSON: &[&str] = &["application/json"];
 const CSV: &[&str] = &["text/csv", "application/octet-stream", "text/xml"];
 
-pub(super) fn request(url: impl Into<String>, types: &[&str], max: usize) -> Request {
+pub(in crate::intake) fn request(url: impl Into<String>, types: &[&str], max: usize) -> Request {
     let mut req = Request::get(url, types);
     req.max_bytes = max;
     req
@@ -31,7 +31,7 @@ fn publication(response: &Response) -> Option<sanctions::File> {
     })
 }
 
-pub(super) async fn pass(
+pub(in crate::intake) async fn pass(
     client: &Client,
     queue: &Intake,
     kind: &str,

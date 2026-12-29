@@ -1,6 +1,6 @@
 //! Check one attention page per configured chain at its indexer watermark.
 //! A changed or missing watermark discards the page and preserves the cursor.
-use super::*;
+use crate::intake::*;
 use refresh::{Member, Page};
 use serde::Serialize;
 use serde_json::{Value, json};

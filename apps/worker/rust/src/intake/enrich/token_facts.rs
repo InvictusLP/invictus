@@ -1,5 +1,5 @@
 //! ERC-20 contract reads are injected. One ordered Multicall batch per page, then one fenced write.
-use super::*;
+use crate::intake::*;
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -21,7 +21,7 @@ pub const SELECTORS: [[u8; 4]; 3] = [
     [0x31, 0x3c, 0xe5, 0x67],
 ];
 
-pub(super) fn word(data: &[u8]) -> Option<usize> {
+pub(in crate::intake) fn word(data: &[u8]) -> Option<usize> {
     let (prefix, suffix) = data.get(..32)?.split_at(32 - size_of::<usize>());
     if prefix.iter().any(|b| *b != 0) {
         return None;
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn typescript_token_facts() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/token-facts.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/token-facts.json")).unwrap();
         let count = fixture["cases"].as_array().unwrap().len() as i64;
         assert_eq!(
             json!(SELECTORS.map(|s| format!("0x{:08x}", u32::from_be_bytes(s)))),

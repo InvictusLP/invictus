@@ -1,5 +1,5 @@
 //! Database and guarded HTTP roles. Unsupported roles stop startup before any work is claimed.
-use super::*;
+use crate::intake::*;
 use alerts::Alerts;
 use queue::{Failure, Request};
 use serde_json::{Value, json};
@@ -83,7 +83,7 @@ fn defaults() -> Value {
     })
 }
 
-pub(super) fn number(value: &Value, key: &str) -> Result<i32, Error> {
+pub(in crate::intake) fn number(value: &Value, key: &str) -> Result<i32, Error> {
     value[key]
         .as_i64()
         .and_then(|n| i32::try_from(n).ok())
@@ -488,7 +488,7 @@ pub async fn refresh_pass(
 }
 
 /// The renewal future only runs while waiting on HTTP. It never races the fenced write.
-pub(super) async fn read_with_lease<T>(
+pub(in crate::intake) async fn read_with_lease<T>(
     queue: &Intake,
     job: &queue::Job,
     settings: &Value,
@@ -595,7 +595,7 @@ async fn provider_job(
         .await
 }
 
-pub(super) async fn settle_read(
+pub(in crate::intake) async fn settle_read(
     queue: &Intake,
     job: &queue::Job,
     result: Result<(), Error>,
@@ -810,7 +810,7 @@ impl Service {
 }
 
 // A small, fixed set of borrowed futures. No background task can outlive the drain.
-pub(super) async fn join<T, F: Future<Output = Result<T, Error>>>(
+pub(in crate::intake) async fn join<T, F: Future<Output = Result<T, Error>>>(
     mut workers: Vec<std::pin::Pin<Box<F>>>,
 ) -> Result<Vec<T>, Error> {
     use std::task::Poll;
@@ -1040,10 +1040,10 @@ mod tests {
     #[test]
     fn settings_follow_typescript_and_roles_fail_closed() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/settings.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/settings.json")).unwrap();
         assert_eq!(defaults(), fixture);
         let limits: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/concurrency.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/concurrency.json")).unwrap();
         for kind in ROLES {
             assert_eq!(limits[*kind], concurrency(kind));
         }

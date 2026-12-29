@@ -1,5 +1,5 @@
 //! Backfill from verified manager logs. Each chain's logs have already been decoded and checked against its headers.
-use super::*;
+use crate::intake::*;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -35,7 +35,7 @@ fn hex(text: &str, len: usize) -> bool {
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
-pub(super) fn amount(text: &str) -> bool {
+pub(in crate::intake) fn amount(text: &str) -> bool {
     const MAX: &str =
         "115792089237316195423570985008687907853269984665640564039457584007913129639935";
     !text.is_empty()
@@ -64,7 +64,7 @@ impl Log {
     }
 }
 
-pub(super) fn address(job: &queue::Job) -> Result<String, Error> {
+pub(in crate::intake) fn address(job: &queue::Job) -> Result<String, Error> {
     if job.kind() != "wallet-backfill"
         || !matches!(admit("wallet.added",Some(job.payload())),Ok(Admitted::Wallet(key)) if key==job.key())
     {

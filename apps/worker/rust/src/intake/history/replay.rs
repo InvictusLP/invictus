@@ -1,6 +1,6 @@
 //! One transaction per complete UTC day. A redelivery plans from committed coverage.
-use super::*;
 use crate::history::{Held, Input, Range};
+use crate::intake::*;
 use serde::Serialize;
 
 #[derive(Serialize)]

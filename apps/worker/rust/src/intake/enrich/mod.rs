@@ -3,6 +3,10 @@ use serde_json::Value;
 
 use super::*;
 
+#[cfg(feature = "dispatch-executable")]
+pub(super) mod declarations;
+pub mod token_facts;
+
 mod display;
 pub use display::{DisplayAnswer, DisplayAnswers};
 mod final_expiry;

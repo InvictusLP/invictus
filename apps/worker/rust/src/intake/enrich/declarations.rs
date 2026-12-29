@@ -1,6 +1,6 @@
 //! Token display adapters use the same URLs and bounds as the TypeScript worker.
 //! Declarations are untrusted text. Only static provider origins are ever requested.
-use super::*;
+use crate::intake::*;
 use alloy_primitives::Address;
 use invictus_providers::http::{Client, Request};
 use serde_json::{Value, json};
@@ -192,7 +192,7 @@ fn website(url: &Url) -> Value {
     json!({"label":host,"url":url.as_str()})
 }
 
-pub(super) async fn read(client: &Client, chain: &str, address: &str) -> DisplayAnswers {
+pub(in crate::intake) async fn read(client: &Client, chain: &str, address: &str) -> DisplayAnswers {
     let (geckoterminal, trust_wallet) = tokio::join!(
         Source::Gecko.read(client, chain, address),
         Source::Trust.read(client, chain, address)
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn requests_and_results_match_typescript() {
         let cases: Vec<Value> =
-            serde_json::from_str(include_str!("../../tests/fixtures/display.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/display.json")).unwrap();
         for case in cases {
             let source = if case["source"] == "gecko" {
                 Source::Gecko

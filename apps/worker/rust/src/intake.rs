@@ -10,37 +10,44 @@ use sqlx::{PgPool, Postgres, Transaction};
 use crate::{Admitted, MAX_BYTES, Refusal, admit};
 
 pub mod alerts;
-pub mod attention;
-#[cfg(feature = "dispatch-executable")]
-mod declarations;
-pub mod discover;
-#[cfg(feature = "dispatch-executable")]
-pub mod entropy;
-pub mod fees;
-mod fenced_enrich;
-pub mod fx;
-#[cfg(feature = "dispatch-executable")]
-mod logs;
-#[cfg(feature = "dispatch-executable")]
-mod manager;
-#[cfg(feature = "dispatch-executable")]
-pub mod multicall;
-#[cfg(feature = "dispatch-executable")]
-mod providers;
-pub mod purge;
+mod cache;
+mod chain;
+mod enrich;
+mod feeds;
+mod history;
+mod portfolio;
 pub mod queue;
 #[cfg(feature = "dispatch-executable")]
-pub mod refresh;
-pub mod repair;
-pub mod replay;
-#[cfg(feature = "dispatch-executable")]
 pub mod risk;
-pub mod sanctions;
-pub mod service;
-pub mod token_facts;
-pub mod valuation;
-pub mod wallet;
-pub mod warm;
+
+// Preserve the public paths used by callers of the individual jobs.
+pub use cache::attention;
+pub use cache::discover;
+#[cfg(feature = "dispatch-executable")]
+pub use cache::entropy;
+#[cfg(feature = "dispatch-executable")]
+pub use cache::refresh;
+pub use cache::warm;
+pub use chain::fees;
+#[cfg(feature = "dispatch-executable")]
+use chain::logs;
+#[cfg(feature = "dispatch-executable")]
+pub use chain::multicall;
+#[cfg(feature = "dispatch-executable")]
+use enrich::declarations;
+pub use enrich::token_facts;
+pub use feeds::fx;
+#[cfg(feature = "dispatch-executable")]
+use feeds::providers;
+pub use feeds::sanctions;
+pub use history::repair;
+pub use history::replay;
+#[cfg(feature = "dispatch-executable")]
+use portfolio::manager;
+pub use portfolio::valuation;
+pub use portfolio::wallet;
+pub use queue::purge;
+pub use queue::service;
 
 /// Cache Redis only. Commands return the decoded string, integer, null or array.
 pub trait Cache {
@@ -53,11 +60,11 @@ pub trait Cache {
         calls: Vec<Vec<String>>,
     ) -> impl Future<Output = Result<Vec<serde_json::Value>, Error>>;
 }
-pub use fenced_enrich::{
+pub use enrich::{
     DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation,
 };
 #[cfg(feature = "solana-jupiter-enrich")]
-pub use fenced_enrich::{
+pub use enrich::{
     JupiterRead, OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
     SolanaJupiterOutcome,
 };

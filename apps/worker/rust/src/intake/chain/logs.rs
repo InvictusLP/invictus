@@ -1,13 +1,13 @@
 //! Header-verified EVM history. Read only complete pages and check every log against
 //! the requested range, contract, topics and block hash before it reaches a writer.
-use super::*;
+use crate::intake::*;
 use alloy_primitives::{Address, B256};
 use invictus_protocols::{evm::Contract, uniswap::v3};
 use invictus_providers::http::Client;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-pub(super) fn topic(contract: &Contract, name: &str) -> Result<String, Error> {
+pub(in crate::intake) fn topic(contract: &Contract, name: &str) -> Result<String, Error> {
     contract
         .events()
         .map_err(|_| Error::InvalidConfig)?
@@ -46,7 +46,7 @@ fn prefixed(value: &Value, n: usize) -> Option<&str> {
             .all(|b| b.is_ascii_hexdigit()))
     .then_some(text)
 }
-pub(super) fn height(value: &Value) -> Option<i64> {
+pub(in crate::intake) fn height(value: &Value) -> Option<i64> {
     Some(parse_header(value, None)?.number)
 }
 fn parse_header(value: &Value, expected: Option<i64>) -> Option<Header> {
@@ -83,7 +83,7 @@ async fn first(
     Ok(lo)
 }
 
-pub(super) struct Log {
+pub(in crate::intake) struct Log {
     pub block: i64,
     pub idx: i32,
     pub hash: B256,
@@ -94,7 +94,7 @@ pub(super) struct Log {
 }
 
 impl Log {
-    pub(super) fn parse(
+    pub(in crate::intake) fn parse(
         raw: &Value,
         address: Address,
         from: i64,
@@ -215,7 +215,7 @@ async fn read_headers(
     Ok(())
 }
 
-pub(super) struct Stream<'a> {
+pub(in crate::intake) struct Stream<'a> {
     rpc: multicall::Reader<'a>,
     headers: BTreeMap<i64, Header>,
     address: Address,
@@ -338,7 +338,7 @@ impl<'a> Stream<'a> {
     }
 }
 
-pub(super) async fn replay(
+pub(in crate::intake) async fn replay(
     queue: &Intake,
     job: &queue::Job,
     client: &Client,
@@ -382,7 +382,7 @@ mod tests {
     async fn backfill_rechecks_distinct_headers_in_parallel() {
         use std::cell::{Cell, RefCell};
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/logs.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/logs.json")).unwrap();
         let mut logs: Vec<_> = [0, 1, 0]
             .into_iter()
             .map(|i| {
@@ -442,7 +442,7 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn typescript_header_bisection_and_replayed_amounts() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/logs.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/logs.json")).unwrap();
         let head = Header {
             number: 10,
             time: 1000,

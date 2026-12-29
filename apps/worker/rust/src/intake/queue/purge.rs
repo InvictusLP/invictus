@@ -1,4 +1,4 @@
-use super::*;
+use crate::intake::*;
 
 impl Intake {
     /// Delete oldest first, preserving keys which expire exactly at the cutoff.

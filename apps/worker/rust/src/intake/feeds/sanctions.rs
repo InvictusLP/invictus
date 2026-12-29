@@ -1,5 +1,5 @@
 //! A malformed publication or an older observation must never delist an address.
-use super::*;
+use crate::intake::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use time::{OffsetDateTime, format_description::well_known::Rfc2822};
 
@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn publication_and_address_vectors_match_typescript() {
         let cases: Vec<serde_json::Value> =
-            serde_json::from_str(include_str!("../../tests/fixtures/sanctions.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/sanctions.json")).unwrap();
         for case in cases {
             let main = File {
                 body: case["csv"].as_str().unwrap().to_owned(),

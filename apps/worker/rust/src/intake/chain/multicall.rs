@@ -1,6 +1,6 @@
 //! Bounded Multicall3 state reads. Faults of one request may split a batch;
 //! provider outages and malformed replies never count as missing token fields.
-use super::*;
+use crate::intake::*;
 use alloy_primitives::{Address, hex};
 use invictus_providers::http::{Client, Error as FetchError};
 use refresh::{Limits, Member};
@@ -9,7 +9,7 @@ use std::env;
 
 const MULTICALL: &str = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const TIERS: [&str; 4] = ["PRIMARY", "SECONDARY", "FREE", "OFFICIAL"];
-pub(super) const BACKFILL_CONCURRENCY: usize = 4;
+pub(in crate::intake) const BACKFILL_CONCURRENCY: usize = 4;
 const BACKFILL_TIERS: [&str; 2] = ["PRIMARY", "SECONDARY"];
 const CHAINS: [(&str, &str); 6] = [
     ("eip155:1", "ETHEREUM"),
@@ -70,7 +70,7 @@ impl Endpoint {
         Ok(endpoints)
     }
 
-    pub(super) async fn tokens(
+    pub(in crate::intake) async fn tokens(
         &self,
         client: &Client,
         addresses: Vec<[u8; 20]>,
@@ -93,7 +93,7 @@ impl Endpoint {
         Some(groups)
     }
 
-    pub(super) async fn fees(
+    pub(in crate::intake) async fn fees(
         &self,
         client: &Client,
         calls: Vec<fees::Call>,
@@ -244,7 +244,7 @@ async fn rpc(client: &Client, url: &str, method: &str, params: Value) -> Result<
 }
 
 impl Endpoint {
-    pub(super) async fn verified<'a>(
+    pub(in crate::intake) async fn verified<'a>(
         &'a self,
         client: &'a Client,
         backfill: bool,
@@ -269,7 +269,7 @@ impl Endpoint {
     }
 }
 
-pub(super) struct Reader<'a> {
+pub(in crate::intake) struct Reader<'a> {
     client: &'a Client,
     url: &'a str,
     limit: Option<&'a tokio::sync::Semaphore>,
@@ -286,7 +286,7 @@ impl<'a> Reader<'a> {
             None => Ok(None),
         }
     }
-    pub(super) async fn header(&self, block: &str) -> Result<Value, Error> {
+    pub(in crate::intake) async fn header(&self, block: &str) -> Result<Value, Error> {
         let _permit = self.permit().await?;
         rpc_value(
             self.client,
@@ -297,7 +297,7 @@ impl<'a> Reader<'a> {
         .await
         .map_err(|_| Error::NotReady)
     }
-    pub(super) async fn logs(&self, params: Value) -> Result<Value, Error> {
+    pub(in crate::intake) async fn logs(&self, params: Value) -> Result<Value, Error> {
         let _permit = self.permit().await?;
         rpc_value(self.client, self.url, "eth_getLogs", params)
             .await
@@ -391,7 +391,7 @@ mod tests {
     #[test]
     fn backfill_tiers_match_typescript() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/logs.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/logs.json")).unwrap();
         assert_eq!(fixture["parallel"], BACKFILL_CONCURRENCY);
         let tiers: Vec<_> = BACKFILL_TIERS
             .iter()
@@ -403,7 +403,7 @@ mod tests {
     #[test]
     fn viem_requests_and_per_member_failures() {
         let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/multicall.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/multicall.json")).unwrap();
         let limits: Limits = serde_json::from_value(fixture["limits"].clone()).unwrap();
         let members: Vec<Member> = serde_json::from_value(fixture["members"].clone()).unwrap();
         let pinned = &fixture["pinned"];

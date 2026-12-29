@@ -1,5 +1,5 @@
 //! One Aerodrome factory page. Reads precede the transaction, and cursor advancement follows commit.
-use super::*;
+use crate::intake::*;
 
 pub struct Call {
     pub factory: [u8; 20],
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn typescript_factory_calls_and_fee_rows() {
         let input: Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/fees.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/fees.json")).unwrap();
         for (i, stable) in [true, false].into_iter().enumerate() {
             let actual = call([0xaa; 20], [0xbb; 20], stable);
             let hex = |bytes: &[u8]| {

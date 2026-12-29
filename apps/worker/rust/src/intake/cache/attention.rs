@@ -1,4 +1,4 @@
-use super::*;
+use crate::intake::*;
 use serde_json::{Value, json};
 
 pub struct Pass<'a> {
@@ -8,10 +8,10 @@ pub struct Pass<'a> {
     pub stop: &'a DrainCancellation,
 }
 
-pub(super) const LEVELS: [&str; 3] = ["hot", "warm", "cooling"];
+pub(in crate::intake) const LEVELS: [&str; 3] = ["hot", "warm", "cooling"];
 
 impl Pass<'_> {
-    pub(super) fn validate(&self) -> Result<(), Error> {
+    pub(in crate::intake) fn validate(&self) -> Result<(), Error> {
         if !(1..=1000).contains(&self.batch)
             || !matches!(self.env, "local" | "staging" | "production")
             || !(0..=9_007_199_254_740_991).contains(&self.now_ms)
@@ -34,7 +34,7 @@ impl Pass<'_> {
             self.now_ms.to_string(),
         ]
     }
-    pub(super) fn page(&self, chain: &str, level: &str, offset: usize) -> Vec<String> {
+    pub(in crate::intake) fn page(&self, chain: &str, level: &str, offset: usize) -> Vec<String> {
         vec![
             "ZRANGEBYSCORE".into(),
             self.key(chain, level),
@@ -46,7 +46,7 @@ impl Pass<'_> {
         ]
     }
 
-    pub(super) fn ids(&self, page: Value) -> Result<Vec<i64>, Error> {
+    pub(in crate::intake) fn ids(&self, page: Value) -> Result<Vec<i64>, Error> {
         let values = page
             .as_array()
             .filter(|v| v.len() <= self.batch)
@@ -153,7 +153,7 @@ mod tests {
             .chain(LEVELS.map(|l| pass.page(chain, l, 5)))
             .collect();
         let expected: Vec<Vec<String>> =
-            serde_json::from_str(include_str!("../../tests/fixtures/attention.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/attention.json")).unwrap();
         assert_eq!(commands, expected);
         assert!(pass.ids(json!(["-1"])).is_err());
         assert!(pass.ids(json!(["1", "2", "3", "4", "5", "6"])).is_err());

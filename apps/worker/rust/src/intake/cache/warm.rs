@@ -1,11 +1,11 @@
 //! Revision-guarded cache refill with a compare-and-set cursor per page.
-use super::*;
+use crate::intake::*;
 use serde::Serialize;
 use serde_json::Value;
 
 const TTL: &str = "300000";
-const MARKER: &str = include_str!("marker.lua");
-const NEWER: &str = include_str!("newer.lua");
+const MARKER: &str = include_str!("../marker.lua");
+const NEWER: &str = include_str!("../newer.lua");
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -230,7 +230,7 @@ mod tests {
             fee_ppb: Some("500000".into()),
         };
         let expected: Vec<String> =
-            serde_json::from_str(include_str!("../../tests/fixtures/warm.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/fixtures/warm.json")).unwrap();
         assert_eq!(
             publish("local", 123, 9007199254740993, &f)
                 .unwrap()

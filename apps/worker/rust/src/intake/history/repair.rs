@@ -1,4 +1,4 @@
-use super::*;
+use crate::intake::*;
 use queue::{Failure, Job, Request};
 use std::num::NonZeroU16;
 
@@ -31,7 +31,7 @@ struct Range {
     to: i64,
 }
 
-pub(super) async fn remove(
+pub(in crate::intake) async fn remove(
     conn: &mut sqlx::PgConnection,
     id: i64,
     from: i64,
@@ -54,7 +54,7 @@ pub(super) async fn remove(
     Ok(removed)
 }
 
-pub(super) type CandlePool = (
+pub(in crate::intake) type CandlePool = (
     i64,
     Option<i16>,
     Option<i16>,
@@ -64,7 +64,7 @@ pub(super) type CandlePool = (
 );
 
 impl Intake {
-    pub(super) async fn candle_pool(
+    pub(in crate::intake) async fn candle_pool(
         &self,
         pool: &serde_json::Value,
     ) -> Result<Option<CandlePool>, Error> {
