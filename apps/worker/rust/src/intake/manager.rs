@@ -106,7 +106,6 @@ pub(super) async fn run(
     }
     let account = address.parse().map_err(|_| Error::InvalidConfig)?;
     let cfg = &settings["worker.wallet_backfill"];
-    let step = i64::from(service::number(cfg, "blocks_per_read")?);
     let tokens = service::number(cfg, "tokens_per_query")? as usize;
     let managers:Vec<(i16,String,i32,i64,String)>=sqlx::query_as(
         "SELECT d.chain_no,ch.caip2,d.variant_id::integer,c.start_block::bigint,encode(c.address,'hex')
@@ -125,7 +124,7 @@ pub(super) async fn run(
         }
         let manager = contract.parse().map_err(|_| Error::InvalidConfig)?;
         let logs = service::read_with_lease(queue, job, settings, async {
-            let mut stream = logs::Stream::open(endpoint, client, manager, step, stop).await?;
+            let mut stream = logs::Stream::open(endpoint, client, manager, cfg, stop).await?;
             let head = stream.head().await?;
             history(account, start, head, tokens, async |a, b, f| {
                 stream.pages(a, b, f).await

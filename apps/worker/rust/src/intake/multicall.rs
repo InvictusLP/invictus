@@ -9,6 +9,8 @@ use std::env;
 
 const MULTICALL: &str = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const TIERS: [&str; 4] = ["PRIMARY", "SECONDARY", "FREE", "OFFICIAL"];
+pub(super) const BACKFILL_CONCURRENCY: usize = 4;
+const BACKFILL_TIERS: [&str; 2] = ["PRIMARY", "SECONDARY"];
 const CHAINS: [(&str, &str); 6] = [
     ("eip155:1", "ETHEREUM"),
     ("eip155:8453", "BASE"),
@@ -22,6 +24,8 @@ pub struct Endpoint {
     pub chain: &'static str,
     id: u64,
     urls: Vec<String>,
+    backfill_count: usize,
+    backfill: tokio::sync::Semaphore,
 }
 
 impl Endpoint {
@@ -29,6 +33,7 @@ impl Endpoint {
         let mut endpoints = Vec::new();
         for (chain, slug) in CHAINS {
             let mut urls = Vec::new();
+            let mut backfill_count = 0;
             for tier in TIERS {
                 let raw = match env::var(format!("RPC_{slug}_{tier}")) {
                     Err(env::VarError::NotPresent) => continue,
@@ -46,11 +51,20 @@ impl Endpoint {
                 {
                     return Err(Error::InvalidConfig);
                 }
+                if BACKFILL_TIERS.contains(&tier) {
+                    backfill_count += 1;
+                }
                 urls.push(raw)
             }
             if !urls.is_empty() {
                 let id = chain[7..].parse().map_err(|_| Error::InvalidConfig)?;
-                endpoints.push(Self { chain, id, urls });
+                endpoints.push(Self {
+                    chain,
+                    id,
+                    urls,
+                    backfill_count,
+                    backfill: tokio::sync::Semaphore::new(BACKFILL_CONCURRENCY),
+                });
             }
         }
         Ok(endpoints)
@@ -119,7 +133,7 @@ impl Endpoint {
             stop,
             cache,
             async |calls, limits| {
-                let reader = self.verified(client).await.ok()?;
+                let reader = self.verified(client, false).await.ok()?;
                 let block = logs::height(&reader.header("latest").await.ok()?)?;
                 let answers = self.read(client, calls, limits, Some(block)).await?;
                 Some(refresh::Page { block, answers })
@@ -199,9 +213,12 @@ fn result(body: &[u8]) -> Result<Value, Fault> {
         return Err(Fault::Unavailable);
     }
     if let Some(error) = v.get("error") {
+        if !error["code"].is_number() {
+            return Err(Fault::Unavailable);
+        }
         let text = error["message"]
             .as_str()
-            .unwrap_or_default()
+            .ok_or(Fault::Unavailable)?
             .to_ascii_lowercase();
         if matches!(error["code"].as_i64(), Some(3 | -32600 | -32602 | -32700))
             || ["revert", "out of gas", "gas required exceeds"]
@@ -227,13 +244,25 @@ async fn rpc(client: &Client, url: &str, method: &str, params: Value) -> Result<
 }
 
 impl Endpoint {
-    pub(super) async fn verified<'a>(&'a self, client: &'a Client) -> Result<Reader<'a>, Error> {
-        for url in &self.urls {
+    pub(super) async fn verified<'a>(
+        &'a self,
+        client: &'a Client,
+        backfill: bool,
+    ) -> Result<Reader<'a>, Error> {
+        let urls = if backfill {
+            &self.urls[..self.backfill_count]
+        } else {
+            &self.urls
+        };
+        let limit = backfill.then_some(&self.backfill);
+        for url in urls {
+            let reader = Reader { client, url, limit };
+            let _permit = reader.permit().await?;
             if rpc(client, url, "eth_chainId", json!([]))
                 .await
                 .is_ok_and(|s| s == format!("0x{:x}", self.id))
             {
-                return Ok(Reader { client, url });
+                return Ok(reader);
             }
         }
         Err(Error::NotReady)
@@ -243,14 +272,22 @@ impl Endpoint {
 pub(super) struct Reader<'a> {
     client: &'a Client,
     url: &'a str,
+    limit: Option<&'a tokio::sync::Semaphore>,
 }
 
 fn header_params(block: &str) -> Value {
     json!([block, false])
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    async fn permit(&self) -> Result<Option<tokio::sync::SemaphorePermit<'a>>, Error> {
+        match self.limit {
+            Some(limit) => Ok(Some(limit.acquire().await.map_err(|_| Error::NotReady)?)),
+            None => Ok(None),
+        }
+    }
     pub(super) async fn header(&self, block: &str) -> Result<Value, Error> {
+        let _permit = self.permit().await?;
         rpc_value(
             self.client,
             self.url,
@@ -261,6 +298,7 @@ impl Reader<'_> {
         .map_err(|_| Error::NotReady)
     }
     pub(super) async fn logs(&self, params: Value) -> Result<Value, Error> {
+        let _permit = self.permit().await?;
         rpc_value(self.client, self.url, "eth_getLogs", params)
             .await
             .map_err(|_| Error::NotReady)
@@ -351,6 +389,18 @@ fn decode(body: &str, count: usize, max: usize) -> Option<Vec<Option<Vec<u8>>>> 
 mod tests {
     use super::*;
     #[test]
+    fn backfill_tiers_match_typescript() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/logs.json")).unwrap();
+        assert_eq!(fixture["parallel"], BACKFILL_CONCURRENCY);
+        let tiers: Vec<_> = BACKFILL_TIERS
+            .iter()
+            .map(|tier| tier.to_ascii_lowercase())
+            .collect();
+        assert_eq!(json!(tiers), fixture["backfill"]);
+    }
+
+    #[test]
     fn viem_requests_and_per_member_failures() {
         let fixture: Value =
             serde_json::from_str(include_str!("../../tests/fixtures/multicall.json")).unwrap();
@@ -388,10 +438,15 @@ mod tests {
             assert!(decode(body, 2, 32).is_none());
             assert!(decode(&body[..128], 3, 32).is_none());
         }
-        assert_eq!(
-            result(br#"{"jsonrpc":"2.0","id":1,"error":{"code":3}}"#),
-            Err(Fault::Request)
-        );
+        for fault in fixture["faults"].as_array().unwrap() {
+            let body = json!({"jsonrpc":"2.0","id":1,"error":fault["error"]});
+            let expected = if fault["isolated"] == true {
+                Fault::Request
+            } else {
+                Fault::Unavailable
+            };
+            assert_eq!(result(body.to_string().as_bytes()), Err(expected));
+        }
         assert_eq!(
             result(br#"{"jsonrpc":"2.0","id":2,"result":"0x"}"#),
             Err(Fault::Unavailable)

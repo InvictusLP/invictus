@@ -169,11 +169,58 @@ fn params(address: Address, from: i64, to: i64, filters: &[Value]) -> Value {
         "fromBlock":format!("0x{from:x}"),"toBlock":format!("0x{to:x}")}])
 }
 
+async fn read_headers(
+    logs: &mut [Log],
+    known: &mut BTreeMap<i64, Header>,
+    concurrency: usize,
+    read: impl AsyncFn(i64) -> Result<Header, Error>,
+) -> Result<(), Error> {
+    // One read per distinct block in this bounded page, including previously seen blocks:
+    // an RPC fork must not be accepted just because it agrees with its own log hashes.
+    let mut page = BTreeMap::new();
+    let blocks: Vec<_> = logs
+        .iter()
+        .map(|log| log.block)
+        .filter(|&n| page.insert(n, None).is_none())
+        .collect();
+    for chunk in blocks.chunks(concurrency.min(multicall::BACKFILL_CONCURRENCY)) {
+        let reads = chunk.iter().map(|&n| Box::pin(read(n))).collect();
+        for header in service::join(reads).await? {
+            if known
+                .get(&header.number)
+                .is_some_and(|h| h.hash != header.hash)
+            {
+                return Err(Error::NotReady);
+            }
+            page.insert(header.number, Some(header));
+        }
+    }
+    for log in logs {
+        let header = page
+            .get(&log.block)
+            .copied()
+            .flatten()
+            .ok_or(Error::NotReady)?;
+        if header.hash != log.hash {
+            return Err(Error::NotReady);
+        }
+        log.at = Some(header.time);
+    }
+    for (n, h) in page {
+        known.insert(n, h.ok_or(Error::NotReady)?);
+        if known.len() > 256 {
+            known.pop_first();
+        }
+    }
+    Ok(())
+}
+
 pub(super) struct Stream<'a> {
     rpc: multicall::Reader<'a>,
     headers: BTreeMap<i64, Header>,
     address: Address,
     step: i64,
+    concurrency: usize,
     stop: &'a DrainCancellation,
     bytes: usize,
 }
@@ -183,17 +230,20 @@ impl<'a> Stream<'a> {
         endpoint: &'a multicall::Endpoint,
         client: &'a Client,
         address: Address,
-        step: i64,
+        cfg: &Value,
         stop: &'a DrainCancellation,
     ) -> Result<Self, Error> {
-        if !(1..=100000).contains(&step) {
+        let step = i64::from(service::number(cfg, "blocks_per_read")?);
+        let concurrency = service::number(cfg, "header_concurrency")? as usize;
+        if !(1..=100000).contains(&step) || !(1..=32).contains(&concurrency) {
             return Err(Error::InvalidConfig);
         }
         Ok(Self {
-            rpc: endpoint.verified(client).await?,
+            rpc: endpoint.verified(client, true).await?,
             address,
             headers: BTreeMap::new(),
             step,
+            concurrency,
             stop,
             bytes: 0,
         })
@@ -234,24 +284,36 @@ impl<'a> Stream<'a> {
                 .rpc
                 .logs(params(self.address, from, to, &filters))
                 .await?;
+            let start = out.len();
             for row in rows
                 .as_array()
                 .filter(|a| a.len() <= 50000)
                 .ok_or(Error::NotReady)?
             {
-                let mut log =
+                let log =
                     Log::parse(row, self.address, from, to, &filters).ok_or(Error::NotReady)?;
                 self.bytes = self.bytes.saturating_add(512 + log.data.len());
                 if self.bytes > 64 << 20 {
                     return Err(Error::NotReady);
                 }
-                let h = self.header(Some(log.block)).await?;
-                if h.hash != log.hash {
-                    return Err(Error::NotReady);
-                }
-                log.at = Some(h.time);
                 out.push(log)
             }
+            drop(rows);
+            let rpc = &self.rpc;
+            let stop = self.stop;
+            read_headers(
+                &mut out[start..],
+                &mut self.headers,
+                self.concurrency,
+                async |n| {
+                    if stop.stop_requested() {
+                        return Err(Error::NotReady);
+                    }
+                    let raw = rpc.header(&format!("0x{n:x}")).await?;
+                    parse_header(&raw, Some(n)).ok_or(Error::NotReady)
+                },
+            )
+            .await?;
             from = to + 1;
         }
         Ok(out)
@@ -286,7 +348,6 @@ pub(super) async fn replay(
 ) -> Result<(), Error> {
     let (settings, now_ms) = times;
     let cfg = &settings["worker.pool_history"];
-    let step = i64::from(service::number(cfg, "blocks_per_read")?);
     let days = service::number(cfg, "replay_days")? as u32;
     queue
         .replay_history(
@@ -304,7 +365,7 @@ pub(super) async fn replay(
                     .and_then(|s| s.parse().ok())
                     .ok_or(Error::InvalidConfig)?;
                 service::read_with_lease(queue, job, settings, async {
-                    let mut stream = Stream::open(endpoint, client, address, step, stop).await?;
+                    let mut stream = Stream::open(endpoint, client, address, cfg, stop).await?;
                     stream.day(from, to).await
                 })
                 .await?
@@ -317,6 +378,67 @@ pub(super) async fn replay(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test(flavor = "current_thread")]
+    async fn backfill_rechecks_distinct_headers_in_parallel() {
+        use std::cell::{Cell, RefCell};
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/logs.json")).unwrap();
+        let mut logs: Vec<_> = [0, 1, 0]
+            .into_iter()
+            .map(|i| {
+                let raw = &fixture["logs"][i];
+                Log::parse(
+                    raw,
+                    raw["address"].as_str().unwrap().parse().unwrap(),
+                    7,
+                    8,
+                    &[],
+                )
+                .unwrap()
+            })
+            .collect();
+        let current: BTreeMap<_, _> = logs
+            .iter()
+            .map(|log| {
+                (
+                    log.block,
+                    Header {
+                        number: log.block,
+                        hash: log.hash,
+                        time: log.block * 100,
+                    },
+                )
+            })
+            .collect();
+        let mut known = BTreeMap::new();
+        let calls = RefCell::new(Vec::new());
+        let active = Cell::new(0);
+        let peak = Cell::new(0);
+        read_headers(&mut logs, &mut known, 2, async |n| {
+            calls.borrow_mut().push(n);
+            active.set(active.get() + 1);
+            peak.set(peak.get().max(active.get()));
+            tokio::task::yield_now().await;
+            active.set(active.get() - 1);
+            Ok(current[&n])
+        })
+        .await
+        .unwrap();
+        assert_eq!(json!(calls.into_inner()), fixture["headers"]);
+        assert_eq!(json!(peak.get()), fixture["peak"]);
+        let fork = Header {
+            hash: B256::repeat_byte(1),
+            ..current[&7]
+        };
+        logs[0].hash = fork.hash;
+        assert!(
+            read_headers(&mut logs[..1], &mut known, 2, async |_| Ok(fork))
+                .await
+                .is_err()
+        );
+        assert_eq!(known[&7].hash, current[&7].hash);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn typescript_header_bisection_and_replayed_amounts() {
         let fixture: Value =

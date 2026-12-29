@@ -56,5 +56,10 @@
       ]
     ],
     "block": 501
-  }
+  },
+  "faults": [
+    { "error": { "code": 3 }, "isolated": false },
+    { "error": { "message": "revert" }, "isolated": false },
+    { "error": { "code": 3, "message": "revert" }, "isolated": true }
+  ]
 }

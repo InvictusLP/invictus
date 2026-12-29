@@ -689,7 +689,11 @@ impl Service {
         let capacity = roles
             .iter()
             .map(|kind| {
-                let calls = if *kind == "enrich" { 3 } else { 1 };
+                let calls = match *kind {
+                    "enrich" => 3,
+                    "pool-history" | "wallet-backfill" => multicall::BACKFILL_CONCURRENCY,
+                    _ => 1,
+                };
                 concurrency(kind) * calls
             })
             .sum();
