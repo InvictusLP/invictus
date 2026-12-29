@@ -10,10 +10,28 @@ After migrations, set `DATABASE_URL` to the seed connection and run `invictus-in
 Run again after configuration changes. Existing rows keep their settings and removed deployments
 become retired. Use the indexer role for normal operation.
 
-The live Solana loop follows registered pools only. Program discovery is isolated in
-`solana::discovery::discover` for offline replay pending selection of a transaction source.
-The replay resolves swap and creation instructions from the pinned IDLs. It runs registration,
-token discovery notifications, swaps and checkpoints in one transaction per program.
+On Unix, set both `SOLANA_GRPC_ENDPOINT` (an HTTPS origin) and `SOLANA_GRPC_TOKEN` to
+subscribe to confirmed Yellowstone blocks for the seeded programs and watched accounts.
+Keep the token in the environment supplied by the secret manager. Omitting both selects
+finalized RPC polling. The Yellowstone client requires Unix sockets even for TCP builds,
+so Windows uses polling. A partially configured subscription fails closed.
+
+The first run starts at the current finalized block. Earlier swaps are outside its coverage.
+The writer recognizes Meteora DLMM and DAMM v2, Raydium CLMM and CPMM, and PumpSwap.
+It registers pools, emits token discovery notifications and writes swaps in one block
+transaction. The confirmed head can move ahead of the finalized cursor. Reconnects request
+the slot after that cursor. The writer checks finalized hashes and fills missing blocks
+with `getBlocks` and `getBlock`. A dead or replaced slot causes a rollback of its swaps,
+a candle rebuild and a fresh account read for affected state. If that read fails the
+previous row and timestamp remain visible until retry. The state table has no stale flag.
+
+The optional `indexer.solana` settings `windowSlots` (64), `windowRows` (50000) and
+`finalityTimeoutMs` (60000) bound the confirmed tip. Rerun the seed command after a
+window change to update the chain registry. Queue overflow, a stalled finalized head or
+a full window returns the writer to finalized replay. The queue holds at most four messages.
+The RPC fallback also polls the capped account tail.
+
+The separate bounded signature replay uses `solana::discovery::discover`.
 When the program cursor falls outside the page budget, discovery records the inclusive
 slot range in `network.quarantine` and resumes from the newest page in the same commit.
 Pools missed in that range can be discovered on a later swap. Existing pool cursors
@@ -30,6 +48,13 @@ cargo test --locked -p invictus-indexer --all-features
 node apps/indexer/rust/tests/fixtures/generate.mjs live
 node apps/indexer/rust/tests/postgres.mjs
 ```
+
+The Postgres suite seeds another empty database for the Solana stream test. A local gRPC
+server sends 20 blocks of 100 swaps at 50 ms intervals using a recorded CPMM event with
+distinct test signatures. The test reports the committed count, throughput, overflow and
+p95 elapsed microseconds from server send to database commit. The server and writer share
+a process. The throughput result includes local transport and database time. It excludes
+upstream latency and uses recorded accounts in place of a remote provider.
 
 The generator executes the TypeScript implementation. It updates the enabled deployments and topics in
 `src/evm/enabled.json`, seed metadata in `src/process/registry.json`, instruction layouts,

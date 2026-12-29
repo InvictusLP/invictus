@@ -16,6 +16,16 @@ const settings = Object.entries(settingSchemas).map(([id, schema]) => ({
   fields: fields(schema),
   defaults: schema.parse(settingDefaults[id]),
 }));
+// The Rust stream owns these optional keys. The TypeScript poller has no stream.
+const solana = settings.find((s) => s.id === 'indexer.solana');
+for (const [name, bounds] of Object.entries({
+  windowSlots: [1, 512, 64],
+  windowRows: [1, 200_000, 50_000],
+  finalityTimeoutMs: [1_000, 300_000, 60_000],
+})) {
+  solana.fields[name] = bounds;
+  solana.defaults[name] = bounds[2];
+}
 const registry = buildRegistry(config);
 const chains = registry.chains.map(({ id, follow, finality, audit }) => {
   const spec = evmChains.find((s) => s.id === id);

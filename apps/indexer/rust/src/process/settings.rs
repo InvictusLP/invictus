@@ -104,6 +104,9 @@ pub struct Audit {
 pub struct Solana {
     pub poll_ms: u64,
     pub swap_concurrency: usize,
+    pub window_slots: NonZeroUsize,
+    pub window_rows: NonZeroUsize,
+    pub finality_timeout_ms: NonZeroU64,
     max_tailed: NonZeroUsize,
     degraded_after: NonZeroUsize,
     degraded_max_tailed: NonZeroUsize,
@@ -183,7 +186,7 @@ pub struct Snapshot {
     pub settings: Settings,
     pub values: Value,
 }
-fn resolve(
+pub(super) fn resolve(
     mut rows: HashMap<String, String>,
     reported: &mut BTreeSet<String>,
 ) -> Result<Snapshot, &'static str> {
@@ -318,6 +321,9 @@ fn missing_invalid_and_partial_rows() {
     let mut warnings = BTreeSet::new();
     let initial = resolve(HashMap::new(), &mut warnings).unwrap();
     assert_eq!(warnings.len(), 5);
+    assert_eq!(initial.settings.solana.window_slots.get(), 64);
+    assert_eq!(initial.settings.solana.window_rows.get(), 50_000);
+    assert_eq!(initial.settings.solana.finality_timeout_ms.get(), 60_000);
     let mut rows = initial.values.as_object().unwrap().clone();
     rows["indexer.runtime"]["leaseRenewMs"] = Value::from(10000);
     rows["indexer.engine"]["multicall"]["maxMembers"] = Value::from(0);

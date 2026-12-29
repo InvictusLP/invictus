@@ -80,6 +80,25 @@ pub fn state(read: PoolRead<'_>) -> Result<State> {
             row["fee_ppb"] = fee(rate)?.into()
         }
         row["extra"] = json!({"status":p.status,"openTime":p.open_time.to_string(),"feeOn":p.fee_on,"hasDynamicFee":p.has_dynamic_fee,"tickSpacing":p.tick_spacing});
+    } else if a.owner == Variant::PumpSwap.program().to_string() {
+        use invictus_protocols::pump::amm;
+        let p = amm::pool(a)?;
+        let [x, y] = read.vaults.ok_or("vaults-missing")?;
+        for (vault, mint) in [(x, p.base_mint), (y, p.quote_mint)] {
+            if !matches!(
+                vault.owner.as_str(),
+                "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+                    | "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+            ) || !vault.data.starts_with(mint.as_ref())
+            {
+                return Err("vaults-inconsistent");
+            }
+        }
+        row["reserve0"] = x.amount(&x.owner)?.to_string().into();
+        row["reserve1"] = amm::effective(y.amount(&y.owner)?, p.virtual_quote_reserves)?
+            .to_string()
+            .into();
+        row["extra"] = json!({"virtualQuoteReserves":p.virtual_quote_reserves.to_string()});
     } else if a.owner == Variant::Cpmm.program().to_string() {
         let p = cpmm::decode_pool(a, a.owner).map_err(|_| BAD)?;
         let [x, y] = read.vaults.ok_or("vaults-missing")?;
