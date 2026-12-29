@@ -6,6 +6,10 @@
     "expected": [
       { "vm": "evm", "address": "abababababababababababababababababababab", "entry": "SDN 1" },
       { "vm": "svm", "address": "0000000000000000000000000000000000000000000000000000000000000000", "entry": "SDN 1" }
+    ],
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
     ]
   },
   {
@@ -15,55 +19,100 @@
     "expected": [
       { "vm": "evm", "address": "abababababababababababababababababababab", "entry": "SDN 2" },
       { "vm": "svm", "address": "0000000000000000000000000000000000000000000000000000000000000000", "entry": "SDN 1" }
+    ],
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
     ]
   },
   {
     "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n",
     "comments": "1,1111111111111111.\r\n\u001a",
     "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
-    "expected": null
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   },
   {
     "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n\u001a",
     "comments": "1,1111111111111111.\r\n\u001a",
     "stamp": null,
-    "expected": null
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   },
   {
     "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n\u001a",
     "comments": "1,1111111111111111.\r\n\u001a",
     "stamp": "Sun, 11 Jan 2026 12:34:56 GMT",
-    "expected": null
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   },
   {
     "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n\u001a",
     "comments": "1,1111111111111111.\r\n\u001a",
     "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
-    "expected": null
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   },
   {
     "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n2,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - SOL invalid\"\r\n\u001a",
     "comments": "1,1111111111111111.\r\n\u001a",
     "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
-    "expected": null
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   },
   {
     "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n2,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0x123\"\r\n\u001a",
     "comments": "1,1111111111111111.\r\n\u001a",
     "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
-    "expected": null
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   },
   {
     "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n\u001a",
     "comments": "1,\"bad\u001a",
     "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
-    "expected": null
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   },
-  { "csv": "\u001a", "comments": "\u001a", "stamp": "Sat, 10 Jan 2026 12:34:56 GMT", "expected": null },
+  {
+    "csv": "\u001a",
+    "comments": "\u001a",
+    "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
+  },
   {
     "csv": "3,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\"\r\n\u001a",
     "comments": "\u001a",
     "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
-    "expected": [{ "vm": "evm", "address": "abababababababababababababababababababab", "entry": "SDN 3" }]
+    "expected": [{ "vm": "evm", "address": "abababababababababababababababababababab", "entry": "SDN 3" }],
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   }
 ]

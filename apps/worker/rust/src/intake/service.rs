@@ -19,6 +19,7 @@ pub struct Service {
 
 fn defaults() -> Value {
     json!({
+        "worker.sanctions":{"tick_s":86400},
         "worker.fx":{"tick_ms":3600000,"currencies":["EUR","IDR"]},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
@@ -123,7 +124,7 @@ async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.sanctions','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if valid(&k, &settings[&k], &value) {
@@ -374,6 +375,28 @@ pub async fn fx_pass(
         .await
         .map(|_| ());
     // refresh_fx has already recorded the provider failure and scheduled its retry.
+    if matches!(result, Err(Error::NotReady)) {
+        return result;
+    }
+    settle(queue, &job, result).await
+}
+
+/// Fetch both Treasury exports for the same publication. A missing timestamp is a failed read.
+pub async fn sanctions_pass(
+    queue: &Intake,
+    now_ms: i64,
+    stop: &DrainCancellation,
+    guarded_csv: impl AsyncFnMut(&'static str) -> Option<sanctions::File>,
+) -> Result<(), Error> {
+    if stop.stop_requested() {
+        return Ok(());
+    }
+    let settings = read_settings(queue).await?;
+    let every = i64::from(number(&settings["worker.sanctions"], "tick_s")?) * 1000;
+    let Some(job) = provider_job(queue, "sanctions", now_ms, every, &settings, stop).await? else {
+        return Ok(());
+    };
+    let result = queue.sanctions(&job, now_ms, guarded_csv).await.map(|_| ());
     if matches!(result, Err(Error::NotReady)) {
         return result;
     }

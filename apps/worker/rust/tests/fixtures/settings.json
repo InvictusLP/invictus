@@ -9,6 +9,9 @@
     "poll_ms": 500,
     "rebuild_window_s": 86400
   },
+  "worker.sanctions": {
+    "tick_s": 86400
+  },
   "worker.fx": {
     "tick_ms": 3600000,
     "currencies": ["EUR", "IDR"]

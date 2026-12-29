@@ -266,6 +266,27 @@ async fn verify_sanctions(queue: &Intake, pool: &sqlx::PgPool) {
     use invictus_rust_worker::intake::sanctions::{COMMENTS, File, LIST};
     let cases: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("fixtures/sanctions.json")).unwrap();
+    let mut requests = Vec::new();
+    for _ in 0..2 {
+        invictus_rust_worker::intake::service::sanctions_pass(
+            queue,
+            1000,
+            &DrainCancellation::new(),
+            async |url| {
+                requests.push(url);
+                let case = &cases[0];
+                Some(File {
+                    body: case[if url == LIST { "csv" } else { "comments" }]
+                        .as_str()?
+                        .to_owned(),
+                    publication: case["stamp"].as_str()?.to_owned(),
+                })
+            },
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(serde_json::json!(requests), cases[0]["urls"]);
     // A stale copy and a truncated response must both leave the last complete list alone.
     for (tick, index, observed, expected, stamp) in [
         (1, 0, 3000_i64, 0, 3000_i64),

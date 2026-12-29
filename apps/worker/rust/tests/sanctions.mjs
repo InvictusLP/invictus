@@ -24,8 +24,10 @@ for (const [csv, comments, stamp] of [
   [main(3, `${prefix}ETH ${evm}`) + eof, eof, publication],
 ]) {
   let index = 0;
+  const urls = [];
   const result = await ofacAddresses({
-    fetch: async () => {
+    fetch: async (url) => {
+      urls.push(url);
       const first = index++ === 0;
       return {
         status: 200,
@@ -36,7 +38,7 @@ for (const [csv, comments, stamp] of [
   });
   const expected =
     result.addresses?.map(({ vm, address, entry }) => ({ vm, address: address.toString('hex'), entry })) ?? null;
-  rows.push({ csv, comments, stamp, expected });
+  rows.push({ csv, comments, stamp, expected, urls });
 }
 if (rows[0].expected?.length !== 2) throw new Error('invalid test input');
 fixture(new URL('fixtures/sanctions.json', import.meta.url), JSON.stringify(rows));
