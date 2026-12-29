@@ -2325,6 +2325,7 @@ version = "0.1.0"
 dependencies = [
  "alloy-primitives",
  "bs58",
+ "invictus-data",
  "invictus-protocols",
  "invictus-providers",
  "serde",

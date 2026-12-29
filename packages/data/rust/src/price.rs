@@ -103,10 +103,22 @@ fn compare(a: &Ratio, b: &Ratio) -> Ordering {
 }
 
 /// Whether `a` is within `bps` basis points of `b`.
-fn near(a: &Ratio, b: &Ratio, bps: u32) -> bool {
+pub fn near(a: &Ratio, b: &Ratio, bps: u32) -> bool {
     let (x, y) = (&a.numerator * &b.denominator, &b.numerator * &a.denominator);
     let gap = if x > y { &x - &y } else { &y - &x };
     gap * 10_000 <= y * bps
+}
+
+/// Decimal text with at most `places` decimals, rounded away from zero so a positive price is never stored as zero.
+pub fn decimal(value: &Ratio, places: u8) -> String {
+    let scaled: Int = &value.numerator * Int::from(10).pow(places.into());
+    let units: Int = (scaled + &value.denominator - 1) / &value.denominator;
+    let digits = format!("{units:0>width$}", width = usize::from(places) + 1);
+    let (whole, part) = digits.split_at(digits.len() - usize::from(places));
+    match part.trim_end_matches('0') {
+        "" => whole.into(),
+        part => format!("{whole}.{part}"),
+    }
 }
 
 /// Micro-dollars of an amount, rounded down: a weight orders and bounds routes and is never shown.

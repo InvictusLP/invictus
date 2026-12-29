@@ -1,4 +1,4 @@
-use invictus_data::price::{Amount, NO_ROUTE, Pool, Price, Rules, prices};
+use invictus_data::price::{Amount, NO_ROUTE, Pool, Price, Rules, decimal, prices};
 use invictus_protocols::{Int, Ratio, tick::sqrt_price_to_price};
 use std::collections::{BTreeMap, HashMap};
 
@@ -151,6 +151,14 @@ fn a_recorded_pool_state_prices_weth_exactly() {
     };
     let micro = usd.numerator * 1_000_000 / usd.denominator;
     assert_eq!(micro, Int::from(2_394_259_052u64));
+}
+
+#[test]
+fn stored_text_keeps_small_prices_and_rounds_them_up() {
+    assert_eq!(decimal(&ratio(2, 1), 36), "2");
+    assert_eq!(decimal(&ratio(1, 10_000), 36), "0.0001");
+    assert_eq!(decimal(&ratio(2, 3), 3), "0.667");
+    assert_eq!(decimal(&ratio(1, u64::MAX), 3), "0.001");
 }
 
 /// Order of the input, and which pool comes first, never changes a price.
