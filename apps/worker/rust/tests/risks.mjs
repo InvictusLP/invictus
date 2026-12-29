@@ -57,6 +57,7 @@ for (const [provider, slug, body, status = 200, attempts = 0, pool = false] of [
   ['goplus', 'base', go({}, 'other')],
   ['goplus', 'base', {}, 500, 2],
   ['goplus', 'base', {}, 502, 4],
+  ['goplus', 'base', {}, 502, 32767],
   ['goplus', 'base', {}, 429],
   ['geckoterminal', 'ethereum', info],
   ['geckoterminal', 'hyperevm', info],

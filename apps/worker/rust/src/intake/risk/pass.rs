@@ -303,12 +303,17 @@ mod tests {
                     &fixture["settings"],
                 )
                 .unwrap();
-            assert_eq!(
-                json!(row.into_iter().collect::<Vec<_>>()),
-                c["rows"],
-                "{}",
-                c["slug"]
-            );
+            let actual = json!(row.into_iter().collect::<Vec<_>>());
+            if t.attempts == i32::from(i16::MAX) {
+                // TypeScript increments beyond asset.risks.attempts (smallint), losing the
+                // entire batch. Keep the exhausted token unknown without scheduling a retry.
+                assert_eq!(c["rows"][0]["attempts"], 32768);
+                assert_eq!(actual[0]["attempts"], i16::MAX);
+                assert_eq!(actual[0]["verdict"], "unknown");
+                assert_eq!(actual[0]["retryAt"], Value::Null);
+            } else {
+                assert_eq!(actual, c["rows"], "{}", c["slug"]);
+            }
         }
     }
 }

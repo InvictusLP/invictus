@@ -350,6 +350,30 @@
       "slug": "base",
       "caip2": "eip155:8453",
       "address": "1111111111111111111111111111111111111111",
+      "attempts": 32767,
+      "pool": false,
+      "body": "{}",
+      "status": 502,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "status 502" },
+          "checkedAt": 1739188800000,
+          "attempts": 32768,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
       "attempts": 0,
       "pool": false,
       "body": "{}",
