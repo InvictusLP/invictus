@@ -42,7 +42,8 @@ export default defineConfig({
             name +
             '};';
         }
-        return `import {record} from '${import.meta.dirname}/capture.mjs';\n${code}`;
+        const capture = new URL('./capture.mjs', import.meta.url).href;
+        return `import {record} from ${JSON.stringify(capture)};\n${code}`;
       },
       closeBundle() {
         const rows = readFileSync(path, 'utf8').trim().split('\n');
