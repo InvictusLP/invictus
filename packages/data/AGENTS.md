@@ -18,6 +18,9 @@ pnpm --filter @invictus/data check-types
 pnpm --filter @invictus/data test    # the live tests start their own Redis through Testcontainers; Docker must run
 ```
 
+The Rust crate (`rust/`, `invictus-data`) prices every token of a chain in two layers, so many planted pools cost one
+route each. Test it with `cargo test -p invictus-data`.
+
 ## Rules here
 
 - No clock, network or process state: time and I/O come in as parameters, so live, backfill and replay agree. The

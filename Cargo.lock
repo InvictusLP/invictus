@@ -2222,6 +2222,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "invictus-data"
+version = "0.1.0"
+dependencies = [
+ "invictus-protocols",
+]
+
+[[package]]
 name = "invictus-db"
 version = "0.1.0"
 dependencies = [
