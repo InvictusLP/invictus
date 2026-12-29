@@ -20,6 +20,8 @@ pub enum Failure {
 }
 type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
+mod verify;
+pub use verify::Limits;
 pub trait Endpoint {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value>;
 }
@@ -32,6 +34,8 @@ pub struct Source<E> {
     capacity: NonZeroUsize,
     order: VecDeque<u64>,
     ring: BTreeMap<u64, Full>,
+    rejected: BTreeSet<Address>,
+    expiry: VecDeque<(Address, u64)>,
 }
 #[derive(Debug)]
 pub struct Log {
@@ -182,6 +186,8 @@ impl<E: Endpoint> Source<E> {
             capacity: ring,
             order: VecDeque::new(),
             ring: BTreeMap::new(),
+            rejected: BTreeSet::new(),
+            expiry: VecDeque::new(),
         })
     }
     fn block(&mut self, n: Option<u64>) -> Result<Full> {

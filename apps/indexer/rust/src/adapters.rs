@@ -249,7 +249,37 @@ fn creation(
     )))
 }
 pub type Snapshot = BTreeMap<Address, String>;
+fn parse(source: &str, log: &Log) -> Result<Decoded> {
+    let (_, abi) = REGISTRY
+        .iter()
+        .find(|(k, _)| *k == source)
+        .ok_or("unknown contract")?;
+    let topics: Vec<_> = log.topics.iter().map(hex::encode_prefixed).collect();
+    abi.decode(
+        &topics.iter().map(String::as_str).collect::<Vec<_>>(),
+        &hex::encode_prefixed(&log.data),
+    )
+}
+
+/// Read stable flags together, before any Ramses child enters the snapshot.
+/// The main decoding pass quarantines any malformed factory announcements.
+pub fn ramses_pairs(sources: &Snapshot, logs: &[Log]) -> Vec<Address> {
+    logs.iter()
+        .filter_map(|log| {
+            let source = sources.get(&log.emitter)?;
+            if source != "ramses/v2/factory" {
+                return None;
+            }
+            let event = parse(source, log).ok()?;
+            if event.name != "PairCreated" {
+                return None;
+            }
+            Args(&event).addr("pair").ok()
+        })
+        .collect()
+}
 pub struct DecodedBatch {
+    pub unknown: Vec<Log>,
     pub creators: BTreeMap<String, Address>,
     pub events: Vec<Event<Action>>,
     pub quarantine: Vec<(Position, &'static str)>,
@@ -266,24 +296,19 @@ pub fn decode(
     let mut events = vec![];
     let mut creators = BTreeMap::new();
     let mut quarantine = vec![];
+    let mut unknown = vec![];
     for l in logs {
         let Some(source) = sources.get(&l.emitter) else {
+            unknown.push(l);
             continue;
         };
-        let (_, abi) = REGISTRY
-            .iter()
-            .find(|(k, _)| *k == source.as_str())
-            .ok_or("unknown contract")?;
         let (pair, role) = source.rsplit_once('/').ok_or("invalid source")?;
         if role == "positionManager" {
             continue;
         }
-        let topics: Vec<_> = l.topics.iter().map(hex::encode_prefixed).collect();
-        let decoded = match abi.decode(
-            &topics.iter().map(String::as_str).collect::<Vec<_>>(),
-            &hex::encode_prefixed(&l.data),
-        ) {
+        let decoded = match parse(source, &l) {
             Ok(d) => d,
+            Err("unknown contract") => return Err("unknown contract"),
             Err(reason) => {
                 quarantine.push((l.at, reason));
                 continue;
@@ -351,6 +376,7 @@ pub fn decode(
         });
     }
     Ok(DecodedBatch {
+        unknown,
         creators,
         events,
         quarantine,

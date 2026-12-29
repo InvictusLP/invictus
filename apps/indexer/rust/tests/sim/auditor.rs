@@ -74,6 +74,13 @@ pub async fn replay(db: &mut PgConnection, tip: Block) {
         holder: "audit",
     };
     let settings = Settings {
+        verification: invictus_indexer::evm::Limits {
+            members: 200.try_into().unwrap(),
+            gas: 500000.try_into().unwrap(),
+            batch: 200.try_into().unwrap(),
+            rejected: 100000.try_into().unwrap(),
+            ttl_ms: 86400000.try_into().unwrap(),
+        },
         chain: 7,
         bound: 64.try_into().unwrap(),
         max_span: 1.try_into().unwrap(),

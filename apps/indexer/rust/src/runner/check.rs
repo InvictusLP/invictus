@@ -178,7 +178,7 @@ impl Runner {
             }
         }
         if !repairs.is_empty() {
-            let (batch, _) = self.prepare(db, repairs, self.stop_ms, &now).await?;
+            let (batch, _) = self.prepare(db, live, repairs, self.stop_ms, &now).await?;
             self.check(now(), self.stop_ms)?;
             self.cursor = store::flush(
                 db,

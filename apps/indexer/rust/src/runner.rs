@@ -1,7 +1,7 @@
 //! One chain under a confirmed lease. A failure ends the run. Restart
 //! reconstructs the directory, canonical hashes and pending audit range from SQL.
 use crate::{
-    adapters::decode,
+    adapters::{decode, ramses_pairs},
     audit::{Queue, Range},
     batch::{Batch, transform},
     evm::{Endpoint, Read, Source},
@@ -30,6 +30,7 @@ pub struct Runner {
     held: Vec<(Range, u64)>,
     stop_ms: NonZeroU32,
     capacity: NonZeroUsize,
+    verification: crate::evm::Limits,
 }
 pub enum Step {
     Idle,
@@ -39,6 +40,7 @@ pub enum Step {
 mod check;
 pub use check::{AuditPolicy, AuditResult};
 pub struct Settings {
+    pub verification: crate::evm::Limits,
     pub chain: i16,
     pub bound: NonZeroU64,
     pub max_span: NonZeroU64,
@@ -128,6 +130,7 @@ impl Runner {
             held: vec![],
             stop_ms: settings.stop_ms,
             capacity: settings.capacity,
+            verification: settings.verification,
         }))
     }
     pub fn directory(&self) -> &store::Directory {
@@ -176,8 +179,10 @@ impl Runner {
         let cp = self.cursor.tip.ok_or("missing checkpoint")?;
         match source
             .read(cp, settings.margin, settings.span_step)
-            .map_err(|_| "range unavailable")?
-        {
+            .map_err(|_| {
+                source.forget_from(cp.height.saturating_add(1));
+                "range unavailable"
+            })? {
             Read::Idle => {
                 self.state.apply(Signal::Lag(0), self.max_span);
                 Ok(Step::Idle)
@@ -209,7 +214,9 @@ impl Runner {
                 Ok(Step::RolledBack(ids))
             }
             Read::Ready { tip, logs } => {
-                let (batch, quarantined) = self.prepare(db, logs, settings.stop_ms, &now).await?;
+                let (batch, quarantined) = self
+                    .prepare(db, source, logs, settings.stop_ms, &now)
+                    .await?;
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
                 self.save_marker(db, Some(first)).await?;
                 self.check(now(), settings.stop_ms)?;
@@ -256,11 +263,27 @@ impl Runner {
     async fn prepare(
         &mut self,
         db: &mut PgConnection,
+        source: &mut Source<impl Endpoint>,
         logs: Vec<crate::evm::Log>,
         stop: NonZeroU32,
         now: impl Fn() -> u64,
     ) -> Result<(Batch, usize)> {
-        let decoded = decode(self.loaded.sources.clone(), logs, &BTreeMap::new())?;
+        let pairs = ramses_pairs(&self.loaded.sources, &logs);
+        let curves = source
+            .stable(&pairs, self.verification)
+            .map_err(|_| "curve read failed")?;
+        let mut decoded = decode(self.loaded.sources.clone(), logs, &curves)?;
+        if !decoded.unknown.is_empty() {
+            let asked = decoded.unknown.iter().map(|l| l.emitter).collect();
+            source
+                .resolve(&asked, &mut decoded.sources, self.verification, now())
+                .map_err(|_| "emitter verification failed")?;
+            let verified = decode(decoded.sources, decoded.unknown, &curves)?;
+            decoded.sources = verified.sources;
+            decoded.events.extend(verified.events);
+            decoded.quarantine.extend(verified.quarantine);
+        }
+        self.loaded.sources = decoded.sources;
         let mut loaded = BTreeMap::new();
         for event in &decoded.events {
             loaded.entry(event.pool.clone()).or_insert_with(|| {
