@@ -14,6 +14,46 @@ pub struct Answer {
     pub decimals: Option<u8>,
 }
 
+/// ERC-20 name(), symbol(), decimals(), in Multicall member order.
+pub const SELECTORS: [[u8; 4]; 3] = [
+    [0x06, 0xfd, 0xde, 0x03],
+    [0x95, 0xd8, 0x9b, 0x41],
+    [0x31, 0x3c, 0xe5, 0x67],
+];
+
+fn word(data: &[u8]) -> Option<usize> {
+    let (prefix, suffix) = data.get(..32)?.split_at(32 - size_of::<usize>());
+    if prefix.iter().any(|b| *b != 0) {
+        return None;
+    }
+    Some(usize::from_be_bytes(suffix.try_into().ok()?))
+}
+
+fn text(data: &[u8], max: usize) -> Option<String> {
+    let bytes = if data.len() == 32 {
+        data.split(|b| *b == 0).next()?
+    } else {
+        let tail = data.get(word(data)?..)?;
+        tail.get(32..)?.get(..word(tail)?)?
+    };
+    let text = String::from_utf8_lossy(bytes);
+    clean(Some(text.trim_start_matches('\u{feff}').to_owned()), max)
+}
+
+impl Answer {
+    /// Decode one group without treating failed calls as zero or interpreting a wide word as a byte.
+    pub fn decode([name, symbol, decimals]: [Option<&[u8]>; 3]) -> Self {
+        Self {
+            name: name.and_then(|data| text(data, 100)),
+            symbol: symbol.and_then(|data| text(data, 40)),
+            decimals: decimals
+                .filter(|data| data.len() == 32)
+                .and_then(word)
+                .and_then(|n| u8::try_from(n).ok()),
+        }
+    }
+}
+
 pub struct Report {
     pub taken: usize,
     pub stored: u64,
@@ -145,9 +185,14 @@ mod tests {
     fn typescript_token_facts() {
         let fixture: Value =
             serde_json::from_str(include_str!("../../tests/fixtures/token-facts.json")).unwrap();
+        let count = fixture["cases"].as_array().unwrap().len() as i64;
+        assert_eq!(
+            json!(SELECTORS.map(|s| format!("0x{:08x}", u32::from_be_bytes(s)))),
+            fixture["selectors"]
+        );
         let mut cursor = TokenCursor::default();
         for expected in fixture["results"].as_array().unwrap() {
-            let ids: Vec<_> = (1..=5).filter(|id| cursor.eligible(*id, 2)).collect();
+            let ids: Vec<_> = (1..=count).filter(|id| cursor.eligible(*id, 2)).collect();
             let answers = ids
                 .iter()
                 .map(|id| {
@@ -160,23 +205,15 @@ mod tests {
                                 .collect::<Vec<_>>()
                         })
                     };
-                    let text = |i| {
-                        bytes(i).map(|raw| {
-                            String::from_utf8(raw)
-                                .unwrap()
-                                .trim_end_matches('\0')
-                                .to_owned()
-                        })
-                    };
-                    Answer {
-                        name: text(0),
-                        symbol: text(1),
-                        decimals: bytes(2).map(|raw| raw[31]),
-                    }
+                    Answer::decode([
+                        bytes(0).as_deref(),
+                        bytes(1).as_deref(),
+                        bytes(2).as_deref(),
+                    ])
                 })
                 .collect();
             let facts = Facts::collect(&ids, answers).unwrap();
-            cursor.advance(5, &facts);
+            cursor.advance(count, &facts);
             let rows:Vec<_>=facts.ids.iter().enumerate().map(|(i,id)|json!({
                 "tokenId":id.to_string(),"decimals":facts.decimals[i],"symbol":facts.symbols[i],"name":facts.names[i]
             })).collect();

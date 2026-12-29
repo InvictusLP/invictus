@@ -4,6 +4,7 @@ import { fixture } from './fixture.mjs';
 const keys = [
   'lease',
   'outbox',
+  'token_metadata',
   'warm_up',
   'attention_trim',
   'discover',

@@ -9,6 +9,11 @@
     "poll_ms": 500,
     "rebuild_window_s": 86400
   },
+  "worker.token_metadata": {
+    "tick_ms": 5000,
+    "batch": 60,
+    "max_attempts": 3
+  },
   "worker.warm_up": {
     "tick_ms": 10000,
     "batch": 500,

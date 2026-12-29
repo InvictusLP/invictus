@@ -165,7 +165,39 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     .unwrap();
     assert_eq!(history, 1);
     verify_sanctions(&queue, &pool).await;
+    verify_metadata(&queue, &pool).await;
     pool.close().await;
+}
+
+async fn verify_metadata(queue: &Intake, pool: &sqlx::PgPool) {
+    let stop = DrainCancellation::new();
+    let other = Request::tick("token-metadata", "eip155:1", 0, 5000).unwrap();
+    assert!(queue.enqueue(&other).await.unwrap());
+    let mut tokens = invictus_rust_worker::intake::service::TokenMetadata::default();
+    let mut calls = 0;
+    for _ in 0..2 {
+        tokens
+            .pass(queue, "eip155:8453", 5000, &stop, async |addresses| {
+                calls += 1;
+                assert_eq!(addresses, vec![[0x33; 20]]);
+                let mut word = vec![0; 32];
+                word[..4].copy_from_slice(b"WETH");
+                let mut decimals = vec![0; 32];
+                decimals[31] = 18;
+                Some(vec![[None, Some(word), Some(decimals)]])
+            })
+            .await
+            .unwrap();
+    }
+    assert_eq!(calls, 1);
+    let facts: (String, i16) =
+        sqlx::query_as("SELECT symbol,decimals::smallint FROM asset.tokens WHERE token_id=3")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(facts, ("WETH".into(), 18));
+    let pending:bool=sqlx::query_scalar("SELECT state='queued' AND attempts=0 FROM worker_job.jobs WHERE kind='token-metadata' AND key='eip155:1:0'").fetch_one(pool).await.unwrap();
+    assert!(pending);
 }
 
 async fn verify_sanctions(queue: &Intake, pool: &sqlx::PgPool) {

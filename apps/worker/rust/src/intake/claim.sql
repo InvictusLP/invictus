@@ -1,6 +1,6 @@
 WITH candidate AS MATERIALIZED (
   SELECT kind,key,attempts=max_attempts AS exhausted
-  FROM worker_job.jobs WHERE kind=$1 AND (
+  FROM worker_job.jobs WHERE kind=$1 AND ($3::text IS NULL OR starts_with(key,$3||':')) AND (
     (state='queued' AND due_at<=statement_timestamp()) OR
     (state='leased' AND lease_until<=statement_timestamp()))
   ORDER BY coalesce(lease_until,due_at),key

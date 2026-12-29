@@ -19,6 +19,7 @@ pub struct Service {
 
 fn defaults() -> Value {
     json!({
+        "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
         "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
         "worker.discover":{"tick_ms":15000,"batch":500,"k":100},
         "worker.attention_trim":{"tick_ms":60000,"batch":500},
@@ -61,7 +62,15 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             "k" => (1, 500),
             "max_pools" => (1, 1000000),
             "concurrency" => (1, 64),
-            "batch" if matches!(key, "worker.attention_trim" | "worker.discover") => (1, 1000),
+            "max_attempts" => (1, 100),
+            "batch"
+                if matches!(
+                    key,
+                    "worker.token_metadata" | "worker.attention_trim" | "worker.discover"
+                ) =>
+            {
+                (1, 1000)
+            }
             "batch" => (1, 5000),
             "max_lines" => (1, 100),
             "swap_days" => (2, 30),
@@ -98,7 +107,7 @@ async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if valid(&k, &settings[&k], &value) {
@@ -202,6 +211,98 @@ impl CacheRole {
         };
         settle(queue, &job, result).await
     }
+}
+
+/// Claim only work for the chain the caller can read. Other replicas may have different endpoints.
+async fn chain_job(
+    queue: &Intake,
+    kind: &'static str,
+    chain: &str,
+    now_ms: i64,
+    stop: &DrainCancellation,
+) -> Result<Option<(queue::Job, Value)>, Error> {
+    if stop.stop_requested() {
+        return Ok(None);
+    }
+    if !matches!(crate::outbox::caip2(chain), Some(("eip155", id)) if id.parse::<u64>().is_ok_and(|n| n>0 && n.to_string()==id))
+    {
+        return Err(Error::InvalidConfig);
+    }
+    let mut settings = read_settings(queue).await?;
+    let cfg = settings[format!("worker.{}", kind.replace('-', "_"))].take();
+    let cadence = i64::from(number(&cfg, "tick_ms")?);
+    if queue
+        .enqueue(&Request::tick(kind, chain, now_ms, cadence)?)
+        .await?
+    {
+        sqlx::query("SELECT worker_job.sweep($1,1000)")
+            .bind(kind)
+            .execute(&queue.pool)
+            .await?;
+    }
+    let ttl = number(&settings["worker.lease"], "ttl_ms")?;
+    Ok(queue
+        .claim_scope(kind, Some(chain), ttl, stop)
+        .await?
+        .map(|job| (job, cfg)))
+}
+
+#[derive(Default)]
+pub struct TokenMetadata {
+    cursors: std::collections::HashMap<String, token_facts::TokenCursor>,
+}
+
+impl TokenMetadata {
+    /// Each result group answers name, symbol and decimals for the corresponding token.
+    pub async fn pass(
+        &mut self,
+        queue: &Intake,
+        chain: &str,
+        now_ms: i64,
+        stop: &DrainCancellation,
+        read: impl AsyncFnOnce(Vec<[u8; 20]>) -> Option<Vec<[Option<Vec<u8>>; 3]>>,
+    ) -> Result<(), Error> {
+        let Some((job, cfg)) = chain_job(queue, "token-metadata", chain, now_ms, stop).await?
+        else {
+            return Ok(());
+        };
+        let cursor = self.cursors.entry(chain.to_owned()).or_default();
+        let result = cursor
+            .run(
+                queue,
+                &job,
+                number(&cfg, "batch")?,
+                number(&cfg, "max_attempts")? as u8,
+                async move |addresses| {
+                    let count = addresses.len();
+                    let groups = read(addresses)
+                        .await
+                        .filter(|g| g.len() == count)
+                        .ok_or(Error::NotReady)?;
+                    Ok(groups
+                        .into_iter()
+                        .map(|group| {
+                            token_facts::Answer::decode(group.each_ref().map(Option::as_deref))
+                        })
+                        .collect())
+                },
+            )
+            .await
+            .map(|_| ());
+        settle_read(queue, &job, result).await
+    }
+}
+
+async fn settle_read(
+    queue: &Intake,
+    job: &queue::Job,
+    result: Result<(), Error>,
+) -> Result<(), Error> {
+    if matches!(result, Err(Error::NotReady)) {
+        queue.fail(job, Failure::Provider).await?;
+        return Err(Error::NotReady);
+    }
+    settle(queue, job, result).await
 }
 
 async fn settle(queue: &Intake, job: &queue::Job, result: Result<(), Error>) -> Result<(), Error> {

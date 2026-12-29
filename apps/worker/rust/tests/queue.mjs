@@ -16,6 +16,9 @@ export async function compare(urlOfCluster, binary) {
     await pool.query(
       'INSERT INTO market.pool_state(pool_id,block_number,block_time,tick,revision) VALUES (1,2,now(),0,9007199254740993)',
     );
+    await pool.query(
+      "INSERT INTO asset.tokens (chain_no,vm,standard,address) VALUES (1,'evm','erc20',decode(repeat('33',20),'hex'))",
+    );
     const nonce = randomBytes(16).toString('hex');
     await db.pool().query(`
       CREATE ROLE queue_fixture_worker LOGIN IN ROLE worker PASSWORD '${nonce}';

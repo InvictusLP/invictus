@@ -39,7 +39,7 @@ export async function compare(urlOfCluster) {
     await assert.rejects(sql('DELETE FROM worker_job.jobs'), { code: '42501' });
     assert.equal((await sql('SELECT current_user AS role')).rows[0].role, 'worker');
     const claim = readFileSync(new URL('../src/intake/claim.sql', import.meta.url), 'utf8');
-    const take = async () => (await sql(claim, ['pool-history', 60000])).rows[0];
+    const take = async () => (await sql(claim, ['pool-history', 60000, null])).rows[0];
     const old = await take();
     assert.equal(old.fence, '1');
     assert.equal(await take(), undefined);

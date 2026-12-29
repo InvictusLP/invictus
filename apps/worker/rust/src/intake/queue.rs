@@ -243,6 +243,16 @@ impl Intake {
         ttl_ms: i32,
         stop: &DrainCancellation,
     ) -> Result<Option<Job>, Error> {
+        self.claim_scope(kind, None, ttl_ms, stop).await
+    }
+
+    pub(super) async fn claim_scope(
+        &self,
+        kind: &str,
+        chain: Option<&str>,
+        ttl_ms: i32,
+        stop: &DrainCancellation,
+    ) -> Result<Option<Job>, Error> {
         if matches!(kind, "enrich" | "operation-status") || ttl_ms <= 0 {
             return Err(Error::InvalidConfig);
         }
@@ -256,6 +266,7 @@ impl Intake {
             sqlx::query_as(include_str!("claim.sql"))
                 .bind(kind)
                 .bind(ttl_ms)
+                .bind(chain)
                 .fetch_optional(&mut *tx)
                 .await?;
         if stop.stop_requested() {
