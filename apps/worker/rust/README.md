@@ -24,7 +24,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | refresh | Chain tick reads due fields at a pinned head | Missing cache due-set protocol and pinned field readers. No cache client in this crate. |
 | anti-entropy | Level tick checks chains against indexer watermarks | Missing watermark comparison and revision repairs. Requires cache and block-pinned reads. |
 | provider-refresh | Provider tick refreshes token risks | Missing token-risk adapters, budget counter and provider lease. Requires guarded HTTP and cache. |
-| fx | Tick refreshes fiat rates | Selects the first usable injected JSON answer and stores positive decimal rates. Missing guarded transport. |
+| fx | Tick refreshes fiat rates | Schedules the provider sequence, selects the first usable JSON answer and stores exact rates. Requires guarded HTTP. |
 | sanctions | Tick replaces the address list from two OFAC files | Parses matching complete publications and atomically replaces addresses unless stale. Requires guarded HTTP. |
 | idempotency-purge | Tick removes expired keys in batches | SQL runner deletes oldest expired keys in bounded statements. |
 | attention-trim | Chain tick trims cache attention and requests history | Cache trait scheduler trims three levels and enqueues uncovered pools transactionally. Needs a cache client. |

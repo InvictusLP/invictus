@@ -167,7 +167,43 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     verify_sanctions(&queue, &pool).await;
     verify_metadata(&queue, &pool).await;
     verify_fees(&queue, &pool).await;
+    verify_fx(&queue, &pool).await;
     pool.close().await;
+}
+
+async fn verify_fx(queue: &Intake, pool: &sqlx::PgPool) {
+    use invictus_rust_worker::intake::service::fx_pass;
+    let stop = DrainCancellation::new();
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/fx.json")).unwrap();
+    let mut calls = 0;
+    // The crash test left one due FX job. Its exact decimal answer must survive an older observation.
+    for (index, seconds) in [(0, 1793900000), (1, 1793899999)] {
+        let mut bodies = cases[index]["bodies"].as_array().unwrap().iter();
+        fx_pass(
+            queue,
+            7200000 + index as i64 * 3600000,
+            &stop,
+            || seconds,
+            async |_| {
+                calls += 1;
+                bodies.next()?.as_str().map(str::to_owned)
+            },
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(calls, 3);
+    let rates: String = sqlx::query_scalar(
+        "SELECT json_object_agg(currency,rate::text)::text FROM asset.fiat_rates",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&rates).unwrap(),
+        cases[0]["rates"]
+    );
 }
 
 async fn verify_fees(queue: &Intake, pool: &sqlx::PgPool) {

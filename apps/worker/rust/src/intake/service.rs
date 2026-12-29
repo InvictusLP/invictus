@@ -19,6 +19,7 @@ pub struct Service {
 
 fn defaults() -> Value {
     json!({
+        "worker.fx":{"tick_ms":3600000,"currencies":["EUR","IDR"]},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
         "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
@@ -58,6 +59,19 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
         return false;
     }
     default.keys().all(|field| {
+        if key == "worker.fx" && field == "currencies" {
+            return row
+                .get(field)
+                .and_then(Value::as_array)
+                .is_some_and(|codes| {
+                    (1..=32).contains(&codes.len())
+                        && codes.iter().all(|v| {
+                            v.as_str().is_some_and(|code| {
+                                code.len() == 3 && code.bytes().all(|b| b.is_ascii_uppercase())
+                            })
+                        })
+                });
+        }
         let (lo, hi) = match field.as_str() {
             "batch" if key == "worker.idempotency_purge" => (1, 100000),
             "k" => (1, 500),
@@ -109,7 +123,7 @@ async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if valid(&k, &settings[&k], &value) {
@@ -334,6 +348,60 @@ impl PoolFees {
     }
 }
 
+/// The guarded reader must enforce application/json, 2xx and the 1 MiB cap.
+pub async fn fx_pass(
+    queue: &Intake,
+    now_ms: i64,
+    stop: &DrainCancellation,
+    observed_seconds: impl Fn() -> i64,
+    mut guarded_json: impl AsyncFnMut(String) -> Option<String>,
+) -> Result<(), Error> {
+    if stop.stop_requested() {
+        return Ok(());
+    }
+    let settings = read_settings(queue).await?;
+    let cfg = &settings["worker.fx"];
+    let currencies: Vec<String> =
+        serde_json::from_value(cfg["currencies"].clone()).map_err(|_| Error::InvalidConfig)?;
+    let every = i64::from(number(cfg, "tick_ms")?);
+    let Some(job) = provider_job(queue, "fx", now_ms, every, &settings, stop).await? else {
+        return Ok(());
+    };
+    let result = queue
+        .refresh_fx(&job, &currencies, observed_seconds, async |feed| {
+            guarded_json(feed.url(&currencies)).await
+        })
+        .await
+        .map(|_| ());
+    // refresh_fx has already recorded the provider failure and scheduled its retry.
+    if matches!(result, Err(Error::NotReady)) {
+        return result;
+    }
+    settle(queue, &job, result).await
+}
+
+async fn provider_job(
+    queue: &Intake,
+    kind: &'static str,
+    now_ms: i64,
+    every: i64,
+    settings: &Value,
+    stop: &DrainCancellation,
+) -> Result<Option<queue::Job>, Error> {
+    if queue
+        .enqueue(&Request::tick(kind, "", now_ms, every)?)
+        .await?
+    {
+        sqlx::query("SELECT worker_job.sweep($1,1000)")
+            .bind(kind)
+            .execute(&queue.pool)
+            .await?;
+    }
+    queue
+        .claim(kind, number(&settings["worker.lease"], "ttl_ms")?, stop)
+        .await
+}
+
 async fn settle_read(
     queue: &Intake,
     job: &queue::Job,
@@ -494,6 +562,11 @@ mod tests {
         for (key, row) in fixture.as_object().unwrap() {
             assert!(valid(key, row, row));
         }
+        assert!(!valid(
+            "worker.fx",
+            &fixture["worker.fx"],
+            &json!({"tick_ms":10,"currencies":["EUR&JPY"]})
+        ));
         let lease = &fixture["worker.lease"];
         assert!(!valid(
             "worker.lease",
