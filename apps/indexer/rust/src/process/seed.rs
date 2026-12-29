@@ -135,30 +135,40 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
         row["raw"] = json!(alloy_primitives::hex::encode(raw));
     }
     let tokens = Value::Array(anchors).to_string();
-    for sql in [
-        "INSERT INTO asset.groups(slug,name,class,peg)
+    let natives = chains
+        .iter()
+        .map(|c| json!({"chain":c.id,"symbol":c.gas.symbol,"name":c.gas.name,"decimals":c.gas.decimals}))
+        .collect::<Value>()
+        .to_string();
+    sqlx::query("INSERT INTO asset.groups(slug,name,class,peg)
          SELECT DISTINCT j->>'slug',upper(j->>'slug'),j->>'tier',CASE WHEN j->>'tier'='stable' THEN 'USD' END
-         FROM jsonb_array_elements($1::jsonb) j ORDER BY 1 ON CONFLICT(slug) DO NOTHING",
-        "INSERT INTO asset.tokens(chain_no,vm,standard,decimals,symbol,name,group_id,issuance)
-         SELECT c.chain_no,c.vm,'native',(j->>'decimals')::smallint,upper(g.slug),CASE g.slug WHEN 'eth' THEN 'Ether' WHEN 'bnb' THEN 'BNB' END,g.group_id,'canonical'
-         FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
-         JOIN asset.groups g ON g.slug=j->>'slug' WHERE j->>'tier'='native' AND c.vm='evm'
-         ORDER BY c.chain_no ON CONFLICT DO NOTHING",
-        "INSERT INTO asset.tokens AS t(chain_no,vm,standard,address,decimals,symbol,name,group_id,issuance)
+         FROM jsonb_array_elements($1::jsonb) j ORDER BY 1 ON CONFLICT(slug) DO NOTHING")
+        .bind(&tokens).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO asset.tokens AS t(chain_no,vm,standard,decimals,symbol,name,group_id,issuance,trust_tier)
+         SELECT c.chain_no,c.vm,'native',n.decimals,n.symbol,n.name,g.group_id,CASE WHEN g.group_id IS NOT NULL THEN 'canonical' END,'trusted'
+         FROM jsonb_to_recordset($1::jsonb) n(chain text,symbol text,name text,decimals smallint)
+         JOIN network.chains c ON c.caip2=n.chain LEFT JOIN asset.groups g ON g.slug=lower(n.symbol)
+         ORDER BY c.chain_no ON CONFLICT(chain_no) WHERE standard='native' DO UPDATE SET decimals=excluded.decimals,
+           symbol=excluded.symbol,name=excluded.name,group_id=excluded.group_id,issuance=excluded.issuance,
+           trust_tier=excluded.trust_tier
+         WHERE t.symbol IS NULL")
+        .bind(&natives).execute(&mut *tx).await?;
+    for sql in [
+        "INSERT INTO asset.tokens AS t(chain_no,vm,standard,address,decimals,symbol,name,group_id,issuance,trust_tier)
          SELECT c.chain_no,c.vm,CASE WHEN c.vm='svm' THEN 'spl' ELSE 'erc20' END,
            decode(j->>'raw','hex'),(j->>'decimals')::smallint,j->>'symbol',
            CASE j->>'symbol' WHEN 'USDC' THEN 'USD Coin' WHEN 'USDT' THEN 'Tether USD'
              WHEN 'USDG' THEN 'Global Dollar' WHEN 'WETH' THEN 'Wrapped Ether' WHEN 'WBNB' THEN 'Wrapped BNB'
-             WHEN 'SOL' THEN 'Wrapped SOL' END,g.group_id,j->>'issuance'
+             WHEN 'SOL' THEN 'Wrapped SOL' END,g.group_id,j->>'issuance','trusted'
          FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
          JOIN asset.groups g ON g.slug=j->>'slug' ORDER BY c.chain_no,g.slug
-         ON CONFLICT(chain_no,address) DO UPDATE SET group_id=excluded.group_id,issuance=excluded.issuance,
+         ON CONFLICT(chain_no,address) DO UPDATE SET group_id=excluded.group_id,issuance=excluded.issuance,trust_tier=excluded.trust_tier,
            decimals=coalesce(t.decimals,excluded.decimals),symbol=coalesce(t.symbol,excluded.symbol),name=coalesce(t.name,excluded.name)
          WHERE t.group_id IS NULL AND (t.decimals IS NULL OR t.decimals=excluded.decimals)",
         "UPDATE asset.tokens t SET equivalent_id=n.token_id,equivalence='wrapper'
          FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
          JOIN asset.tokens n ON n.chain_no=c.chain_no AND n.standard='native'
-         WHERE j->>'tier'='native' AND c.vm='evm' AND t.chain_no=n.chain_no AND t.group_id=n.group_id
+         WHERE j->>'tier'='native' AND t.chain_no=n.chain_no AND t.group_id=n.group_id
            AND t.address=decode(j->>'raw','hex') AND t.equivalent_id IS NULL
            AND NOT EXISTS(SELECT FROM market.pairs p WHERE t.token_id IN(p.token_a_id,p.token_b_id))",
         "INSERT INTO asset.anchors(token_id,tier,rank,registry_version)

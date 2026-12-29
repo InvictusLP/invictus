@@ -189,7 +189,7 @@ async function compare(a, b) {
     const rows = async (db) =>
       (
         await sql`SELECT to_jsonb(r)::text AS row FROM ${sql.table(table)} r
-          ORDER BY (to_jsonb(r)-'updated_at'-'created_at'-'decided_at')::text`.execute(db)
+          ORDER BY (to_jsonb(r)-'updated_at'-'created_at'-'decided_at'-'status')::text`.execute(db)
       ).rows.map((r) => JSON.parse(r.row, (_k, v, ctx) => (typeof v === 'number' ? { number: ctx.source } : v)));
     const [left, right] = await Promise.all([rows(a), rows(b)]);
     for (let i = 0; i < Math.max(left.length, right.length); i++) {
@@ -200,6 +200,13 @@ async function compare(a, b) {
             console.log(table, i, key, 'database clock differs');
             continue;
           }
+          // Rust trusts a pool created by a registered factory. TypeScript left it unverified, so no window ever ran.
+          if (
+            `${table}.${key}` === 'market.pools.status' &&
+            left[i]?.[key] === 'discovered' &&
+            right[i]?.[key] === 'verified'
+          )
+            continue;
           console.error(table, i, key, left[i]?.[key], right[i]?.[key]);
           differences++;
         }
@@ -486,17 +493,39 @@ async function discovery() {
           anchors.rows.map((r) => [r.slug, r.decimals]),
           [
             ['sol', 9],
+            ['sol', 9],
             ['usdc', 6],
             ['usdt', 6],
           ],
         )
       )
         throw Error('Seed did not install the Solana registry');
+      const natives = await sql`SELECT c.slug||' '||t.symbol||' '||t.decimals AS coin FROM asset.tokens t
+        JOIN network.chains c USING(chain_no) WHERE t.standard='native' ORDER BY 1`.execute(rust.owner);
+      const coins = natives.rows.map((r) => r.coin);
+      if (
+        !isDeepStrictEqual(coins, [
+          'arc USDC 18',
+          'base ETH 18',
+          'bsc BNB 18',
+          'ethereum ETH 18',
+          'hyperevm HYPE 18',
+          'robinhood ETH 18',
+          'solana SOL 9',
+        ])
+      )
+        throw Error(`Seeded gas coins differ: ${coins}`);
+      const { rows: unlisted } = await sql`SELECT t.token_id FROM asset.anchors a JOIN asset.tokens t USING(token_id)
+        WHERE t.trust_tier<>'trusted'`.execute(rust.owner);
+      const { rows: wrapped } = await sql`SELECT w.symbol FROM asset.tokens w JOIN asset.tokens n
+        ON n.token_id=w.equivalent_id AND n.standard='native' ORDER BY 1`.execute(rust.owner);
+      if (unlisted.length > 0 || wrapped.map((r) => r.symbol).join() !== 'SOL,WBNB,WETH,WETH')
+        throw Error('Seeded tokens are not trusted or not tied to their gas coin');
       runRust('discovery', rust.url);
       const {
         rows: [counts],
       } = await sql`SELECT
-        (SELECT count(*) FROM asset.tokens t WHERE NOT EXISTS (SELECT FROM asset.anchors a WHERE a.token_id=t.token_id)) AS tokens,
+        (SELECT count(*) FROM asset.tokens t WHERE t.standard<>'native' AND NOT EXISTS (SELECT FROM asset.anchors a WHERE a.token_id=t.token_id)) AS tokens,
         (SELECT count(*) FROM system.outbox WHERE topic='token.discovered') AS discoveries,
         (SELECT count(DISTINCT key) FROM system.outbox WHERE topic='token.discovered') AS keys,
         (SELECT count(*) FROM system.outbox WHERE topic='swap') AS swaps`.execute(rust.owner);

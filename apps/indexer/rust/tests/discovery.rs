@@ -211,11 +211,14 @@ async fn discovery() {
         retry_ms: 1000.try_into().unwrap(),
     };
     let before = snapshot(&mut db).await;
-    // Only the seed registry is present before the first finalized program scan.
-    let seeded: i64 = sqlx::query_scalar("SELECT count(*) FROM asset.anchors")
-        .fetch_one(&mut db)
-        .await
-        .unwrap();
+    // Only the seed registry and the gas coins are present before the first finalized program scan.
+    let seeded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM asset.tokens t WHERE t.standard='native'
+           OR EXISTS (SELECT FROM asset.anchors a WHERE a.token_id=t.token_id)",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
     assert!(seeded > 0);
     assert_eq!(before.len(), seeded as usize);
     let mut idle = Replay::new();

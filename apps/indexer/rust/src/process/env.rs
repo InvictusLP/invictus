@@ -9,10 +9,19 @@ pub struct Evm {
     pub bound: NonZeroU64,
     pub lag: u64,
 }
+/// The coin that pays fees. Arc's is USDC with 18 decimals, unlike the 6 of its ERC-20 interface:
+/// https://docs.arc.network/arc/references/contract-addresses
+#[derive(Deserialize, Clone)]
+pub struct Gas {
+    pub symbol: String,
+    pub name: String,
+    pub decimals: i16,
+}
 #[derive(Deserialize, Clone)]
 pub struct Chain {
     pub id: String,
     pub slug: String,
+    pub gas: Gas,
     pub evm: Option<Evm>,
 }
 pub struct Route {
