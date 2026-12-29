@@ -15,11 +15,10 @@ The shipped database grants do not yet allow the console to read the sanctions l
 
 ## Compare both servers
 
-From the repository root with Docker running, run these commands in order.
+From the repository root with Docker running, run this command.
 
 ```sh
-cargo build --locked -p invictus-console --example console_parity
-pnpm --filter @invictus/console exec vitest run --config tests/parity/vitest.config.ts
+pnpm --filter @invictus/console run test:parity
 ```
 
 The test uses the migrated test database and the console role for both servers. The Rust example listens on loopback.

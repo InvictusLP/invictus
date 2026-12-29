@@ -7,7 +7,8 @@
   "scripts": {
     "check-types": "tsc --noEmit -p .",
     "start": "node ./src/main.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:parity": "cargo build --locked -p invictus-console --example console_parity && vitest run --config vitest.parity.config.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
