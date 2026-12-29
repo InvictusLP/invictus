@@ -61,6 +61,7 @@ pub(super) struct Caller {
     /// A uuid; `Store::read_as` scopes a read to it.
     pub(super) principal: String,
     pub(super) token_hash: String,
+    pub(super) telegram_subject: Option<String>,
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {
@@ -68,7 +69,7 @@ pub(super) fn hex(bytes: &[u8]) -> String {
 }
 
 /// `8-4-4-4-12` lowercase hex, as Postgres writes a uuid.
-fn is_uuid(text: &str) -> bool {
+pub(super) fn is_uuid(text: &str) -> bool {
     text.len() == 36
         && text.bytes().enumerate().all(|(at, b)| match at {
             8 | 13 | 18 | 23 => b == b'-',
@@ -105,6 +106,7 @@ pub(super) async fn caller(
         Ok(Session::Live(principal)) if is_uuid(&principal) => Ok(Caller {
             principal,
             token_hash,
+            telegram_subject: None,
         }),
         Ok(Session::Ended) => {
             // The page cannot drop an HttpOnly cookie, and it would block the next sign-in.
@@ -112,6 +114,14 @@ pub(super) async fn caller(
         }
         Ok(Session::Unknown) => Err(anonymous()),
         Ok(Session::Live(_)) | Err(SessionsAway) => Err(ReadError::Unavailable.into()),
+    }
+}
+
+pub(super) async fn resolve(state: &State, headers: &HeaderMap) -> Result<Caller, Problem> {
+    let accounts = state.accounts.as_ref().ok_or(ReadError::Unavailable)?;
+    match &state.telegram {
+        Some(keys) => super::internal::linked(&accounts.writer, keys.as_ref(), headers).await,
+        None => caller(&*accounts.sessions, headers).await,
     }
 }
 
@@ -124,11 +134,11 @@ pub(super) async fn answer<Q, F: Future<Output = Result<Value, ReadError>>>(
     query: impl FnOnce() -> Result<Q, Problem>,
     read: impl FnOnce(State, Caller, Q) -> F,
 ) -> Response {
-    let Some(Accounts { sessions, .. }) = state.accounts.clone() else {
+    if state.accounts.is_none() {
         return Problem::not_implemented(operation).into_response();
-    };
+    }
     let answer = async {
-        let caller = caller(&*sessions, headers).await?;
+        let caller = resolve(&state, headers).await?;
         let query = query()?;
         read(state, caller, query).await.map_err(Problem::from)
     };

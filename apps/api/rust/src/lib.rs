@@ -6,3 +6,5 @@ pub mod postgres_admission;
 
 #[cfg(feature = "public-v1")]
 pub mod public_v1;
+#[cfg(feature = "public-v1")]
+pub use public_v1::internal;

@@ -16,6 +16,7 @@ mod history;
 mod http;
 mod inbox;
 mod input;
+pub mod internal;
 mod me;
 mod measurement;
 mod network;
@@ -127,12 +128,14 @@ struct State {
     cache: Arc<Cache>,
     /// Without it no operation of an account is served.
     accounts: Option<Accounts>,
+    telegram: Option<Arc<dyn internal::TelegramKeys>>,
     /// The web's own origin, which a link in an answer stays on.
     web: Arc<url::Url>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RouterError {
+    Credential,
     /// The web origin is not an origin a browser sends.
     WebOrigin,
     /// `system.settings` could not be read.
@@ -175,6 +178,7 @@ fn serve(
             cache: Arc::new(Cache::new(Arc::clone(&settings))),
             settings,
             accounts,
+            telegram: None,
             web: Arc::new(web),
         });
     // Around the whole router, not each route: a router adds `allow` to an answer after a route's own layers.

@@ -152,7 +152,7 @@ impl Problem {
         &self.errors
     }
 
-    fn render(self, trace: &str) -> Response {
+    pub(super) fn render(self, trace: &str) -> Response {
         let mut body = json!({
             "type": "about:blank",
             "status": self.status.as_u16(),
@@ -224,7 +224,7 @@ impl From<ReadError> for Problem {
 }
 
 /// The caller's trace id from a well-formed `traceparent`, else a new one. No other id of the caller is trusted.
-fn trace_id(headers: &HeaderMap) -> String {
+pub(super) fn trace_id(headers: &HeaderMap) -> String {
     let caller = headers
         .get("traceparent")
         .and_then(|value| value.to_str().ok())
@@ -258,7 +258,7 @@ fn trace_id(headers: &HeaderMap) -> String {
 }
 
 /// The security headers of every answer. The CSP is off: an API answer is JSON.
-const SECURITY: [(&str, &str); 12] = [
+pub(super) const SECURITY: [(&str, &str); 12] = [
     ("cross-origin-opener-policy", "same-origin"),
     ("cross-origin-resource-policy", "same-site"),
     ("origin-agent-cluster", "?1"),

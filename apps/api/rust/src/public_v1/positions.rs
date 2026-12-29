@@ -25,6 +25,7 @@ use super::{
 const USD_PLACES: usize = 6;
 
 struct Query {
+    id: Option<String>,
     limit: Option<i64>,
     cursor: Option<String>,
 }
@@ -34,7 +35,11 @@ fn parse_query(raw: Option<&str>) -> Result<Query, Problem> {
     let limit = input.whole("limit", 1, 100);
     let cursor = input.text("cursor", 1, 64, None);
     input.finish()?;
-    Ok(Query { limit, cursor })
+    Ok(Query {
+        id: None,
+        limit,
+        cursor,
+    })
 }
 
 fn bad_cursor() -> Problem {
@@ -71,8 +76,16 @@ fn cursor(id: &str) -> Result<String, ReadError> {
 }
 
 /// The open holdings with a stored valuation after the one `$1` names, unvalued deposits last.
-fn open() -> String {
+fn open(one: bool) -> String {
     let from = "(SELECT capital_usd FROM portfolio.holdings WHERE id = $1::text::uuid AND status = 'open')";
+    let filter = if one {
+        format!("AND {} LIMIT 1", super::replay::MATCH_POSITION)
+    } else {
+        format!("AND ($1::text IS NULL OR CASE WHEN {from} IS NULL
+    THEN h.capital_usd IS NULL AND h.id > $1::text::uuid
+    ELSE h.capital_usd IS NULL OR h.capital_usd < {from} OR (h.capital_usd = {from} AND h.id > $1::text::uuid) END)
+ORDER BY h.capital_usd DESC NULLS LAST, h.id LIMIT $2::bigint")
+    };
     format!(
         "SELECT h.id, extract(epoch FROM h.opened_at)::bigint AS opened, h.capital_usd::text AS capital, {POSITION},
   pos.range_lower, pos.range_upper, va.amount0::text AS amount0, va.amount1::text AS amount1, va.pool_tick, va.in_range,
@@ -89,10 +102,7 @@ JOIN asset.tokens t0 ON t0.token_id = p.token0_id
 JOIN asset.tokens t1 ON t1.token_id = p.token1_id
 LEFT JOIN asset.prices pr0 ON pr0.token_id = p.token0_id
 LEFT JOIN asset.prices pr1 ON pr1.token_id = p.token1_id
-WHERE h.status = 'open' AND ($1::text IS NULL OR CASE WHEN {from} IS NULL
-    THEN h.capital_usd IS NULL AND h.id > $1::text::uuid
-    ELSE h.capital_usd IS NULL OR h.capital_usd < {from} OR (h.capital_usd = {from} AND h.id > $1::text::uuid) END)
-ORDER BY h.capital_usd DESC NULLS LAST, h.id LIMIT $2::bigint"
+WHERE h.status = 'open' {filter}"
     )
 }
 
@@ -279,14 +289,19 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
         .map(|text| holding(&text).ok_or_else(bad_cursor))
         .transpose()?;
     let after = Param::Text(after);
-    let params = vec![after.clone(), Param::Integer(limit + 1)];
+    let missing = || Problem::not_found("No such position");
+    let params = match &query.id {
+        Some(id) => super::replay::parameters(id).ok_or_else(missing)?,
+        None => vec![after.clone(), Param::Integer(limit + 1)],
+    };
+    let sql = open(query.id.is_some());
     // A holding that is not the account's, or is closed, is no cursor.
     let known = "SELECT 1 AS n WHERE $1::text IS NULL
       OR EXISTS (SELECT 1 FROM portfolio.holdings WHERE id = $1::text::uuid AND status = 'open')";
     let statements = [
         Statement::new(known, vec![after]),
-        pools(&open(), params.clone()),
-        Statement::new(open(), params),
+        pools(&sql, params.clone()),
+        Statement::new(sql, params),
     ];
     let [known, pools, mut rows] = state.store.read_as(&caller, statements).await?;
     if !found(&known)? {
@@ -309,12 +324,30 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
             Some(row.wire(pool, view))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    if query.id.is_some() {
+        return positions.into_iter().next().ok_or_else(|| missing().into());
+    }
     let last = rows.last().filter(|_| more);
     Ok(json!({
         "positions": positions,
         "nextCursor": last.map(|row| cursor(&row.id)).transpose()?,
         "asOf": rows.iter().map(|row| row.valued_at).fold(now, i64::min),
     }))
+}
+
+pub(super) async fn one(
+    State(state): State<super::State>,
+    headers: HeaderMap,
+    path: super::path::Parts,
+) -> Response {
+    let query = || {
+        Ok(Query {
+            id: Some(super::replay::parse_id(path)?),
+            limit: Some(1),
+            cursor: None,
+        })
+    };
+    account::answer(state, &headers, "getTelegramPosition", query, read).await
 }
 
 pub(super) async fn handle(

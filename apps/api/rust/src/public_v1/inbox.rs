@@ -93,11 +93,16 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
     } else {
         ""
     };
+    let priority = if state.telegram.is_some() {
+        "read_at IS NOT NULL,"
+    } else {
+        ""
+    };
     let list = format!(
         "SELECT public_id AS id, kind, title, subject, href, extract(epoch FROM created_at)::bigint AS at,
            read_at IS NOT NULL AS read
          FROM alert.notifications WHERE {OWNED} {only}
-         ORDER BY created_at DESC, id DESC LIMIT $1::bigint OFFSET $2::bigint"
+         ORDER BY {priority} created_at DESC, id DESC LIMIT $1::bigint OFFSET $2::bigint"
     );
     let params: Vec<Param> = query.page.params();
     let statements = [

@@ -30,6 +30,7 @@ const COLUMNS: &str = "public_id AS id, kind, subject, condition, delivery, enab
 struct Query {
     /// The stored text of the subject asked for: none is the account itself.
     about: Option<Option<String>>,
+    id: Option<String>,
     page: Page,
 }
 
@@ -40,6 +41,7 @@ fn parse_query(raw: Option<&str>) -> Result<Query, Problem> {
     let limit = input.integer("limit", 1, 100, 50);
     input.finish()?;
     Ok(Query {
+        id: None,
         about: about.map(|(kind, id)| (kind != "account").then(|| format!("{kind}:{id}"))),
         page: Page::new(cursor.as_deref(), limit)?,
     })
@@ -176,6 +178,10 @@ impl Row {
 async fn list(state: super::State, caller: Caller, query: Query) -> Result<Value, ReadError> {
     let mut params = query.page.params();
     let about = match query.about {
+        None if query.id.is_some() => {
+            params.push(Param::Text(query.id.clone()));
+            "AND public_id = $3::text"
+        }
         None => "",
         Some(about) => {
             params.push(Param::Text(about));
@@ -196,7 +202,28 @@ async fn list(state: super::State, caller: Caller, query: Query) -> Result<Value
         .iter()
         .map(Row::wire)
         .collect::<Result<Vec<_>, _>>()?;
+    if query.id.is_some() {
+        return rules
+            .into_iter()
+            .next()
+            .ok_or_else(|| Problem::not_found("No such rule").into());
+    }
     Ok(json!({"rules": rules, "nextCursor": next, "asOf": unix_seconds()?}))
+}
+
+pub(super) async fn one(
+    State(state): State<super::State>,
+    headers: HeaderMap,
+    path: super::path::Parts,
+) -> Response {
+    let query = || {
+        Ok(Query {
+            about: None,
+            id: Some(public_id(path)?),
+            page: Page::new(None, 1)?,
+        })
+    };
+    account::answer(state, &headers, "getTelegramRule", query, list).await
 }
 
 pub(super) async fn handle(
@@ -506,7 +533,19 @@ pub(super) async fn update(State(state): State<super::State>, sent: Sent) -> Res
         "patch /v1/me/alerts/{id}",
         StatusCode::OK,
     );
-    let parse = |path, sent: Option<&Value>| both(public_id(path), body::take(sent, &CHANGE));
+    let internal = state.telegram.is_some();
+    let parse = |path, sent: Option<&Value>| {
+        if internal
+            && sent.and_then(Value::as_object).is_some_and(|fields| {
+                fields
+                    .keys()
+                    .any(|k| !matches!(k.as_str(), "revision" | "enabled" | "mutedUntil"))
+            })
+        {
+            return Err(Problem::refused("invalid_request", "Invalid request"));
+        }
+        both(public_id(path), body::take(sent, &CHANGE))
+    };
     write::answer(state, sent, route, parse, change).await
 }
 

@@ -14,7 +14,7 @@ use super::{
 };
 
 /// Crockford base32 without I, L, O and U: the 32 characters the contract's code is spelled with.
-const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+pub(super) const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// Eight bytes from Postgres's own strong randomness: none of a version 4 uuid's fixed bits is in the first six or the
 /// last two of these.
 const RANDOM: &str = "

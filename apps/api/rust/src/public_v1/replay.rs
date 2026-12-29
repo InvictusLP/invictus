@@ -63,7 +63,24 @@ fn named(id: &str) -> Option<Named> {
     })
 }
 
-fn parse_id(path: Result<Path<HashMap<String, String>>, PathRejection>) -> Result<String, Problem> {
+pub(super) const MATCH_POSITION: &str =
+    "ch.caip2 = $1::text AND pr.slug = $2::text AND v.slug = $3::text AND d.slug = $4::text
+  AND p.pool_ref = $5::bytea AND pos.position_ref = $6::bytea";
+pub(super) fn parameters(id: &str) -> Option<Vec<Param>> {
+    let named = named(id)?;
+    Some(vec![
+        named.chain.into(),
+        named.protocol.as_str().into(),
+        named.variant.as_str().into(),
+        named.deployment.as_str().into(),
+        Param::Bytes(Some(named.pool)),
+        Param::Bytes(Some(named.position)),
+    ])
+}
+
+pub(super) fn parse_id(
+    path: Result<Path<HashMap<String, String>>, PathRejection>,
+) -> Result<String, Problem> {
     let mut input = Input::path(given(path)?);
     let id = input.required_text("id", 1, 200);
     input.finish()?;
@@ -77,8 +94,7 @@ fn replay() -> String {
   r.range_high::text AS high, extract(epoch FROM r.as_of)::bigint AS at
 FROM portfolio.holdings h {POSITION_JOINS}
 JOIN portfolio.replays r ON r.holding_id = h.id
-WHERE h.status = 'closed' AND ch.caip2 = $1::text AND pr.slug = $2::text AND v.slug = $3::text AND d.slug = $4::text
-  AND p.pool_ref = $5::bytea AND pos.position_ref = $6::bytea
+WHERE h.status = 'closed' AND {MATCH_POSITION}
 ORDER BY h.closed_at DESC, h.id DESC LIMIT 1"
     )
 }
@@ -121,15 +137,7 @@ struct Event {
 
 async fn read(state: super::State, caller: Caller, id: String) -> Result<Value, ReadError> {
     let missing = || Problem::not_found("No such closed position");
-    let named = named(&id).ok_or_else(missing)?;
-    let params = vec![
-        named.chain.into(),
-        named.protocol.as_str().into(),
-        named.variant.as_str().into(),
-        named.deployment.as_str().into(),
-        Param::Bytes(Some(named.pool)),
-        Param::Bytes(Some(named.position)),
-    ];
+    let params = parameters(&id).ok_or_else(missing)?;
     let events = format!(
         "SELECT kind, extract(epoch FROM occurred_at)::bigint AS at, abs(value_usd)::text AS usd FROM portfolio.ledger
          WHERE holding_id = (SELECT id FROM ({}) replay) AND kind IN ('add', 'claim') AND value_state = 'exact'

@@ -95,14 +95,15 @@ impl Store {
         caller: &Caller,
         statements: [Statement; N],
     ) -> Result<[Vec<String>; N], ReadError> {
-        self.run(Some(&caller.principal), statements).await
+        self.run(Some(caller), statements).await
     }
 
     async fn run<const N: usize>(
         &self,
-        principal: Option<&str>,
+        caller: Option<&Caller>,
         statements: [Statement; N],
     ) -> Result<[Vec<String>; N], ReadError> {
+        let principal = caller.map(|c| c.principal.as_str());
         let mut answers = [const { Vec::new() }; N];
         match self {
             Self::Sqlx(pool) => {
@@ -113,6 +114,9 @@ impl Store {
                         .bind(principal)
                         .execute(&mut *tx)
                         .await?;
+                }
+                if let Some(subject) = caller.and_then(|c| c.telegram_subject.as_deref()) {
+                    super::internal::verify_link(&mut tx, subject, false).await?;
                 }
                 for (statement, answer) in statements.iter().zip(&mut answers) {
                     if statement.policed && principal.is_none() {

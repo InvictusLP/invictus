@@ -69,7 +69,11 @@ impl Route {
     }
 
     /// The key the request must carry; a delete is the same however often it is sent, and takes none.
-    fn key(&self, headers: &HeaderMap, body: Option<&Value>) -> Result<Option<Key>, Problem> {
+    pub(super) fn key(
+        &self,
+        headers: &HeaderMap,
+        body: Option<&Value>,
+    ) -> Result<Option<Key>, Problem> {
         if self.name.starts_with("delete ") {
             return Ok(None);
         }
@@ -97,17 +101,18 @@ impl Route {
     }
 }
 
-struct Key {
+pub(super) struct Key {
     text: String,
     request: Vec<u8>,
 }
 
 /// A request of a write, as it was sent.
 pub(super) struct Sent {
-    headers: HeaderMap,
-    path: Parts,
-    body: Result<Option<Value>, Problem>,
-    client: Option<IpAddr>,
+    uri: String,
+    pub(super) headers: HeaderMap,
+    pub(super) path: Parts,
+    pub(super) body: Result<Option<Value>, Problem>,
+    pub(super) client: Option<IpAddr>,
 }
 
 async fn json_of(headers: &HeaderMap, body: Body, most: usize) -> Result<Option<Value>, Problem> {
@@ -146,6 +151,7 @@ impl FromRequest<State> for Sent {
         let path = Path::from_request_parts(&mut parts, state).await;
         let most = state.settings.now().runtime.max_body_bytes;
         Ok(Self {
+            uri: parts.uri.path().to_owned(),
             path,
             body: json_of(&parts.headers, body, most).await,
             client: parts.extensions.get::<Client>().map(|client| client.0),
@@ -181,6 +187,9 @@ impl Write {
             .bind(&caller.principal)
             .execute(&mut *tx)
             .await?;
+        if let Some(subject) = caller.telegram_subject.as_deref() {
+            super::internal::verify_link(&mut tx, subject, true).await?;
+        }
         Ok(Self {
             tx,
             caller,
@@ -382,6 +391,7 @@ pub(super) async fn answer<Q>(
         return Problem::not_implemented(route.operation).into_response();
     };
     let Sent {
+        uri,
         headers,
         path,
         body,
@@ -390,9 +400,18 @@ pub(super) async fn answer<Q>(
     let answer = async {
         let sent_body = body?;
         let body = sent_body.as_ref();
-        let caller = account::caller(&*accounts.sessions, &headers).await?;
+        let caller = account::resolve(&state, &headers).await?;
         let input = parse(path, body)?;
-        let key = route.key(&headers, body)?;
+        let mut key = route.key(&headers, body)?;
+        if let (Some(key), Some(subject)) = (&mut key, &caller.telegram_subject) {
+            // A key cannot replay a public write or a change to another rule or chat.
+            key.request = Sha256::new()
+                .chain_update(&key.request)
+                .chain_update(subject)
+                .chain_update(uri)
+                .finalize()
+                .to_vec();
+        }
         let retain = state.settings.now().idempotency.retain_seconds;
         let mut write = Write::begin(&accounts.writer, caller, client).await?;
         if let Some(key) = &key
