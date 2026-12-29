@@ -33,7 +33,7 @@ invictus-chain-proof = { version = "=0.1.0", path = "../../../packages/chains/ru
 redb = "=3.1.3"
 signal-hook = "=0.3.18"
 bs58 = { version = "=0.5.1", optional = true }
-invictus-carbon-events = { path = "../../../packages/protocols/rust" }
+invictus-carbon-events = { version = "=0.1.0", path = "../../../packages/protocols/rust" }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["raw_value"] }
 sha2 = { version = "=0.11.3", optional = true }
