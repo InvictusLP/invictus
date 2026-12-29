@@ -14,6 +14,8 @@ const ROLES: &[&str] = &[
     #[cfg(feature = "dispatch-executable")]
     "token-metadata",
     #[cfg(feature = "dispatch-executable")]
+    "token-prices",
+    #[cfg(feature = "dispatch-executable")]
     "enrich",
     #[cfg(feature = "dispatch-executable")]
     "fx",
@@ -45,6 +47,9 @@ struct Worker {
     tokens: TokenMetadata,
     #[cfg(feature = "dispatch-executable")]
     fees: PoolFees,
+    /// When prices were last worked out, in milliseconds.
+    #[cfg(feature = "dispatch-executable")]
+    priced: i64,
 }
 
 // queues.ts uses JOBS[kind].concurrency, independent of the batch limits inside a job.
@@ -69,6 +74,7 @@ fn defaults() -> Value {
         "worker.pool_history":{"replay_days":7,"provider_days":30,"provider_chunk_days":80,"blocks_per_read":2000,"header_concurrency":8},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
+        "worker.token_prices":{"tick_ms":5000,"min_weight_usd":1000,"outlier_bps":1000,"peg_bps":100,"max_routes":64,"max_age_s":300,"max_pools":50000},
         "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
         "worker.discover":{"tick_ms":15000,"batch":500,"k":100},
         "worker.attention_trim":{"tick_ms":60000,"batch":500},
@@ -156,6 +162,8 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             "batch" if key == "worker.idempotency_purge" => (1, 100000),
             "k" => (1, 500),
             "max_pools" => (1, 1000000),
+            "outlier_bps" | "peg_bps" => (1, 10000),
+            "max_routes" => (1, 512),
             "concurrency" => (1, 64),
             "batch" if key == "worker.pool_fee" => (1, 500),
             "max_attempts" => (1, 100),
@@ -211,7 +219,7 @@ pub(crate) async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.provider_refresh','worker.provider_budget','worker.sanctions','worker.fx','worker.pool_fee','worker.pool_history','worker.wallet_backfill','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.provider_refresh','worker.provider_budget','worker.sanctions','worker.fx','worker.pool_fee','worker.pool_history','worker.wallet_backfill','worker.token_metadata','worker.token_prices','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let mut value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if k == "worker.provider_budget"
@@ -706,6 +714,8 @@ impl Service {
                     tokens: TokenMetadata::default(),
                     #[cfg(feature = "dispatch-executable")]
                     fees: PoolFees::default(),
+                    #[cfg(feature = "dispatch-executable")]
+                    priced: 0,
                 })
             })
             .collect();
@@ -957,6 +967,29 @@ impl Worker {
             return Ok(());
         }
         #[cfg(feature = "dispatch-executable")]
+        if kind == "token-prices" {
+            let cfg = &settings["worker.token_prices"];
+            if now_ms.saturating_sub(self.priced) < i64::from(number(cfg, "tick_ms")?) {
+                return Ok(());
+            }
+            self.priced = now_ms;
+            let chains: Vec<i16> = sqlx::query_scalar(
+                "SELECT chain_no FROM network.chains WHERE enabled ORDER BY chain_no",
+            )
+            .fetch_all(&queue.pool)
+            .await?;
+            for chain in chains {
+                if stop.stop_requested() {
+                    break;
+                }
+                contain(
+                    kind,
+                    queue.price_tokens(chain, now_ms, cfg).await.map(|_| ()),
+                )?;
+            }
+            return Ok(());
+        }
+        #[cfg(feature = "dispatch-executable")]
         if matches!(kind, "enrich" | "fx" | "sanctions") {
             tokio::select! {
                 biased;
@@ -1041,10 +1074,18 @@ mod tests {
     fn settings_follow_typescript_and_roles_fail_closed() {
         let fixture: Value =
             serde_json::from_str(include_str!("../../../tests/fixtures/settings.json")).unwrap();
-        assert_eq!(defaults(), fixture);
+        // Prices have no TypeScript counterpart: nothing there writes them.
+        let mut shared = defaults();
+        let own = shared
+            .as_object_mut()
+            .unwrap()
+            .remove("worker.token_prices")
+            .unwrap();
+        assert!(valid("worker.token_prices", &own, &own));
+        assert_eq!(shared, fixture);
         let limits: Value =
             serde_json::from_str(include_str!("../../../tests/fixtures/concurrency.json")).unwrap();
-        for kind in ROLES {
+        for kind in ROLES.iter().filter(|&&kind| kind != "token-prices") {
             assert_eq!(limits[*kind], concurrency(kind));
         }
         for (key, row) in fixture.as_object().unwrap() {

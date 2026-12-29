@@ -60,7 +60,7 @@ export function UpdatesDialog() {
 
   // The next recording is fetched while this slide is watched, so Next shows it at once: its poster, and a video's
   // start, which a video element asks for as soon as it has an address.
-  const next = updates[at + 1]?.media;
+  const next = open ? updates[at + 1]?.media : undefined;
   useEffect(() => {
     if (!next) return;
     if (next.kind === 'image') {

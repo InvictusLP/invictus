@@ -31,9 +31,8 @@ import { shortAddress } from '@/lib/format';
 import { hasValue, isExact } from '@/lib/measured';
 import { poolPartsOf } from '@/lib/routes';
 import { tokensText } from '@/lib/units';
-import { usePreferences } from '@/providers/preferences';
 import { useDepth, usePoolDetail, usePoolLive } from '../hooks/use-pool';
-import { moveEdge } from '../model/deposit';
+import { gridOf, moveEdge } from '../model/deposit';
 import { poolKeyOf } from '../model/listed';
 import { ActivityPanel } from './activity-panel';
 import { ChartPanel } from './chart-panel';
@@ -41,7 +40,7 @@ import { MobileWorkstation } from './mobile-workstation.tsx';
 import { marketOf } from './pool-history';
 import { PoolPanel } from './pool-panel';
 import { TradeCard } from './trade-card';
-import { gridOf, type RangeDraft } from './trade-panel';
+import type { RangeDraft } from './trade-panel';
 
 const PANE_LABELS = ['Pool', 'Chart', 'Activities', 'Trade'] as const;
 
@@ -60,7 +59,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   const [interval, setInterval] = useRememberedQuery('interval', INTERVAL, '15m');
   const [zap] = useQueryState('zap', parseAsInteger);
   const shown = detail.intervals.includes(interval) ? interval : (detail.intervals[0] ?? '15m');
-  const live = usePoolLive(identity, shown);
+  const live = usePoolLive(identity, shown, detail.asOf);
   const wide = useMediaQuery('(width >= 1024px)');
   const roomy = useMediaQuery('(width >= 1280px)');
   const base = detail.pool.base.symbol;
@@ -69,7 +68,6 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   const columns = useDefaultLayout({ id: 'workstation-columns', storage: paneLayoutStorage });
   const rows = useDefaultLayout({ id: 'workstation-rows', storage: paneLayoutStorage });
   const [poolPane, chartPane, activitiesPane, tradePane] = panes;
-  const { live: polling } = usePreferences();
   // The range of the deposit, held here so the deposit card and the chart's lines show and move the same one.
   const [range, setRange] = useState<RangeDraft>(null);
   const depth = useDepth(identity, live.state?.liquidityRevision ?? null);
@@ -86,8 +84,8 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
     [depth.data, detail.pool.spacing, poolPrice],
   );
   // The user's positions in this pool, for the chart; a position over every price has no range to draw.
-  // On mobile the position list owns the poll; this observer only feeds its answer to the chart.
-  const owned = usePositions(polling, wide);
+  // RangeAlerts owns the positions poll for this page. The chart and activity panes only observe it.
+  const owned = usePositions(false, false);
   const key = poolKeyOf(identity);
   const quotePrice = isExact(detail.quotePriceUsd) ? Number(detail.quotePriceUsd.value) : null;
   const positions = useMemo(
@@ -296,7 +294,7 @@ function Workstation({ parts }: { parts: readonly string[] }) {
 function WithPool({ identity }: { identity: PoolPathIdentity }) {
   const detail = usePoolDetail(identity);
   if (detail.isPending) return <Placeholder />;
-  if (detail.isError) {
+  if (detail.isError && !detail.data) {
     if (detail.error instanceof ApiError && detail.error.status === 404) return <NotFoundScreen />;
     return (
       <main className="flex flex-1 flex-col">

@@ -15,6 +15,8 @@ mod chain;
 mod enrich;
 mod feeds;
 mod history;
+#[cfg(feature = "dispatch-executable")]
+mod market;
 mod portfolio;
 pub mod queue;
 #[cfg(feature = "dispatch-executable")]

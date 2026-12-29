@@ -22,7 +22,7 @@ type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
 #[cfg(feature = "live-store")]
 pub(crate) mod budget;
-mod config;
+pub(crate) mod config;
 mod range;
 mod verify;
 pub use config::{Plan, plan};

@@ -3,7 +3,9 @@
 mod attention;
 mod env;
 mod probes;
+mod seed;
 mod settings;
+pub use seed::seed;
 mod worker;
 use crate::evm::budget;
 

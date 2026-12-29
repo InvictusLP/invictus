@@ -2,6 +2,7 @@
 
 import { accountSchema } from '@invictus/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { ApiError, get, post, queryKeys } from '@/api';
@@ -10,11 +11,11 @@ import { StateScreen } from '@/components/states/state-screen';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { notices } from '@/components/ui/toast';
-import { Receive } from '@/features/portfolio/components/receive';
 import { legalRoutes } from '@/lib/routes';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { FirstRun } from './first-run';
 
+const Receive = dynamic(() => import('@/features/portfolio/components/receive').then((m) => m.Receive));
 const NAMES = { terms: 'Terms of use', risk: 'Risk disclosure' } as const;
 
 /** Only against the real API: the mock's sample account has no consents to accept. */

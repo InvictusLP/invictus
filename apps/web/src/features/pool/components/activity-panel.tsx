@@ -27,8 +27,8 @@ import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed';
-import { AddLiquidityDialog } from './add-liquidity.tsx';
 import { type OrderMarket, PoolHistory } from './pool-history';
+import { AddLiquidityDialog } from './trade-forms';
 
 const ACTIVITY_TABS = ['positions', 'orders', 'history'] as const;
 type Tab = (typeof ACTIVITY_TABS)[number];
@@ -48,7 +48,6 @@ const sameIdentity = (position: OpenPosition, identity: PoolPathIdentity) =>
 function Positions({ identity }: { identity: PoolPathIdentity }) {
   const preferences = usePreferences();
   const refresh = useRefreshHoldings();
-  const { live } = preferences;
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
   const send = useSendSpec();
@@ -64,7 +63,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
     if (sendsAtOnce(spec, preferences.confirmTransactions)) void send(spec);
     else setReview(spec);
   };
-  const query = usePositions(live);
+  const query = usePositions(false, false);
   const auth = useAuth();
   if (auth.status === 'signed-out') return <SignInState context="positions" compact />;
   if (query.isPending)

@@ -16,6 +16,10 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner.tsx';
 import { privyAppId } from '@/lib/env';
 import type { AuthState } from './auth-types.ts';
 
+export const preloadSignIn = () => {
+  if (privyAppId) void import('./auth-vendor.tsx');
+};
+
 const VendorProvider = dynamic(() => import('./auth-vendor.tsx').then((module) => module.VendorAuth), { ssr: false });
 
 export type { Account, AuthState, Linkable, SignInMethod } from './auth-types.ts';

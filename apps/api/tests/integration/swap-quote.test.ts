@@ -1,9 +1,10 @@
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { systemClock } from '@invictus/observability';
 import { swapQuoteSchema } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -78,9 +79,12 @@ beforeAll(async () => {
     INSERT INTO asset.prices (token_id, price_usd, state, observed_at, revision)
       VALUES (1, 2, 'exact', now(), 1), (2, 1, 'exact', now(), 1);
   `);
+  // A quote's version holds a five-second bucket of the clock: a burst across its edge would compute twice.
+  vi.spyOn(systemClock, 'now').mockReturnValue(Date.now());
 });
 
 afterAll(async () => {
+  vi.restoreAllMocks();
   await app.close();
   redis.disconnect();
   await Promise.all([owner.end(), reader.end()]);

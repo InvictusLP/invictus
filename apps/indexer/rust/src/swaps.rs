@@ -70,7 +70,7 @@ pub struct Swap {
     pub(crate) reserve1: Option<String>,
 }
 
-fn logged(lines: &[String], program: &str) -> Result<Vec<Vec<u8>>, String> {
+pub(crate) fn logged(lines: &[String], program: &str) -> Result<Vec<Vec<u8>>, String> {
     use invictus_chains::solana_trace::{TraceError, transaction_data};
     transaction_data(lines, program).map_err(|error| {
         match error {
@@ -125,6 +125,7 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
     };
     let mut swaps = Vec::new();
     let mut legacy = None;
+    let mut ordinal = 0;
     for data in &events {
         // The recorded DLMM program emits Swap followed by Swap2Evt for the same fill.
         if pool.variant == Variant::Dlmm && data.starts_with(&LEGACY_SWAP) {
@@ -147,7 +148,7 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
             pool: pool.address.clone(),
             signature: tx.signature.clone(),
             slot: tx.slot,
-            ordinal: swaps.len(),
+            ordinal,
             amount0: String::new(),
             amount1: String::new(),
             fee_ppb: None,
@@ -159,6 +160,9 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
             reserve0: None,
             reserve1: None,
         };
+        // The database identity is transaction-wide. A different pool in the
+        // same program still consumes its event ordinal.
+        ordinal += 1;
         let transfer = "a token transfer fee is not modelled";
         let (forward, input, output): (bool, u128, u128) = match event {
             SwapEvent::Dlmm(e) => {
@@ -263,4 +267,33 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
         return Err("missing Swap2Evt".into());
     }
     Ok(swaps)
+}
+
+#[test]
+fn another_pool_in_the_same_transaction_keeps_its_ordinal() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../tests/fixtures/swaps.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|c| c["pool"]["variant"] == "cpmm")
+        .unwrap();
+    let pool: Pool = serde_json::from_value(case["pool"].clone()).unwrap();
+    let recorded: Vec<Transaction> = serde_json::from_str(include_str!(
+        "../../tests/fixtures/solana-transactions.json"
+    ))
+    .unwrap();
+    let mut tx = recorded[case["index"].as_u64().unwrap() as usize].clone();
+    let logs = tx.logs.as_mut().unwrap();
+    let index = logs
+        .iter()
+        .position(|s| s.starts_with("Program data: "))
+        .unwrap();
+    let mut event = STANDARD
+        .decode(logs[index].strip_prefix("Program data: ").unwrap())
+        .unwrap();
+    event[8] ^= 1;
+    logs.insert(index, format!("Program data: {}", STANDARD.encode(event)));
+    let swaps = extract(&pool, &tx).unwrap();
+    assert_eq!(swaps.len(), 1);
+    assert_eq!(swaps[0].ordinal, 1);
 }

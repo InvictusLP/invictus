@@ -43,6 +43,7 @@ import { usePreferences } from '@/providers/preferences';
 import { useWallets } from '../hooks/use-portfolio';
 import { useWalletChain } from '../hooks/use-wallet-chain';
 import { useWalletEdits } from '../hooks/use-wallet-edits';
+import { recipientProblem } from '../model/recipient';
 import {
   addProblem,
   bridgeReceivers,
@@ -53,7 +54,6 @@ import {
   holdsAny,
   MOST_WALLETS,
   peersOf,
-  recipientProblem,
   reserveOf,
   scopedWallets,
   spendable,

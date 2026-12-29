@@ -4,9 +4,8 @@ import type { PoolDetail, PoolPathIdentity } from '@invictus/schemas';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLastTab } from '@/hooks';
 import { cn } from '@/lib/cn';
-import { LimitPanel } from './limit-panel';
-import { SwapPanel } from './swap-panel';
-import { type RangeDraft, TradePanel } from './trade-panel';
+import { LimitPanel, loadDeposit, loadLimit, loadSwap, SwapPanel, TradePanel } from './trade-forms';
+import type { RangeDraft } from './trade-panel';
 
 const TRADE_TABS = ['position', 'swap', 'limit'] as const;
 type Tab = (typeof TRADE_TABS)[number];
@@ -32,9 +31,15 @@ export function TradeCard(props: TradeCardProps) {
     <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-stretch justify-between gap-3 border-line border-b px-4">
         <TabsList aria-label="Trade">
-          <TabsTrigger value="position">Create position</TabsTrigger>
-          <TabsTrigger value="swap">Swap</TabsTrigger>
-          <TabsTrigger value="limit">Limit</TabsTrigger>
+          <TabsTrigger value="position" onFocus={loadDeposit} onPointerEnter={loadDeposit}>
+            Create position
+          </TabsTrigger>
+          <TabsTrigger value="swap" onFocus={loadSwap} onPointerEnter={loadSwap}>
+            Swap
+          </TabsTrigger>
+          <TabsTrigger value="limit" onFocus={loadLimit} onPointerEnter={loadLimit}>
+            Limit
+          </TabsTrigger>
         </TabsList>
       </header>
       <TabsContent
