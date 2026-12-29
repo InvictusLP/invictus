@@ -8,10 +8,9 @@ import { pollEvery } from './client';
 
 export const LANES = {
   /**
-   * P0: an operation in flight, and the workstation in the foreground. Read every second and on even while the tab is
-   * hidden, since a pending transaction must still be told when it lands.
+   * A pending operation is checked every second while visible and again on return.
    */
-  critical: { everyMs: 1000, background: true },
+  critical: { everyMs: 1000, background: false },
   /**
    * P2: the rows a user sees on Discover, Positions and Portfolio. Every few seconds while the tab is visible, and at
    * once when it is shown again, so a ranking that changed while it was hidden is not shown as it was.

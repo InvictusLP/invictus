@@ -2,8 +2,10 @@
 
 import { PORTFOLIO_PERIODS } from '@invictus/schemas';
 import { Eye, EyeOff } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Button } from '@/components/ui/button';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ShareCard } from '@/features/share/components/share-card';
@@ -18,7 +20,11 @@ import { PeriodMenu } from './card';
 import { GROUPS, PerformanceTab, performanceEmpty } from './performance-tab';
 import { SummaryTab, summaryEmpty } from './summary-tab';
 import { WalletChainSwitch } from './wallet-chain';
-import { WalletsTab } from './wallets-tab';
+
+const loadWallets = () => import('./wallets-tab');
+const WalletsTab = dynamic(() => loadWallets().then((m) => m.WalletsTab), {
+  loading: () => <LoadingSpinner label="Loading wallets" />,
+});
 
 const TABS = ['summary', 'performance', 'calendar', 'wallets'] as const;
 type Tab = (typeof TABS)[number];
@@ -75,7 +81,13 @@ export function PortfolioView() {
             <TabsList aria-label="Portfolio">
               {TABS.map((value) => (
                 <Tooltip key={value} content={TAB_HINT[value]} side="bottom">
-                  <TabsTrigger value={value}>{TAB_LABEL[value]}</TabsTrigger>
+                  <TabsTrigger
+                    value={value}
+                    onFocus={value === 'wallets' ? loadWallets : undefined}
+                    onPointerEnter={value === 'wallets' ? loadWallets : undefined}
+                  >
+                    {TAB_LABEL[value]}
+                  </TabsTrigger>
                 </Tooltip>
               ))}
             </TabsList>

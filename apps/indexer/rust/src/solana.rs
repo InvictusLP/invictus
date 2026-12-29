@@ -191,8 +191,10 @@ fn signatures(
         }
     }
     if !reached {
+        // Only program discovery can resume from a partial history. A pool
+        // scan below must prove continuity before it can advance coverage.
         result.gap = true;
-        return Ok(vec![]);
+        found.truncate(page.get());
     }
     Ok(found)
 }

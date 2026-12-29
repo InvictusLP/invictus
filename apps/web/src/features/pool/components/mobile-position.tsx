@@ -19,6 +19,7 @@ import { claimSpec, closeSpec, rebalanceSpec } from '@/features/positions/model/
 import { amountsOf, hasFees, isFullRange, unclaimedUsdOf } from '@/features/positions/model/read';
 import { formatTokenAmount, shortAddress } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
+import { loadAdd } from './trade-forms';
 
 const WORD = { 'in-range': 'In range', 'near-edge': 'Near edge', 'out-of-range': 'Out of range' } as const;
 const TONE = { 'in-range': 'pos', 'near-edge': 'caution', 'out-of-range': 'neg' } as const;
@@ -174,6 +175,8 @@ export function MobilePositionDetail({
               key={label}
               aria-label={label}
               disabled={Boolean(busy) || (label === 'Claim fees' && !hasFees(position))}
+              onFocus={open === onAdd ? loadAdd : undefined}
+              onPointerEnter={open === onAdd ? loadAdd : undefined}
               onClick={open}
               className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0"
             >

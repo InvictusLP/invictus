@@ -32,7 +32,9 @@ fn accounts(
             return Err("inconsistent account page");
         }
         for (key, account) in batch.iter().zip(read.accounts) {
-            result.insert(key.clone(), account.ok_or("missing account")?);
+            if let Some(account) = account {
+                result.insert(key.clone(), account);
+            }
         }
     }
     Ok(result)
@@ -72,7 +74,7 @@ pub async fn discover(
             rpc,
             &mut scan,
         ) {
-            Ok(rows) if !scan.gap => rows,
+            Ok(rows) if !scan.gap || !rows.is_empty() => rows,
             _ => {
                 result.gaps.push(program);
                 continue;
@@ -132,6 +134,32 @@ pub async fn discover(
             return Err("lost lease".into());
         }
         let mut tx = db.begin().await?;
+        if scan.gap {
+            let start: i64 = sqlx::query_scalar(
+                "SELECT cursor_block FROM network.checkpoints
+                 WHERE chain_no=$1 AND dataset='swaps' AND scope=$2",
+            )
+            .bind(chain)
+            .bind(&scope)
+            .fetch_one(&mut *tx)
+            .await?;
+            let end = i64::try_from(first.slot).map_err(|_| "slot overflow")?;
+            result.gaps.push(program.clone());
+            if end < start {
+                // A stale RPC head cannot replace a newer checkpoint.
+                continue;
+            }
+            // Slot boundaries are inclusive: a page can split a slot.
+            sqlx::query(
+                "INSERT INTO network.quarantine(chain_no,key,reason,raw)
+                 VALUES ($1,$2,'solana-discovery-gap',$3::jsonb) ON CONFLICT DO NOTHING",
+            )
+            .bind(chain)
+            .bind(format!("{scope}:{}", advance.id))
+            .bind(serde_json::json!({"program":program,"fromSlot":start,"toSlot":end}).to_string())
+            .execute(&mut *tx)
+            .await?;
+        }
         cursor.advance(&mut tx, advance).await?;
         if !candidates.pools.is_empty() {
             let reads = candidates
@@ -235,7 +263,12 @@ fn prepare(
     let mut configs = BTreeMap::new();
     let mut named = BTreeMap::new();
     let owner = variant.program().to_string();
-    for (key, pool) in accounts(rpc, keys, min)? {
+    let mut pools = accounts(rpc, keys.clone(), min)?;
+    for key in keys {
+        let Some(pool) = pools.remove(&key) else {
+            result.refused.push((key, "missing account".into()));
+            continue;
+        };
         if pool.owner != owner {
             result.refused.push((key, "unknown-program".into()));
             continue;
@@ -266,6 +299,25 @@ fn prepare(
         }
         true
     });
+    let mut fees = BTreeMap::new();
+    for (key, config) in configs {
+        if !c.pools.contains_key(&key) {
+            continue;
+        }
+        match c
+            .extra
+            .get(&config)
+            .and_then(|a| cpmm::decode_config(a.view(), &owner).ok())
+        {
+            Some(rates) => {
+                fees.insert(key, rates);
+            }
+            None => {
+                c.pools.remove(&key);
+                result.refused.push((key, "undecodable-config".into()));
+            }
+        }
+    }
     let slots = observed
         .iter()
         .filter(|o| o.pools.keys().any(|key| c.pools.contains_key(key)))
@@ -300,18 +352,10 @@ fn prepare(
             if !swap {
                 continue;
             }
-            let fees = if let Some(config) = configs.get(key) {
-                let rates = cpmm::decode_config(
-                    c.extra.get(config).ok_or("missing config")?.view(),
-                    &owner,
-                )?;
-                Some(Fees {
-                    protocol_fee_rate: rates.protocol_fee_rate.to_string(),
-                    fund_fee_rate: rates.fund_fee_rate.to_string(),
-                })
-            } else {
-                None
-            };
+            let fees = fees.get(key).map(|rates| Fees {
+                protocol_fee_rate: rates.protocol_fee_rate.to_string(),
+                fund_fee_rate: rates.fund_fee_rate.to_string(),
+            });
             let token0 = named[key][0].clone();
             let pool = Pool {
                 address: key.clone(),
@@ -319,12 +363,144 @@ fn prepare(
                 token0,
                 fees,
             };
-            let swaps = extract(&pool, &o.tx).map_err(|_| "swap refused")?;
-            if swaps.is_empty() {
-                return Err("missing swap event");
-            }
+            let swaps = match extract(&pool, &o.tx) {
+                Ok(rows) if !rows.is_empty() => rows,
+                other => {
+                    let reason = other.err().unwrap_or_else(|| "missing swap event".into());
+                    result.refused.push((key.clone(), reason));
+                    c.pools.remove(key);
+                    continue;
+                }
+            };
             c.swaps.extend(swaps.into_iter().map(|s| (s, hash, ms)));
         }
     }
+    c.swaps
+        .retain(|(swap, _, _)| c.pools.contains_key(&swap.pool));
     Ok(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::solana::depth::{Arrays, Seed};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde_json::Value;
+    struct Reader(BTreeMap<String, Account>);
+    impl Arrays for Reader {
+        fn read(&mut self, _: &str, _: &[Seed]) -> Result<Vec<Option<Account>>, &'static str> {
+            unreachable!()
+        }
+    }
+    impl Finalized for Reader {
+        fn signatures(
+            &mut self,
+            _: &str,
+            _: Option<&str>,
+            _: usize,
+            _: Option<u64>,
+        ) -> Result<Vec<Signature>, String> {
+            Ok(vec![Signature {
+                id: "head".into(),
+                slot: 42,
+                failed: false,
+            }])
+        }
+        fn transaction(&mut self, _: &Pool, _: &Signature) -> Result<TxRead, String> {
+            unreachable!()
+        }
+        fn block(&mut self, _: u64) -> Result<Option<BlockInfo>, String> {
+            Ok(Some(([1; 32], Some(1700000001))))
+        }
+    }
+    impl Reads for Reader {
+        fn observe(&mut self, _: Variant, _: &[&Signature]) -> Result<Vec<Observed>, String> {
+            unreachable!()
+        }
+        fn confirmed(&mut self, keys: &[String], min: Option<u64>) -> Result<Accounts, String> {
+            Ok(Accounts {
+                slot: min.unwrap(),
+                accounts: keys.iter().map(|k| self.0.get(k).cloned()).collect(),
+            })
+        }
+    }
+    #[test]
+    fn program_overrun_preserves_the_newest_page_and_marks_a_gap() {
+        let mut scan = Scan::default();
+        let one = NonZeroUsize::MIN;
+        let found = signatures(
+            "program",
+            Some(("old", false)),
+            None,
+            one,
+            one,
+            &mut Reader(BTreeMap::new()),
+            &mut scan,
+        )
+        .unwrap();
+        assert!(scan.gap);
+        assert_eq!(found.first().map(|r| r.slot), Some(42));
+    }
+    #[test]
+    fn closed_pool_and_bad_config_do_not_hide_a_recorded_swap() {
+        let cpmm: Value = serde_json::from_str(include_str!(
+            "../../../../../packages/protocols/tests/fixtures/raydium-cpmm-accounts.json"
+        ))
+        .unwrap();
+        let key = cpmm["pool"].as_str().unwrap().to_owned();
+        let account = |i: usize| Account {
+            owner: cpmm["accounts"][i]["owner"].as_str().unwrap().into(),
+            lamports: 1,
+            data: STANDARD
+                .decode(cpmm["accounts"][i]["data"].as_str().unwrap())
+                .unwrap(),
+        };
+        let pool = account(0);
+        let mut map = BTreeMap::new();
+        for mint in register::mints(&pool).unwrap() {
+            map.insert(mint, account(2));
+        }
+        let mut bad = pool.clone();
+        bad.data[8..40].fill(7);
+        map.insert(base58(&[7; 32]), pool.clone());
+        map.insert(base58(&[8; 32]), bad);
+        map.insert(base58(&[6; 32]), pool.clone());
+        map.insert(key.clone(), pool);
+        map.insert(cpmm["config"].as_str().unwrap().into(), account(1));
+        let txs: Vec<Transaction> = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/solana-transactions.json"
+        ))
+        .unwrap();
+        let tx = txs[2].clone();
+        let keys = BTreeSet::from([
+            key.clone(),
+            base58(&[6; 32]),
+            base58(&[8; 32]),
+            base58(&[9; 32]),
+        ]);
+        let page = Observed {
+            pools: keys.iter().map(|k| (k.clone(), true)).collect(),
+            time: None,
+            tx,
+        };
+        let mut report = Outcome::default();
+        let prepared = prepare(
+            &mut Reader(map),
+            Variant::Cpmm,
+            keys,
+            page.tx.slot,
+            &[page],
+            &mut report,
+        )
+        .unwrap();
+        assert_eq!(prepared.pools.keys().collect::<Vec<_>>(), [&key]);
+        assert_eq!(prepared.swaps.len(), 1);
+        for (n, reason) in [
+            (9, "missing account"),
+            (8, "undecodable-config"),
+            (6, "missing swap event"),
+        ] {
+            assert!(report.refused.contains(&(base58(&[n; 32]), reason.into())));
+        }
+    }
 }

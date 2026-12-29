@@ -18,6 +18,7 @@ struct Replay {
     accounts: BTreeMap<String, Account>,
     transactions: BTreeMap<String, Observed>,
     missing_block: bool,
+    failed_read: bool,
 }
 fn account(v: &Value) -> Account {
     Account {
@@ -104,6 +105,7 @@ impl Replay {
             accounts,
             transactions,
             missing_block: false,
+            failed_read: false,
         }
     }
 }
@@ -149,6 +151,9 @@ impl Reads for Replay {
     }
     fn confirmed(&mut self, keys: &[String], min: Option<u64>) -> Result<Accounts, String> {
         assert!((1..=100).contains(&keys.len()));
+        if self.failed_read {
+            return Err("offline".into());
+        }
         Ok(Accounts {
             slot: min.unwrap(),
             accounts: keys.iter().map(|k| self.accounts.get(k).cloned()).collect(),
@@ -220,6 +225,7 @@ async fn discovery() {
         .unwrap();
     assert_eq!(before, snapshot(&mut db).await);
     for reason in [
+        "account read failed",
         "missing account",
         "missing block",
         "unknown-mint-owner",
@@ -228,6 +234,7 @@ async fn discovery() {
         let mut tx = db.begin().await.unwrap();
         let mut rpc = Replay::new();
         match reason {
+            "account read failed" => rpc.failed_read = true,
             "missing account" => rpc.accounts.clear(),
             "missing block" => rpc.missing_block = true,
             "unknown-mint-owner" => {
@@ -253,12 +260,59 @@ async fn discovery() {
             "{:?}",
             report.refused
         );
-        if matches!(reason, "missing account" | "missing block") {
+        if matches!(reason, "account read failed" | "missing block") {
             let retry = discover(&mut tx, chain, &mut Replay::new(), &limits, || true)
                 .await
                 .unwrap();
             assert_eq!((retry.registered, retry.swaps), (4, 3));
+        } else {
+            let retry = discover(&mut tx, chain, &mut Replay::new(), &limits, || true)
+                .await
+                .unwrap();
+            assert_eq!((retry.registered, retry.swaps), (0, 0));
         }
+        tx.rollback().await.unwrap();
+    }
+    // The previous signature is outside the one-page budget. Only the
+    // program moves to the new head. The pool starts at its observed swap.
+    {
+        let mut tx = db.begin().await.unwrap();
+        let mut rpc = Replay::new();
+        let program = Variant::Clmm.program().to_string();
+        rpc.transactions.retain(|k, _| *k == program);
+        let o = rpc.transactions.get_mut(&program).unwrap();
+        let pools = std::mem::take(&mut o.pools);
+        let current = o.tx.clone();
+        o.tx.slot -= 10;
+        o.tx.signature = "1".repeat(64);
+        discover(&mut tx, chain, &mut rpc, &limits, || true)
+            .await
+            .unwrap();
+        let o = rpc.transactions.get_mut(&program).unwrap();
+        o.tx = current.clone();
+        o.pools = pools;
+        let report = discover(&mut tx, chain, &mut rpc, &limits, || true)
+            .await
+            .unwrap();
+        assert_eq!(report.gaps, [program]);
+        assert_eq!((report.registered, report.swaps), (1, 1));
+        let gap: (String, String) = sqlx::query_as(
+            "SELECT raw->>'fromSlot',raw->>'toSlot' FROM network.quarantine
+             WHERE chain_no=$1 AND reason='solana-discovery-gap'",
+        )
+        .bind(chain)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(
+            gap,
+            ((current.slot - 10).to_string(), current.slot.to_string())
+        );
+        let replay = discover(&mut tx, chain, &mut rpc, &limits, || true)
+            .await
+            .unwrap();
+        assert!(replay.gaps.is_empty());
+        assert_eq!((replay.registered, replay.swaps), (0, 0));
         tx.rollback().await.unwrap();
     }
     for rollback in [true, false] {
