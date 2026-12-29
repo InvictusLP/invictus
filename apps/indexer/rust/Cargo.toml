@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers"]
+live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers", "dep:alloy-json-rpc", "dep:alloy-rpc-client", "dep:alloy-transport", "dep:tower", "dep:redis"]
 solana-clmm-rpc = ["dep:bs58"]
 
 [[bin]]
@@ -23,6 +23,11 @@ path = "src/main.rs"
 required-features = ["live-store"]
 
 [dependencies]
+alloy-json-rpc = { version = "=2.0.4", default-features = false, optional = true }
+alloy-rpc-client = { version = "=2.0.4", default-features = false, optional = true }
+alloy-transport = { version = "=2.0.4", default-features = false, optional = true }
+tower = { version = "=0.5.3", features = ["util"], optional = true }
+redis = { version = "=0.32.7", default-features = false, optional = true }
 invictus-chains = { version = "=0.1.0", path = "../../../packages/chains/rust" }
 curve25519-dalek = { version = "=5.1.0", optional = true }
 invictus-providers = { version = "=0.1.0", path = "../../../packages/providers/rust", optional = true }

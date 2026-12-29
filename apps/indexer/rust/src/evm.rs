@@ -20,6 +20,8 @@ pub enum Failure {
 }
 type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
+#[cfg(feature = "live-store")]
+pub(crate) mod budget;
 mod config;
 mod range;
 mod verify;
