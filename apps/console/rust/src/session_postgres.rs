@@ -1,5 +1,5 @@
 use super::*;
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue, header};
 use invictus_console::{SessionHeaders, SessionLimits, touch};
 
 #[tokio::test]
@@ -16,10 +16,10 @@ async fn session_touch_respects_owner_device_expiry_and_revocation() {
         env::var("INVICTUS_CONSOLE_DB_USER").unwrap(),
         "invictus_cohort_reader"
     );
-    let mut probe = Probe::from_env().unwrap();
+    let mut database = Database::from_env().unwrap();
     // Connect first, then verify the sacrificial marker before the session touch.
-    probe.db.options("-c statement_timeout=1000");
-    let (client, driver) = probe.db.connect(probe.tls).await.unwrap();
+    database.db.options("-c statement_timeout=1000");
+    let (client, driver) = database.db.connect(database.tls).await.unwrap();
     let run = tokio::spawn(driver);
     let row = client
         .query_one(
@@ -71,13 +71,12 @@ async fn session_touch_respects_owner_device_expiry_and_revocation() {
     run.abort();
 }
 
-// This router exists only in the fixture test executable. Do not add it to the probe listener:
-// a production reverse proxy must first prove its exact client-address policy.
+// This test binds a local listener and exercises the direct socket address check.
 #[tokio::test]
 #[ignore = "requires the isolated Console PostgreSQL fixture"]
-async fn identity_http_respects_connected_peer_rate_and_session() {
+async fn identity_http_respects_connected_address_rate_and_session() {
     use axum::extract::ConnectInfo;
-    use invictus_console::{DirectPeerGate, PeerRefusal};
+    use invictus_console::{AddressGate, AddressRefusal};
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -92,9 +91,9 @@ async fn identity_http_respects_connected_peer_rate_and_session() {
         env::var("INVICTUS_CONSOLE_DB_USER").unwrap(),
         "invictus_cohort_reader"
     );
-    let mut probe = Probe::from_env().unwrap();
-    probe.db.options("-c statement_timeout=1000");
-    let (client, driver) = probe.db.connect(probe.tls).await.unwrap();
+    let mut database = Database::from_env().unwrap();
+    database.db.options("-c statement_timeout=1000");
+    let (client, driver) = database.db.connect(database.tls).await.unwrap();
     let driver = tokio::spawn(driver);
     let row = client
         .query_one(
@@ -105,22 +104,22 @@ async fn identity_http_respects_connected_peer_rate_and_session() {
         .unwrap();
     assert_eq!(row.get::<_, &str>(0), marker);
 
-    // Test-native admission sequence; User-Agent never confers identity by itself.
+    // Check the connected address first; User-Agent never confers identity by itself.
     struct Identity {
-        gate: DirectPeerGate,
+        gate: AddressGate,
         client: Arc<tokio_postgres::Client>,
     }
     async fn me(
-        ConnectInfo(peer): ConnectInfo<SocketAddr>,
+        ConnectInfo(address): ConnectInfo<SocketAddr>,
         State(state): State<Arc<Identity>>,
         headers: HeaderMap,
     ) -> Response {
         let status = |code: StatusCode| code.into_response();
-        match state.gate.admit(peer) {
+        match state.gate.check(address) {
             Ok(()) => {}
-            Err(PeerRefusal::Forbidden) => return status(StatusCode::FORBIDDEN),
-            Err(PeerRefusal::RateLimited) => return status(StatusCode::TOO_MANY_REQUESTS),
-            Err(PeerRefusal::Unavailable) => return status(StatusCode::SERVICE_UNAVAILABLE),
+            Err(AddressRefusal::Forbidden) => return status(StatusCode::FORBIDDEN),
+            Err(AddressRefusal::RateLimited) => return status(StatusCode::TOO_MANY_REQUESTS),
+            Err(AddressRefusal::Unavailable) => return status(StatusCode::SERVICE_UNAVAILABLE),
         }
         let Some(headers) = SessionHeaders::parse(&headers) else {
             return status(StatusCode::UNAUTHORIZED);
@@ -174,14 +173,13 @@ async fn identity_http_respects_connected_peer_rate_and_session() {
     }
     let token = "A".repeat(43);
     let fields = format!("Cookie: __Host-console_session={token}\r\nUser-Agent: fixture-agent\r\n");
-    let (deny, denied) = run(DirectPeerGate::new(&[], 4).unwrap()).await;
+    let (deny, denied) = run(AddressGate::new(&[], 4).unwrap()).await;
     let result = exchange(deny, &format!("{fields}X-Forwarded-For: 127.0.0.1\r\n")).await;
     assert!(result.starts_with("HTTP/1.1 403 "));
     assert!(!result.contains("fixture@example.invalid"));
     denied.abort();
 
-    let (allow, listener) =
-        run(DirectPeerGate::new(&[Ipv4Addr::LOCALHOST.into()], 3).unwrap()).await;
+    let (allow, listener) = run(AddressGate::new(&[Ipv4Addr::LOCALHOST.into()], 3).unwrap()).await;
     assert!(
         exchange(allow, "User-Agent: fixture-agent\r\n")
             .await
@@ -210,9 +208,9 @@ async fn identity_http_respects_connected_peer_rate_and_session() {
 
 #[tokio::test]
 #[ignore = "requires the isolated Console PostgreSQL fixture"]
-async fn maintainers_http_respects_connected_peer_rate_and_session() {
+async fn maintainers_http_respects_connected_address_rate_and_session() {
     use axum::extract::ConnectInfo;
-    use invictus_console::{DirectPeerGate, PeerRefusal, list_maintainers};
+    use invictus_console::{AddressGate, AddressRefusal, list_maintainers};
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -227,9 +225,9 @@ async fn maintainers_http_respects_connected_peer_rate_and_session() {
         env::var("INVICTUS_CONSOLE_DB_USER").unwrap(),
         "invictus_cohort_reader"
     );
-    let mut probe = Probe::from_env().unwrap();
-    probe.db.options("-c statement_timeout=1000");
-    let (client, driver) = probe.db.connect(probe.tls).await.unwrap();
+    let mut database = Database::from_env().unwrap();
+    database.db.options("-c statement_timeout=1000");
+    let (client, driver) = database.db.connect(database.tls).await.unwrap();
     let driver = tokio::spawn(driver);
     let row = client
         .query_one(
@@ -240,22 +238,22 @@ async fn maintainers_http_respects_connected_peer_rate_and_session() {
         .unwrap();
     assert_eq!(row.get::<_, &str>(0), marker);
 
-    // Test-native admission sequence; User-Agent never confers identity by itself.
+    // Check the connected address first; User-Agent never confers identity by itself.
     struct Identity {
-        gate: DirectPeerGate,
+        gate: AddressGate,
         client: Arc<tokio::sync::Mutex<tokio_postgres::Client>>,
     }
     async fn maintainers(
-        ConnectInfo(peer): ConnectInfo<SocketAddr>,
+        ConnectInfo(address): ConnectInfo<SocketAddr>,
         State(state): State<Arc<Identity>>,
         headers: HeaderMap,
     ) -> Response {
         let status = |code: StatusCode| code.into_response();
-        match state.gate.admit(peer) {
+        match state.gate.check(address) {
             Ok(()) => {}
-            Err(PeerRefusal::Forbidden) => return status(StatusCode::FORBIDDEN),
-            Err(PeerRefusal::RateLimited) => return status(StatusCode::TOO_MANY_REQUESTS),
-            Err(PeerRefusal::Unavailable) => return status(StatusCode::SERVICE_UNAVAILABLE),
+            Err(AddressRefusal::Forbidden) => return status(StatusCode::FORBIDDEN),
+            Err(AddressRefusal::RateLimited) => return status(StatusCode::TOO_MANY_REQUESTS),
+            Err(AddressRefusal::Unavailable) => return status(StatusCode::SERVICE_UNAVAILABLE),
         }
         let Some(headers) = SessionHeaders::parse(&headers) else {
             return status(StatusCode::UNAUTHORIZED);
@@ -315,14 +313,13 @@ async fn maintainers_http_respects_connected_peer_rate_and_session() {
     }
     let token = "A".repeat(43);
     let fields = format!("Cookie: __Host-console_session={token}\r\nUser-Agent: fixture-agent\r\n");
-    let (deny, denied) = run(DirectPeerGate::new(&[], 4).unwrap()).await;
+    let (deny, denied) = run(AddressGate::new(&[], 4).unwrap()).await;
     let result = exchange(deny, &format!("{fields}X-Forwarded-For: 127.0.0.1\r\n")).await;
     assert!(result.starts_with("HTTP/1.1 403 "));
     assert!(!result.contains("fixture@example.invalid"));
     denied.abort();
 
-    let (allow, listener) =
-        run(DirectPeerGate::new(&[Ipv4Addr::LOCALHOST.into()], 3).unwrap()).await;
+    let (allow, listener) = run(AddressGate::new(&[Ipv4Addr::LOCALHOST.into()], 3).unwrap()).await;
     assert!(
         exchange(allow, "User-Agent: fixture-agent\r\n")
             .await
@@ -360,9 +357,9 @@ async fn maintainers_http_respects_connected_peer_rate_and_session() {
 
 #[tokio::test]
 #[ignore = "requires the isolated Console PostgreSQL fixture"]
-async fn overview_http_respects_connected_peer_rate_and_session() {
+async fn overview_http_respects_connected_address_rate_and_session() {
     use axum::extract::ConnectInfo;
-    use invictus_console::{DirectPeerGate, PeerRefusal, read_overview};
+    use invictus_console::{AddressGate, AddressRefusal, read_overview};
     use std::net::SocketAddr;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -377,9 +374,9 @@ async fn overview_http_respects_connected_peer_rate_and_session() {
         env::var("INVICTUS_CONSOLE_DB_USER").unwrap(),
         "invictus_cohort_reader"
     );
-    let mut probe = Probe::from_env().unwrap();
-    probe.db.options("-c statement_timeout=1000");
-    let (client, driver) = probe.db.connect(probe.tls).await.unwrap();
+    let mut database = Database::from_env().unwrap();
+    database.db.options("-c statement_timeout=1000");
+    let (client, driver) = database.db.connect(database.tls).await.unwrap();
     let driver = tokio::spawn(driver);
     let row = client
         .query_one(
@@ -390,22 +387,22 @@ async fn overview_http_respects_connected_peer_rate_and_session() {
         .unwrap();
     assert_eq!(row.get::<_, &str>(0), marker);
 
-    // Test-native admission sequence; User-Agent never confers identity by itself.
+    // Check the connected address first; User-Agent never confers identity by itself.
     struct Identity {
-        gate: DirectPeerGate,
+        gate: AddressGate,
         client: Arc<tokio::sync::Mutex<tokio_postgres::Client>>,
     }
     async fn maintainers(
-        ConnectInfo(peer): ConnectInfo<SocketAddr>,
+        ConnectInfo(address): ConnectInfo<SocketAddr>,
         State(state): State<Arc<Identity>>,
         headers: HeaderMap,
     ) -> Response {
         let status = |code: StatusCode| code.into_response();
-        match state.gate.admit(peer) {
+        match state.gate.check(address) {
             Ok(()) => {}
-            Err(PeerRefusal::Forbidden) => return status(StatusCode::FORBIDDEN),
-            Err(PeerRefusal::RateLimited) => return status(StatusCode::TOO_MANY_REQUESTS),
-            Err(PeerRefusal::Unavailable) => return status(StatusCode::SERVICE_UNAVAILABLE),
+            Err(AddressRefusal::Forbidden) => return status(StatusCode::FORBIDDEN),
+            Err(AddressRefusal::RateLimited) => return status(StatusCode::TOO_MANY_REQUESTS),
+            Err(AddressRefusal::Unavailable) => return status(StatusCode::SERVICE_UNAVAILABLE),
         }
         let Some(headers) = SessionHeaders::parse(&headers) else {
             return status(StatusCode::UNAUTHORIZED);
@@ -465,14 +462,13 @@ async fn overview_http_respects_connected_peer_rate_and_session() {
     }
     let token = "A".repeat(43);
     let fields = format!("Cookie: __Host-console_session={token}\r\nUser-Agent: fixture-agent\r\n");
-    let (deny, denied) = run(DirectPeerGate::new(&[], 4).unwrap()).await;
+    let (deny, denied) = run(AddressGate::new(&[], 4).unwrap()).await;
     let result = exchange(deny, &format!("{fields}X-Forwarded-For: 127.0.0.1\r\n")).await;
     assert!(result.starts_with("HTTP/1.1 403 "));
     assert!(!result.contains("fixture@example.invalid"));
     denied.abort();
 
-    let (allow, listener) =
-        run(DirectPeerGate::new(&[Ipv4Addr::LOCALHOST.into()], 3).unwrap()).await;
+    let (allow, listener) = run(AddressGate::new(&[Ipv4Addr::LOCALHOST.into()], 3).unwrap()).await;
     assert!(
         exchange(allow, "User-Agent: fixture-agent\r\n")
             .await

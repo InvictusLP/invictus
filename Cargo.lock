@@ -2213,12 +2213,16 @@ name = "invictus-console"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
+ "bs58",
  "rustls",
  "serde",
+ "serde_json",
  "sha2 0.11.3",
  "tokio",
  "tokio-postgres",
  "tokio-postgres-rustls",
+ "url",
 ]
 
 [[package]]

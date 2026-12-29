@@ -1,4 +1,4 @@
-//! Loopback-only equivalent of the Console's health endpoints, not its admin listener.
+//! Separate loopback health listener and explicitly bound maintainer console.
 use std::{
     env,
     fs::File,
@@ -10,14 +10,13 @@ use std::{
     time::Duration,
 };
 
+#[cfg(test)]
+use axum::response::Response;
 use axum::{
-    Json, Router,
-    extract::State,
-    http::{StatusCode, header},
-    middleware::{self, Next},
-    response::{IntoResponse, Response},
+    Json, Router, extract::State, http::StatusCode, middleware, response::IntoResponse,
     routing::get,
 };
+use invictus_console::protected_headers;
 use rustls::{
     ClientConfig, RootCertStore,
     pki_types::{CertificateDer, ServerName, pem::PemObject},
@@ -48,13 +47,13 @@ fn file(path: &str, limit: u64) -> Option<Vec<u8>> {
     (!bytes.is_empty() && u64::try_from(bytes.len()).ok()? <= limit).then_some(bytes)
 }
 
-struct Probe {
+struct Database {
     db: Config,
     tls: MakeRustlsConnect,
     permit: Semaphore,
 }
 
-impl Probe {
+impl Database {
     #[allow(
         deprecated,
         reason = "Use the workspace's currently pinned Rustls ring provider."
@@ -144,38 +143,54 @@ fn health(ready: bool) -> impl IntoResponse {
     (code, Json(Health { status }))
 }
 
-async fn protected_headers(req: axum::extract::Request, next: Next) -> Response {
-    let mut response = next.run(req).await;
-    let headers = response.headers_mut();
-    for (name, value) in [
-        ("cache-control", "no-store"),
-        ("x-robots-tag", "noindex, nofollow"),
-        ("x-content-type-options", "nosniff"),
-        (
-            "content-security-policy",
-            "default-src 'none'; frame-ancestors 'none'",
-        ),
-    ] {
-        headers.insert(name, header::HeaderValue::from_static(value));
-    }
-    response
-}
-
 async fn serve() -> Option<()> {
-    let port: u16 = required("INVICTUS_CONSOLE_PROBE_PORT")?.parse().ok()?;
-    let probe = Arc::new(Probe::from_env()?);
+    let port: u16 = required("INVICTUS_CONSOLE_HEALTH_PORT")
+        .or_else(|| required("INVICTUS_CONSOLE_PROBE_PORT"))?
+        .parse()
+        .ok()?;
+    let database = Arc::new(Database::from_env()?);
     // Enforce actual loopback, independent of forwarded headers or container network trust.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await.ok()?;
     println!("invictus-console {}", listener.local_addr().ok()?);
-    let router = Router::new()
-        .route("/livez", get(|| async { health(true) }))
-        .route(
-            "/readyz",
-            get(|State(probe): State<Arc<Probe>>| async move { health(probe.ready().await) }),
-        )
-        .with_state(probe)
-        .layer(middleware::from_fn(protected_headers));
-    axum::serve(listener, router).await.ok()
+    let health_router =
+        Router::new()
+            .route("/livez", get(|| async { health(true) }))
+            .route(
+                "/readyz",
+                get(|State(database): State<Arc<Database>>| async move {
+                    health(database.ready().await)
+                }),
+            )
+            .with_state(database.clone())
+            .layer(middleware::from_fn(protected_headers));
+    let health_server = axum::serve(listener, health_router);
+    let Some(host) = required("CONSOLE_HOST") else {
+        return health_server.await.ok();
+    };
+    let ip: IpAddr = host.parse().ok()?;
+    if ip.is_unspecified() {
+        return None;
+    }
+    let port = env::var("CONSOLE_PORT")
+        .unwrap_or_else(|_| "8090".into())
+        .parse::<u16>()
+        .ok()?;
+    let origin = url::Url::parse(&required("CONSOLE_ORIGIN")?).ok()?;
+    if origin.scheme() != "https" || port == 0 {
+        return None;
+    }
+    let mut db = database.db.clone();
+    db.options("-c statement_timeout=2000");
+    let app = invictus_console::router(
+        db,
+        database.tls.clone(),
+        origin.origin().ascii_serialization(),
+    );
+    let console = TcpListener::bind((ip, port)).await.ok()?;
+    tokio::select! {
+        result=health_server.into_future()=>result.ok(),
+        result=axum::serve(console,app.into_make_service_with_connect_info::<std::net::SocketAddr>()).into_future()=>result.ok()
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
