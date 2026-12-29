@@ -110,7 +110,7 @@ impl Arrays for Rpc {
             .map_err(|_| "depth account read failed")
     }
 }
-fn transactions(
+pub(super) fn transactions(
     v: &Value,
     variant: Variant,
     row: &Signature,
@@ -154,6 +154,7 @@ fn transactions(
     if keys.len() > 256 || keys.iter().any(|s| !s.as_str().is_some_and(key)) {
         return None;
     }
+    let discovering = pools.is_some();
     if let Some(found) = pools {
         let owner = variant.program().to_string();
         let mut inspect = |ix: &Value| -> Option<()> {
@@ -215,6 +216,7 @@ fn transactions(
         }
     };
     if !failed
+        && !discovering
         && match variant {
             Variant::Dlmm | Variant::Damm | Variant::PumpSwap => inner.is_none(),
             _ => logs

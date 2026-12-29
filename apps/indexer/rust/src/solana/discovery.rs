@@ -123,7 +123,15 @@ pub async fn discover(
         for key in known {
             keys.remove(&base58(&key));
         }
-        let candidates = match prepare(rpc, variant, keys, advance.slot, &observed, &mut result) {
+        let candidates = match prepare(
+            rpc,
+            variant,
+            keys,
+            advance.slot,
+            &observed,
+            &mut result,
+            None,
+        ) {
             Ok(c) => c,
             Err(reason) => {
                 result.refused.push((program, reason.into()));
@@ -161,78 +169,16 @@ pub async fn discover(
             .await?;
         }
         cursor.advance(&mut tx, advance).await?;
-        if !candidates.pools.is_empty() {
-            let reads = candidates
-                .pools
-                .iter()
-                .map(|(key, pool)| {
-                    let &(slot, created_ms) =
-                        candidates.first.get(key).ok_or("missing observation")?;
-                    Ok::<_, Error>(Registration {
-                        key,
-                        pool,
-                        mints: &candidates.extra,
-                        slot,
-                        created_ms,
-                    })
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let report = register::register_in(&mut tx, chain, &reads).await?;
-            let refused = report.refused.len();
-            result.registered += report.inserted;
-            result
-                .refused
-                .extend(report.refused.into_iter().map(|(k, r)| (k, r.to_owned())));
-            let mut directory = Directory::new();
-            let mut steps = BTreeMap::new();
-            let ids=sqlx::query("SELECT p.pool_ref::bytea,p.pool_id,p.bin_step::int AS step,t0.decimals::int AS decimals0,t1.decimals::int AS decimals1
-                FROM market.pools p JOIN asset.tokens t0 ON t0.token_id=p.token0_id JOIN asset.tokens t1 ON t1.token_id=p.token1_id
-                WHERE p.deployment_id=$1 AND p.pool_ref=ANY($2::bytea[])")
-                .bind(deployment).bind(&refs).fetch_all(&mut *tx).await?;
-            for row in ids {
-                let key = base58(&row.try_get::<Vec<u8>, _>(0)?);
-                if !candidates.pools.contains_key(&key) {
-                    continue;
-                }
-                let (step, scale) = apply::grid(&row)?;
-                steps.insert(key.clone(), step);
-                directory.insert(
-                    key,
-                    store::Pool {
-                        id: row.try_get(1)?,
-                        scale,
-                    },
-                );
-            }
-            if directory.len() + refused != candidates.pools.len() {
-                return Err("registration did not resolve every pool".into());
-            }
-            scan.swaps = candidates
-                .swaps
-                .into_iter()
-                .filter(|(s, _, _)| directory.contains_key(&s.pool))
-                .collect();
-            slots::insert(&mut tx, chain, &directory, &scan, |key| {
-                steps.get(key).copied().ok_or("missing grid".into())
-            })
-            .await?;
-            result.swaps += scan.swaps.len();
-            let checkpoints = directory
-                .keys()
-                .map(|key| {
-                    let (slot, signature) = candidates.last.get(key).ok_or("missing signature")?;
-                    let hash = invictus_protocols::solana::from_base58(signature)
-                        .filter(|b| b.len() == 64)
-                        .ok_or("invalid signature")?;
-                    Ok::<_, Error>(
-                        serde_json::json!({"scope":key,"slot":slot,"hash":store::bytes(&hash)}),
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            sqlx::query("INSERT INTO network.checkpoints(chain_no,dataset,scope,cursor_block,cursor_hash,revision)
-              SELECT $1,'swaps',scope,slot,hash,1 FROM jsonb_to_recordset($2::jsonb) j(scope text,slot bigint,hash bytea)
-              ON CONFLICT DO NOTHING").bind(chain).bind(serde_json::Value::Array(checkpoints).to_string()).execute(&mut *tx).await?;
-        }
+        persist(
+            &mut tx,
+            chain,
+            deployment,
+            candidates,
+            &mut scan,
+            true,
+            &mut result,
+        )
+        .await?;
         if !owned() {
             return Err("lost lease".into());
         }
@@ -241,28 +187,139 @@ pub async fn discover(
     Ok(result)
 }
 
+pub(super) async fn persist(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    chain: i16,
+    deployment: i32,
+    candidates: Candidates,
+    scan: &mut Scan,
+    finalized: bool,
+    result: &mut Outcome,
+) -> Result<(), Error> {
+    if !candidates.last.is_empty() {
+        let refs = candidates
+            .last
+            .keys()
+            .map(|key| register::address(key).ok_or("bad pool address"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let reads = candidates
+            .pools
+            .iter()
+            .map(|(key, pool)| {
+                let &(slot, created_ms) = candidates.first.get(key).ok_or("missing observation")?;
+                Ok::<_, Error>(Registration {
+                    key,
+                    pool,
+                    mints: &candidates.extra,
+                    slot,
+                    created_ms,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let report = if reads.is_empty() {
+            register::Report::default()
+        } else {
+            register::register_in(tx, chain, &reads).await?
+        };
+        let refused = report.refused.len();
+        result.registered += report.inserted;
+        result
+            .refused
+            .extend(report.refused.into_iter().map(|(k, r)| (k, r.to_owned())));
+        let mut directory = Directory::new();
+        let mut steps = BTreeMap::new();
+        let ids=sqlx::query("SELECT p.pool_ref::bytea,p.pool_id,p.bin_step::int AS step,t0.decimals::int AS decimals0,t1.decimals::int AS decimals1
+                FROM market.pools p JOIN asset.tokens t0 ON t0.token_id=p.token0_id JOIN asset.tokens t1 ON t1.token_id=p.token1_id
+                WHERE p.deployment_id=$1 AND p.pool_ref=ANY($2::bytea[])")
+                .bind(deployment).bind(&refs).fetch_all(&mut **tx).await?;
+        for row in ids {
+            let key = base58(&row.try_get::<Vec<u8>, _>(0)?);
+            if !candidates.last.contains_key(&key) {
+                continue;
+            }
+            let (step, scale) = apply::grid(&row)?;
+            steps.insert(key.clone(), step);
+            directory.insert(
+                key,
+                store::Pool {
+                    id: row.try_get(1)?,
+                    scale,
+                },
+            );
+        }
+        if directory.len() + refused != candidates.last.len() {
+            return Err("registration did not resolve every pool".into());
+        }
+        scan.swaps = candidates
+            .swaps
+            .into_iter()
+            .filter(|(s, _, _)| directory.contains_key(&s.pool))
+            .collect();
+        slots::insert(tx, chain, &directory, scan, |key| {
+            steps.get(key).copied().ok_or("missing grid".into())
+        })
+        .await?;
+        result.swaps += scan.swaps.len();
+        if !finalized {
+            return Ok(());
+        }
+        let checkpoints = directory
+            .keys()
+            .map(|key| {
+                let (slot, signature) = candidates.last.get(key).ok_or("missing signature")?;
+                let hash = invictus_protocols::solana::from_base58(signature)
+                    .filter(|b| b.len() == 64)
+                    .ok_or("invalid signature")?;
+                Ok::<_, Error>(
+                    serde_json::json!({"scope":key,"slot":slot,"hash":store::bytes(&hash)}),
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        sqlx::query("INSERT INTO network.checkpoints(chain_no,dataset,scope,cursor_block,cursor_hash,revision)
+              SELECT $1,'swaps',scope,slot,hash,1 FROM jsonb_to_recordset($2::jsonb) j(scope text,slot bigint,hash bytea)
+              ON CONFLICT DO NOTHING").bind(chain).bind(serde_json::Value::Array(checkpoints).to_string()).execute(&mut **tx).await?;
+    }
+    Ok(())
+}
+
 #[derive(Default)]
-struct Candidates {
+pub(super) struct Candidates {
     pools: BTreeMap<String, Account>,
     extra: BTreeMap<String, Account>,
     first: BTreeMap<String, (u64, Option<u64>)>,
     last: BTreeMap<String, (u64, String)>,
-    swaps: Vec<(Swap, [u8; 32], u64)>,
+    pub(super) swaps: Vec<(Swap, [u8; 32], u64)>,
 }
 
-fn prepare(
+pub(super) fn prepare(
     rpc: &mut impl Reads,
     variant: Variant,
     keys: BTreeSet<String>,
     min: u64,
     observed: &[Observed],
     result: &mut Outcome,
+    block: Option<(BlockInfo, &apply::Follower)>,
 ) -> Result<Candidates, &'static str> {
     let mut c = Candidates::default();
     let mut extra = BTreeSet::new();
     let mut configs = BTreeMap::new();
     let mut named = BTreeMap::new();
     let owner = variant.program().to_string();
+    // A watched pool already proved its mint identities at registration.
+    // CPMM still needs the current fee config to reconstruct its reserves.
+    let mut tracked = BTreeMap::new();
+    let mut keys = keys;
+    if let Some((_, follower)) = block
+        && variant != Variant::Cpmm
+    {
+        keys.retain(|key| {
+            if let Some(mint) = follower.token0(key, variant) {
+                tracked.insert(key.clone(), mint);
+                return false;
+            }
+            true
+        });
+    }
     let mut pools = accounts(rpc, keys.clone(), min)?;
     for key in keys {
         let Some(pool) = pools.remove(&key) else {
@@ -320,19 +377,28 @@ fn prepare(
     }
     let slots = observed
         .iter()
-        .filter(|o| o.pools.keys().any(|key| c.pools.contains_key(key)))
+        .filter(|o| {
+            o.pools
+                .keys()
+                .any(|key| c.pools.contains_key(key) || tracked.contains_key(key))
+        })
         .map(|o| o.tx.slot)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    let info = rpc.blocks(&slots).map_err(|_| "block unavailable")?;
+    let info = match block {
+        Some((info, _)) if slots.as_slice() == [min] => vec![Some(info)],
+        Some(_) if !slots.is_empty() => return Err("unexpected block slot"),
+        _ if slots.is_empty() => vec![],
+        _ => rpc.blocks(&slots).map_err(|_| "block unavailable")?,
+    };
     if info.len() != slots.len() {
         return Err("inconsistent block page");
     }
     let blocks = slots.into_iter().zip(info).collect::<BTreeMap<_, _>>();
     for o in observed {
         for (key, swap) in &o.pools {
-            if !c.pools.contains_key(key) {
+            if !c.pools.contains_key(key) && !tracked.contains_key(key) {
                 continue;
             }
             let slot = o.tx.slot;
@@ -356,7 +422,9 @@ fn prepare(
                 protocol_fee_rate: rates.protocol_fee_rate.to_string(),
                 fund_fee_rate: rates.fund_fee_rate.to_string(),
             });
-            let token0 = named[key][0].clone();
+            let token0 = tracked
+                .get(key)
+                .map_or_else(|| named[key][0].clone(), |mint| (*mint).to_owned());
             let pool = Pool {
                 address: key.clone(),
                 variant,
@@ -369,6 +437,8 @@ fn prepare(
                     let reason = other.err().unwrap_or_else(|| "missing swap event".into());
                     result.refused.push((key.clone(), reason));
                     c.pools.remove(key);
+                    tracked.remove(key);
+                    c.last.remove(key);
                     continue;
                 }
             };
@@ -376,7 +446,7 @@ fn prepare(
         }
     }
     c.swaps
-        .retain(|(swap, _, _)| c.pools.contains_key(&swap.pool));
+        .retain(|(swap, _, _)| c.last.contains_key(&swap.pool));
     Ok(c)
 }
 
@@ -491,6 +561,7 @@ mod tests {
             page.tx.slot,
             &[page],
             &mut report,
+            None,
         )
         .unwrap();
         assert_eq!(prepared.pools.keys().collect::<Vec<_>>(), [&key]);

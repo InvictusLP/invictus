@@ -506,6 +506,30 @@ async function discovery() {
 }
 try {
   await discovery();
+  const stream = await migrated(container.url);
+  try {
+    seedRust(stream.url);
+    execFileSync(
+      'cargo',
+      [
+        'test',
+        '--locked',
+        '-p',
+        'invictus-indexer',
+        '--features',
+        'live-store',
+        '--lib',
+        'solana::stream::tests::confirmed_replay_and_rate',
+        '--',
+        '--exact',
+        '--ignored',
+        '--nocapture',
+      ],
+      { stdio: 'inherit', env: { ...process.env, INDEXER_TEST_CONTAINER: stream.url } },
+    );
+  } finally {
+    await stream.drop();
+  }
   await handlers();
   await finalized();
   const refs = [POOLS[0], pools[0]].map((s) => Buffer.from(s.slice(2), 'hex'));

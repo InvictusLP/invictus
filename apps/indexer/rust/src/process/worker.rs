@@ -4,7 +4,7 @@ use crate::{
     rpc::{Operator, Rpc},
     runner::{self, Databases, Renewal, Status},
     runtime::{Phase, Supervisor},
-    solana::apply::Follower,
+    solana::stream,
     store::{Error, Lease},
 };
 use settings::Settings;
@@ -202,40 +202,24 @@ impl Worker {
                 .checked_sub(confirmed.load(Ordering::Acquire))
                 .is_some_and(|age| age < u64::from(s.runtime.lease_stop_ms))
         };
-        let mut follower = Follower::new(self.chain);
         let mut rpc = self.rpc(&self.route.live, false, s.solana.swap_concurrency, 1);
-        let limits = s.solana.limits();
-        let mut next = 0;
-        let outcome = loop {
-            if !owned() {
-                break Err("lease expired".into());
-            }
-            let now = (self.clock.now)();
-            if now >= next {
-                follower.watch(&mut db, limits.cap).await?;
-                next = now.saturating_add(s.engine.directory_refresh_ms.get());
-            }
-            let result = follower
-                .poll(&mut db, &mut rpc, &limits, || (self.clock.now)(), owned)
-                .await?;
-            if result.read_failure.is_some()
-                || result.depth_failure.is_some()
-                || !result.refused.is_empty()
-                || !result.gaps.is_empty()
-                || !result.exhausted.is_empty()
-            {
-                eprintln!(
-                    "solana poll incomplete: {} refused, {} gaps, {} exhausted",
-                    result.refused.len(),
-                    result.gaps.len(),
-                    result.exhausted.len()
-                );
-            }
-            tokio::select! {
-                lost=task.lost()=>break lost,
-                ()=self.changed()=>break Ok(()),
-                ()=sleep(Duration::from_millis(s.solana.poll_ms))=>()
-            }
+        let window = stream::Window {
+            slots: s
+                .solana
+                .window_slots
+                .get()
+                .try_into()
+                .map_err(|_| "invalid slot window")?,
+            rows: s.solana.window_rows.get(),
+            timeout: Duration::from_millis(s.solana.finality_timeout_ms.get()),
+            refresh: Duration::from_millis(s.engine.directory_refresh_ms.get()),
+            poll: Duration::from_millis(s.solana.poll_ms),
+        };
+        let now = || (self.clock.now)();
+        let outcome = tokio::select! {
+            lost=task.lost()=>lost,
+            ()=self.changed()=>Ok(()),
+            result=stream::run(&mut db,&mut rpc,self.chain,s.solana.limits(),window,stream::Clock{now:&now,owned:&owned})=>result,
         };
         drop(task);
         lease.release(&mut db).await?;
