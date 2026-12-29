@@ -432,10 +432,18 @@ async fn confirmed_replay_and_rate() {
     assert_eq!(swaps(&mut db).await, canonical);
     let mut fork = replay(SLOT, 1, &programs);
     fork.hash = [7; 32];
+    fork.time += 180; // Only the displaced block closes the first full minute.
+    let coverage = "SELECT EXISTS(SELECT FROM market.candle_coverage WHERE source='indexer')";
     writer
         .write(&mut db, &mut rpc, fork, false, &clock)
         .await
         .unwrap();
+    assert!(
+        sqlx::query_scalar::<_, bool>(coverage)
+            .fetch_one(&mut db)
+            .await
+            .unwrap()
+    );
     let canonical_hash = replay(SLOT, 1, &programs).hash;
     let parent = writer.root_hash;
     assert!(
@@ -452,6 +460,12 @@ async fn confirmed_replay_and_rate() {
             .unwrap()
     );
     assert_eq!(swaps(&mut db).await, canonical);
+    assert!(
+        !sqlx::query_scalar::<_, bool>(coverage)
+            .fetch_one(&mut db)
+            .await
+            .unwrap()
+    );
     let (mut feed, mut times, task) = server(20, 100, &programs).await;
     let mut latencies = Vec::new();
     let mut first = None;

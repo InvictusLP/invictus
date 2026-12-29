@@ -221,6 +221,26 @@ pub(crate) async fn remove_slot(
     .await?;
     fold::rebuild(db, directory, &rows, true).await?;
     let ids: Vec<_> = directory.values().map(|p| p.id).collect();
+    // A removed swap may have closed a bucket. Clip only this writer's
+    // ranges to the remaining tip, preserving the lower retention boundary.
+    let (resolutions, seconds): (Vec<_>, Vec<_>) = crate::candles::INTERVALS
+        .into_iter()
+        .map(|(name, len)| (name, len as i64))
+        .unzip();
+    sqlx::query(
+        "WITH affected AS (
+            SELECT p.id,extract(epoch FROM (SELECT max(block_time) FROM market.swaps s
+                WHERE s.pool_id=p.id)) AS last_at FROM unnest($1::bigint[]) p(id)
+        ), clipped AS (
+            DELETE FROM market.candle_coverage c USING affected a,unnest($2::text[],$3::bigint[]) i(res,len)
+            WHERE c.pool_id=a.id AND c.resolution=i.res AND c.source='indexer'
+            AND (a.last_at IS NULL OR c.ends_at>to_timestamp(floor(a.last_at/i.len)*i.len))
+            RETURNING c.pool_id,c.resolution,c.starts_at,to_timestamp(floor(a.last_at/i.len)*i.len) AS until
+        )
+        INSERT INTO market.candle_coverage(pool_id,resolution,starts_at,ends_at,basis,source)
+        SELECT pool_id,resolution,starts_at,until,'swap','indexer' FROM clipped WHERE starts_at<until",
+    )
+    .bind(&ids).bind(resolutions).bind(seconds).execute(&mut *db).await?;
     sqlx::query(
         "WITH changed AS (
         INSERT INTO market.pool_invalidations(chain_no,pool_id,block_number)
