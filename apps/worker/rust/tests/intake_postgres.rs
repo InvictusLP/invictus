@@ -94,6 +94,7 @@ async fn fixture(username: &str) -> PgPool {
           REVOKE UPDATE ON system.outbox FROM worker;
           GRANT USAGE ON SCHEMA types,system,worker_job TO marker_fixture_worker;
           GRANT SELECT(id,topic,payload,dispatched_at),UPDATE(dispatched_at) ON system.outbox TO marker_fixture_worker;
+          GRANT SELECT(key,value) ON worker_job.dispatch_settings TO marker_fixture_worker;
           GRANT SELECT(singleton,owner),UPDATE(lock_marker) ON worker_job.control TO marker_fixture_worker;
           GRANT SELECT(kind,key,outbox_id,payload,state,terminal_code),
                 INSERT(kind,key,outbox_id,payload,state,terminal_code,finished_at) ON worker_job.jobs TO marker_fixture_worker;
@@ -611,6 +612,22 @@ async fn aged_pending_sources_record_once_without_replaying_legacy_acks() {
     .await
     .unwrap();
     assert!(legacy_has_no_native_receipts);
+    sql(&admin,r#"INSERT INTO system.settings(key,value) VALUES('worker.outbox','{"batch":1,"poll_ms":71,"rebuild_window_s":10}')"#).await;
+    let pending = outbox(&admin, "token.discovered", &TOKEN.replace("0x1", "0x4")).await;
+    let wait = invictus_rust_worker::intake::service::dispatch_pass(
+        &intake,
+        &invictus_rust_worker::intake::DrainCancellation::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(wait, Duration::from_millis(71));
+    let done: bool =
+        sqlx::query_scalar("SELECT dispatched_at IS NOT NULL FROM system.outbox WHERE id=$1")
+            .bind(pending)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(done);
 }
 
 #[tokio::test(flavor = "current_thread")]

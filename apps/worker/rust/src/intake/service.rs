@@ -80,8 +80,9 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
 }
 
 #[cfg(feature = "dispatch-executable")]
-pub(crate) fn drain_ms(raw: &str) -> Result<i32, Error> {
-    let value: Value = serde_json::from_str(raw).map_err(|_| Error::InvalidConfig)?;
+pub(crate) fn drain_ms(raw: Option<&str>) -> Result<i32, Error> {
+    let value: Value =
+        serde_json::from_str(raw.unwrap_or("null")).map_err(|_| Error::InvalidConfig)?;
     let default = &defaults()["worker.lease"];
     number(
         if valid("worker.lease", default, &value) {
@@ -213,6 +214,30 @@ async fn settle(queue: &Intake, job: &queue::Job, result: Result<(), Error>) -> 
         return Err(error);
     }
     Ok(())
+}
+
+/// Outbox scheduling uses the source row locks as the work reservation. Each transaction
+/// publishes its receipt before acknowledging the source, including during shutdown.
+pub async fn dispatch_pass(queue: &Intake, stop: &DrainCancellation) -> Result<Duration, Error> {
+    let raw: Option<String> = sqlx::query_scalar(
+        "SELECT value::text FROM worker_job.dispatch_settings WHERE key='worker.outbox'",
+    )
+    .fetch_optional(&queue.pool)
+    .await?;
+    let value: Value =
+        serde_json::from_str(raw.as_deref().unwrap_or("null")).map_err(|_| Error::InvalidConfig)?;
+    let default = &defaults()["worker.outbox"];
+    let cfg = if valid("worker.outbox", default, &value) {
+        &value
+    } else {
+        default
+    };
+    let budget = NonZeroU8::new(number(cfg, "batch")?.min(i32::from(MAX_DRAIN)) as u8)
+        .ok_or(Error::InvalidConfig)?;
+    while !stop.stop_requested() && queue.drain_until(budget, stop).await?.stop == DrainStop::Budget
+    {
+    }
+    Ok(Duration::from_millis(number(cfg, "poll_ms")? as u64))
 }
 
 impl Service {
