@@ -89,14 +89,14 @@ fn mode(args: &[String]) -> Result<Mode, Failure> {
     }
 }
 
-fn setting(key: &str) -> Result<String, Failure> {
+pub(crate) fn setting(key: &str) -> Result<String, Failure> {
     env::var(key)
         .ok()
         .filter(|s| !s.is_empty())
         .ok_or(Failure::Settings)
 }
 
-fn regular(key: &str, max: u64) -> Result<Vec<u8>, Failure> {
+pub(crate) fn regular(key: &str, max: u64) -> Result<Vec<u8>, Failure> {
     let path = setting(key)?;
     let path = Path::new(&path);
     if !path.is_absolute() || !symlink_metadata(path).is_ok_and(|m| m.is_file()) {
@@ -116,7 +116,7 @@ fn regular(key: &str, max: u64) -> Result<Vec<u8>, Failure> {
     Ok(bytes)
 }
 
-fn pg_name(name: &str) -> bool {
+pub(crate) fn pg_name(name: &str) -> bool {
     (1..=63).contains(&name.len())
         && name
             .bytes()

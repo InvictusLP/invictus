@@ -18,6 +18,7 @@ pub mod wallet;
 pub mod valuation;
 pub mod alerts;
 pub mod purge;
+pub mod service;
 pub use fenced_enrich::{DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation};
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome};
@@ -73,7 +74,7 @@ impl DrainCancellation {
         self.0.store(true, Ordering::Release);
     }
 
-    fn stop_requested(&self) -> bool {
+    pub(crate) fn stop_requested(&self) -> bool {
         self.0.load(Ordering::Acquire)
     }
 }

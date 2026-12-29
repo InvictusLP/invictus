@@ -1,0 +1,77 @@
+//! SQL-only service. The dispatcher never receives business-table credentials.
+use crate::dispatch::{pg_name, regular, setting};
+use crate::intake::{DrainCancellation, Error, Intake, service::Service};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
+use std::{env, time::Duration};
+
+pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
+    let get = |name| setting(name).map_err(|_| Error::InvalidConfig);
+    let service = Service::new(&get("WORKER_ROLES")?)?;
+    if env::vars_os().any(|(key, _)| key.as_encoded_bytes().starts_with(b"PG")) {
+        return Err(Error::InvalidConfig);
+    }
+    let host = get("INVICTUS_WORKER_DB_HOST")?;
+    let port = get("INVICTUS_WORKER_DB_PORT")?
+        .parse::<u16>()
+        .map_err(|_| Error::InvalidConfig)?;
+    let user = get("INVICTUS_WORKER_DB_USER")?;
+    let database = get("INVICTUS_WORKER_DB_DATABASE")?;
+    if port == 0
+        || !pg_name(&user)
+        || !pg_name(&database)
+        || user == "worker"
+        || host.len() > 253
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return Err(Error::InvalidConfig);
+    }
+    let bytes =
+        regular("INVICTUS_WORKER_DB_PASSWORD_FILE", 4096).map_err(|_| Error::InvalidConfig)?;
+    let password = std::str::from_utf8(bytes.strip_suffix(b"\n").unwrap_or(&bytes))
+        .map_err(|_| Error::InvalidConfig)?;
+    if password.is_empty() || password.contains(['\0', '\r', '\n']) {
+        return Err(Error::InvalidConfig);
+    }
+    let ca = regular("INVICTUS_WORKER_DB_CA_FILE", 65536).map_err(|_| Error::InvalidConfig)?;
+    let options = PgConnectOptions::new_without_pgpass()
+        .host(&host)
+        .port(port)
+        .username(&user)
+        .database(&database)
+        .password(password)
+        .ssl_mode(PgSslMode::VerifyFull)
+        .ssl_root_cert_from_pem(ca)
+        .application_name("invictus-sql-worker");
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .acquire_timeout(Duration::from_secs(3))
+        .connect_with(options)
+        .await?;
+    let queue = Intake::new(pool.clone(), &database, &user, "worker")?;
+    let admitted: bool = sqlx::query_scalar(
+        "SELECT pg_has_role(current_user,'worker','USAGE')
+        AND NOT has_column_privilege(current_user,'system.outbox','dispatched_at','UPDATE')
+        AND NOT has_column_privilege(current_user,'worker_job.control','owner','UPDATE')
+        AND EXISTS (SELECT FROM pg_roles WHERE rolname=current_user AND rolcanlogin AND NOT
+            (rolcreatedb OR rolcreaterole OR rolbypassrls OR rolsuper OR rolreplication))",
+    )
+    .fetch_one(&pool)
+    .await?;
+    if !admitted {
+        return Err(Error::NotReady);
+    }
+    while !stop.stop_requested() {
+        let now: i64 =
+            sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint")
+                .fetch_one(&pool)
+                .await?;
+        let wait = service.pass(&queue, now, stop).await?;
+        if !stop.stop_requested() {
+            tokio::time::sleep(wait).await;
+        }
+    }
+    pool.close().await;
+    Ok(())
+}

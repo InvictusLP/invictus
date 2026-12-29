@@ -116,5 +116,20 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     assert!(!queue.enqueue(&request).await.unwrap());
     let next = Request::tick("fx", "", 7200000, 3600000).unwrap();
     assert!(queue.enqueue(&next).await.unwrap());
+    let service = invictus_rust_worker::intake::service::Service::new(
+        "position-valuation,alert-range,alert-account,alert-digest,idempotency-purge,candle-repair",
+    )
+    .unwrap();
+    for _ in 0..2 {
+        service
+            .pass(&queue, 1_800_000_000_000, &DrainCancellation::new())
+            .await
+            .unwrap();
+    }
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM worker_job.jobs WHERE state='done'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 5);
     pool.close().await;
 }

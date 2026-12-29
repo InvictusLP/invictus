@@ -1,0 +1,220 @@
+//! Database-only roles. Unsupported roles stop startup before any work is claimed.
+use super::*;
+use alerts::Alerts;
+use queue::{Failure, Request};
+use serde_json::{Value, json};
+
+const ROLES: [&str; 6] = [
+    "position-valuation",
+    "alert-range",
+    "alert-account",
+    "alert-digest",
+    "idempotency-purge",
+    "candle-repair",
+];
+
+pub struct Service {
+    roles: Vec<&'static str>,
+}
+
+fn defaults() -> Value {
+    json!({
+        "worker.outbox":{"poll_ms":500,"batch":500,"rebuild_window_s":86400},
+        "worker.lease":{"ttl_ms":15000,"renew_ms":5000,"drain_ms":10000},
+        "worker.position_valuation":{"tick_s":60,"batch":500},
+        "worker.alert_range":{"tick_s":60,"batch":500,"stale_s":300},
+        "worker.alert_account":{"tick_s":60,"batch":500,"lookback_s":600},
+        "worker.alert_digest":{"tick_s":3600,"batch":500,"max_lines":20},
+        "worker.idempotency_purge":{"tick_s":86400,"batch":10000},
+        "worker.candle_repair":{"swap_days":30,"lower_days":7,"indexer_lag_blocks":200,"settle_s":3600,"recheck_s":300,"max_wait_s":86400}
+    })
+}
+
+fn number(value: &Value, key: &str) -> Result<i32, Error> {
+    value[key]
+        .as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .ok_or(Error::InvalidConfig)
+}
+
+fn valid(key: &str, default: &Value, row: &Value) -> bool {
+    let (Some(default), Some(row)) = (default.as_object(), row.as_object()) else {
+        return false;
+    };
+    if default.len() != row.len() {
+        return false;
+    }
+    if key == "worker.lease"
+        && !(row.get("renew_ms").and_then(Value::as_i64)
+            < row.get("drain_ms").and_then(Value::as_i64)
+            && row.get("drain_ms").and_then(Value::as_i64)
+                < row.get("ttl_ms").and_then(Value::as_i64))
+    {
+        return false;
+    }
+    default.keys().all(|field| {
+        let (lo, hi) = match field.as_str() {
+            "batch" if key == "worker.idempotency_purge" => (1, 100000),
+            "batch" => (1, 5000),
+            "max_lines" => (1, 100),
+            "swap_days" => (2, 30),
+            "lower_days" => (1, 7),
+            "indexer_lag_blocks" => (0, 1000000),
+            "settle_s" => (0, 86400),
+            "recheck_s" => (1, 3600),
+            "max_wait_s" => (0, 604800),
+            s if s.ends_with("_ms") => (1, 3600000),
+            _ => (1, 31536000),
+        };
+        row.get(field)
+            .and_then(Value::as_i64)
+            .is_some_and(|n| (lo..=hi).contains(&n))
+    })
+}
+
+impl Service {
+    pub fn new(list: &str) -> Result<Self, Error> {
+        let mut roles = Vec::new();
+        for name in list.split(',') {
+            let kind = ROLES
+                .into_iter()
+                .find(|&k| k == name.trim())
+                .ok_or(Error::InvalidConfig)?;
+            if roles.contains(&kind) {
+                return Err(Error::InvalidConfig);
+            }
+            roles.push(kind);
+        }
+        Ok(Self { roles })
+    }
+
+    /// One bounded admission per selected role. Ownership is checked again inside each commit.
+    pub async fn pass(
+        &self,
+        queue: &Intake,
+        now_ms: i64,
+        stop: &DrainCancellation,
+    ) -> Result<Duration, Error> {
+        let mut settings = defaults();
+        let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
+         'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair')").fetch_all(&queue.pool).await?;
+        for (k, raw) in rows {
+            let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
+            if valid(&k, &settings[&k], &value) {
+                settings[k] = value;
+            }
+        }
+        let ttl = number(&settings["worker.lease"], "ttl_ms")?;
+        for &kind in &self.roles {
+            if stop.stop_requested() {
+                break;
+            }
+            let cfg = &settings[format!("worker.{}", kind.replace('-', "_"))];
+            if kind != "candle-repair" {
+                let cadence = i64::from(number(cfg, "tick_s")?) * 1000;
+                if queue
+                    .enqueue(&Request::tick(kind, "", now_ms, cadence)?)
+                    .await?
+                {
+                    sqlx::query("SELECT worker_job.sweep($1,1000)")
+                        .bind(kind)
+                        .execute(&queue.pool)
+                        .await?;
+                }
+            }
+            let Some(job) = queue.claim(kind, ttl, stop).await? else {
+                continue;
+            };
+            let result = execute(queue, &job, now_ms, cfg).await;
+            if let Err(error) = result {
+                // A stale lease or lost ownership cannot publish any disposition.
+                match error {
+                    Error::NotOwner | Error::ReceiptNotRecorded => return Err(error),
+                    Error::InvalidConfig => queue.fail(&job, Failure::InvalidPayload).await?,
+                    _ => queue.fail(&job, Failure::Storage).await?,
+                }
+                return Err(error);
+            }
+        }
+        Ok(Duration::from_millis(
+            number(&settings["worker.outbox"], "poll_ms")? as u64,
+        ))
+    }
+}
+
+async fn execute(queue: &Intake, job: &queue::Job, now_ms: i64, cfg: &Value) -> Result<(), Error> {
+    let get = |k| number(cfg, k);
+    if job.kind() == "candle-repair" {
+        queue
+            .repair(
+                job,
+                now_ms / 1000,
+                &repair::Settings {
+                    swap_days: get("swap_days")?.into(),
+                    lower_days: get("lower_days")?.into(),
+                    indexer_lag_blocks: get("indexer_lag_blocks")?.into(),
+                    settle_s: get("settle_s")?.into(),
+                    recheck_s: std::num::NonZeroU16::new(get("recheck_s")? as u16)
+                        .ok_or(Error::InvalidConfig)?,
+                    max_wait_s: get("max_wait_s")?.into(),
+                },
+            )
+            .await?;
+        return Ok(());
+    }
+    let batch = get("batch")?;
+    match job.kind() {
+        "position-valuation" => {
+            queue.value_positions(job, now_ms, batch).await?;
+        }
+        "idempotency-purge" => {
+            queue.purge(job, now_ms, batch).await?;
+        }
+        kind => {
+            let mode = match kind {
+                "alert-range" => Alerts::Range {
+                    stale_s: get("stale_s")?,
+                },
+                "alert-account" => Alerts::Account {
+                    lookback_s: get("lookback_s")?,
+                },
+                "alert-digest" => Alerts::Digest {
+                    max_lines: get("max_lines")?,
+                },
+                _ => return Err(Error::InvalidConfig),
+            };
+            queue.alerts(job, now_ms, batch, mode).await?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn settings_follow_typescript_and_roles_fail_closed() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/settings.json")).unwrap();
+        assert_eq!(defaults(), fixture);
+        for (key, row) in fixture.as_object().unwrap() {
+            assert!(valid(key, row, row));
+        }
+        let lease = &fixture["worker.lease"];
+        assert!(!valid(
+            "worker.lease",
+            lease,
+            &json!({"ttl_ms":2,"renew_ms":2,"drain_ms":1})
+        ));
+        assert!(Service::new("alert-range,alert-account").is_ok());
+        for bad in [
+            "",
+            "unknown",
+            "alert-range,refresh",
+            "alert-range,alert-range",
+        ] {
+            assert!(Service::new(bad).is_err());
+        }
+    }
+}

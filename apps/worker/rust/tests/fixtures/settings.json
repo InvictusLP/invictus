@@ -1,0 +1,43 @@
+{
+  "worker.lease": {
+    "ttl_ms": 15000,
+    "renew_ms": 5000,
+    "drain_ms": 10000
+  },
+  "worker.outbox": {
+    "batch": 500,
+    "poll_ms": 500,
+    "rebuild_window_s": 86400
+  },
+  "worker.candle_repair": {
+    "swap_days": 30,
+    "lower_days": 7,
+    "indexer_lag_blocks": 200,
+    "settle_s": 3600,
+    "recheck_s": 300,
+    "max_wait_s": 86400
+  },
+  "worker.position_valuation": {
+    "tick_s": 60,
+    "batch": 500
+  },
+  "worker.alert_range": {
+    "tick_s": 60,
+    "batch": 500,
+    "stale_s": 300
+  },
+  "worker.alert_account": {
+    "tick_s": 60,
+    "batch": 500,
+    "lookback_s": 600
+  },
+  "worker.alert_digest": {
+    "tick_s": 3600,
+    "batch": 500,
+    "max_lines": 20
+  },
+  "worker.idempotency_purge": {
+    "tick_s": 86400,
+    "batch": 10000
+  }
+}

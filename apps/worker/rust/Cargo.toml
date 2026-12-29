@@ -25,10 +25,15 @@ name = "invictus-dispatch-once"
 path = "src/bin/dispatch_once.rs"
 required-features = ["dispatch-executable"]
 
+[[bin]]
+name = "invictus-sql-worker"
+path = "src/bin/sql_worker.rs"
+required-features = ["dispatch-executable"]
+
 [dependencies]
 bs58 = { version = "=0.5.1", optional = true }
 time = { version = "=0.3.55", features = ["parsing"], optional = true }
-tokio = { version = "=1.54.1", features = ["rt", "macros", "time"], optional = true }
+tokio = { version = "=1.54.1", features = ["rt", "macros", "time", "sync"], optional = true }
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres"], optional = true }
 serde = { version = "=1.0.228", features = ["derive"], optional = true }
 serde_json = { version = "=1.0.157", optional = true }
