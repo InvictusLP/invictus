@@ -32,5 +32,7 @@ export const usePositions = (live: boolean, enabled = true) => {
       failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server'),
   });
   // Never keep rendering previously accepted private values after the guard stops accepting this session.
-  return bound && result.isError ? { ...result, data: undefined } : result;
+  return bound && result.isError
+    ? ({ ...result, data: undefined, isLoadingError: true, isRefetchError: false } as const)
+    : result;
 };
