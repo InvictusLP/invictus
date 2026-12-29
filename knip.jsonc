@@ -27,7 +27,7 @@
       "entry": ["rust/tests/fixtures/generate.mjs"]
     },
     "packages/protocols": {
-      "entry": ["rust/tests/fixtures/{events,math,quotes,solana}.mjs"]
+      "entry": ["rust/src/pump/generate.mjs", "rust/tests/fixtures/{events,math,quotes,solana}.mjs"]
     },
     // The Vitest transform injects capture.mjs into modules in memory.
     "packages/transactions": {
