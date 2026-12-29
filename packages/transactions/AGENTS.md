@@ -87,6 +87,26 @@ pnpm --filter @invictus/transactions test
   must decode to the exact length, else the whole transaction is refused with the index. A message that reads accounts
   through an address lookup table is refused until its tables are resolved by the caller.
 
+## Rust review
+
+- Use `evm::verify_confirmed` and `solana::review` for authorization checks. A decoded intent alone cannot authorize a
+  transaction. The caller supplies the trusted confirmation, current time and settings. A typed refusal stops the act.
+- Supply each swap's confirmed quote in execution order and the slippage in parts per billion. Round the permitted
+  deviation down. Exact input requires a positive output minimum at least the quote less that deviation. Exact output
+  permits at most the quote plus that deviation, never an unlimited maximum. The worst net changes must also satisfy
+  the confirmed wallet bounds.
+- Supply both confirmed minimums for every mint, increase and decrease, including a decrease in a close. At least one
+  must be positive. Neither calldata minimum may fall below its confirmed side. Each deadline must lie between the
+  supplied current time and the operation expiry, inclusive, in Unix seconds.
+- The EVM simulation must report `nftOutflows`, even when empty. A four-topic ERC-721 transfer out of the wallet is
+  allowed only as a burn to the zero address for the manager and token ID of a confirmed close, once per close.
+- Supply the whole message's base fee, the confirmed total and the settings cap in lamports. For a positive compute
+  unit price require an explicit limit. Reject duplicate limits or prices. Multiply the price in micro-lamports by
+  the runtime-clamped limit, round up to whole lamports and add the base fee. The review reports `feeLamports` as
+  integer text. It must equal the confirmed total and stay within the cap.
+- Supply the exact DAMM v2 referral account INVICTUS selected. Explicit absence requires the program's no-referral
+  sentinel. A missing, substituted or unexpected referral refuses the swap.
+
 ## Lessons learned
 
 - None yet.
