@@ -5,6 +5,7 @@ const regenerate = process.argv[2] === '--regenerate';
 const names = [
   'attention',
   'discover',
+  'display',
   'enrich',
   'fees',
   'fx',

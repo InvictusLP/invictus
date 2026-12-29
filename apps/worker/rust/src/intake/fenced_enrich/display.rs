@@ -49,7 +49,7 @@ impl DisplayAnswers {
 
 impl Intake {
     /// Settle a failed provider attempt under the same fence as a successful write.
-    pub(super) async fn retry_display(
+    pub(in crate::intake) async fn retry_display(
         &self,
         lease: &EnrichLease,
     ) -> Result<StoreObservation, Error> {

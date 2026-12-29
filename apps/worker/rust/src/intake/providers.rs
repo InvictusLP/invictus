@@ -5,7 +5,7 @@ use invictus_providers::http::{Client, Request, Response};
 const JSON: &[&str] = &["application/json"];
 const CSV: &[&str] = &["text/csv", "application/octet-stream", "text/xml"];
 
-fn request(url: impl Into<String>, types: &[&str], max: usize) -> Request {
+pub(super) fn request(url: impl Into<String>, types: &[&str], max: usize) -> Request {
     let mut req = Request::get(url, types);
     req.max_bytes = max;
     req
@@ -39,6 +39,30 @@ pub(super) async fn pass(
     stop: &DrainCancellation,
 ) -> Result<(), Error> {
     match kind {
+        "enrich" => {
+            if let Some(lease) = queue.claim_enrich().await? {
+                let slug: Option<String> = sqlx::query_scalar(
+                    "SELECT n.slug FROM asset.tokens t JOIN network.chains n USING(chain_no)
+                    WHERE n.caip2=$1 AND n.vm='evm' AND t.address=decode($2,'hex')",
+                )
+                .bind(lease.caip2())
+                .bind(
+                    lease
+                        .address()
+                        .strip_prefix("0x")
+                        .ok_or(Error::InvalidConfig)?,
+                )
+                .fetch_optional(&queue.pool)
+                .await?;
+                let Some(slug) = slug else {
+                    queue.retry_display(&lease).await?;
+                    return Ok(());
+                };
+                let answers = declarations::read(client, &slug, lease.address()).await;
+                queue.store_display(lease, answers).await?;
+            }
+            Ok(())
+        }
         "fx" => {
             service::fx_pass(
                 queue,

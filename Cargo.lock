@@ -2294,6 +2294,7 @@ dependencies = [
 name = "invictus-rust-worker"
 version = "0.1.0"
 dependencies = [
+ "alloy-primitives",
  "bs58",
  "invictus-providers",
  "serde",
@@ -2302,6 +2303,7 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "url",
 ]
 
 [[package]]

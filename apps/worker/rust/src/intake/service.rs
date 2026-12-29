@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 const ROLES: &[&str] = &[
     #[cfg(feature = "dispatch-executable")]
+    "enrich",
+    #[cfg(feature = "dispatch-executable")]
     "fx",
     #[cfg(feature = "dispatch-executable")]
     "sanctions",
@@ -545,7 +547,7 @@ impl Service {
                 break;
             }
             #[cfg(feature = "dispatch-executable")]
-            if matches!(kind, "fx" | "sanctions") {
+            if matches!(kind, "enrich" | "fx" | "sanctions") {
                 match providers::pass(&self.http, queue, kind, now_ms, stop).await {
                     // Provider refusals already scheduled their own retry.
                     Ok(()) | Err(Error::NotReady) => continue,

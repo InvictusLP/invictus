@@ -11,6 +11,8 @@ use crate::{Admitted, MAX_BYTES, Refusal, admit};
 
 pub mod alerts;
 pub mod attention;
+#[cfg(feature = "dispatch-executable")]
+mod declarations;
 pub mod discover;
 pub mod fees;
 mod fenced_enrich;
