@@ -34,7 +34,7 @@ import { usePoolStats } from '../hooks/use-pool';
 import { poolKeyOf } from '../model/listed';
 import { isStale, type PoolLive } from '../model/live';
 import { invertDecimal } from '../model/prices';
-import { CreatePool } from './create-pool';
+import { CreatePool } from './create-trigger';
 import { MetricsTab, TokenTab } from './pool-trading';
 import { SplitBar, StatGroup, StatRow } from './stat-row';
 
@@ -187,8 +187,8 @@ export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolP
         />
         <CreatePool
           detail={detail}
-          trigger={(open) => (
-            <Button variant="commit" size="full" onClick={open}>
+          trigger={(triggerProps) => (
+            <Button variant="commit" size="full" {...triggerProps}>
               <Plus aria-hidden />
               Create pool
             </Button>
@@ -447,7 +447,7 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
   const { explorers } = usePreferences();
   const asOf = live?.asOf ?? detail.asOf;
   // While the stream is down, a price it last sent more than a minute ago is shown as stale, with its age.
-  const old = live !== null && status !== 'live' && isStale(live.asOf, Math.floor(Date.now() / 1000), 30);
+  const old = status !== 'live' && isStale(asOf, Math.floor(Date.now() / 1000), 30);
   const aged = <T extends PoolDetail['poolPrice']>(value: T) =>
     old && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
   const price = aged(live?.price ?? detail.poolPrice);

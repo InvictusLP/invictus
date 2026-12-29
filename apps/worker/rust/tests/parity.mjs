@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { intake } from './intake.mjs';
 import { compare as migration } from './migrations.mjs';
 import { compare as portfolio } from './portfolio.mjs';
+import { compare as prices } from './prices.mjs';
 import { compare as queue } from './queue.mjs';
 import { compare as repair } from './repair.mjs';
 
@@ -34,4 +35,5 @@ await migration(cluster);
 await portfolio(cluster);
 await repair(cluster);
 await queue(cluster, binary('queue'));
+await prices(cluster, binary('prices'));
 await intake(cluster, binary('intake_postgres'));

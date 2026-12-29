@@ -22,7 +22,11 @@ export async function compare(urlOfCluster) {
       [user],
     );
     const worker = db.pool({ options: '-c role=worker' });
-    const sql = (name) => readFileSync(new URL(`../src/intake/${name}.sql`, import.meta.url), 'utf8');
+    const sql = (name) => {
+      const folder =
+        name === 'purge' ? 'queue' : ['range', 'notify', 'account', 'digest'].includes(name) ? 'alerts' : 'portfolio';
+      return readFileSync(new URL(`../src/intake/${folder}/${name}.sql`, import.meta.url), 'utf8');
+    };
     const after = '00000000-0000-0000-0000-000000000000';
     const now = Date.UTC(2027, 0, 10, 12);
     for (const name of ['ledger', 'valuation', 'range', 'account', 'digest', 'purge']) {

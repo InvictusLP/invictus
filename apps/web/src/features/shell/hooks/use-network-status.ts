@@ -10,8 +10,9 @@ const REFRESH_MS = LANES.candidate.everyMs;
  * The native prices, the cost of a swap and the RPC providers of each chain, with how long the API took to answer:
  * that round trip, measured here in the browser, is the ping of the footer. One request serves every reader of it.
  */
-export function useNetworkStatus() {
+export function useNetworkStatus(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.network(),
     queryFn: async ({ signal }) => {
       const sent = performance.now();

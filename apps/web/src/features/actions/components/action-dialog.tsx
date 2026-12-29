@@ -31,7 +31,7 @@ import {
   usePrepareOperation,
 } from '../hooks/use-operations';
 import { batchPhaseOf } from '../model/operations';
-import { limitProblem, reviewProblem } from '../model/signing';
+import { limitProblem, reviewProblem } from '../model/review';
 import { ReviewPanel } from './review-panel';
 
 type Values = Record<string, string>;

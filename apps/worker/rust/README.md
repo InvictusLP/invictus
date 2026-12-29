@@ -13,6 +13,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | outbox-dispatch | Poll and replay outbox events, park invalid rows | Dedicated SQL runner polls pending rows. PostgreSQL transactions replace the Redis epoch rebuild. |
 | enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op and guarded GeckoTerminal and Trust Wallet declarations. Solana adds Jupiter launchpad and creation time atomically. |
 | token-metadata | Chain tick reads missing ERC-20 decimals, symbol and name | Schedules per reader chain, decodes ABI and bytes32 answers and tracks failed reads. Guarded Multicall runner. |
+| token-prices | None: no TypeScript process writes prices | Prices each enabled chain from stored pool states and registered stable anchors, through `invictus-data`. Skips pools whose holdings are not known, which is every EVM tick pool today. |
 | pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Guarded Multicall runner. |
 | pool-history | Attention trim requests whole days before indexer coverage | Guarded header-verified swaps, gap planning and daily checkpoints. Optional older Codex bars are missing. They require a credentialed pair-orientation reader and shared cache reservations. |
 | candle-repair | Explicit range request replaces candles from retained swaps | SQL runner checks settlement and retention, locks and refolds. No production request producer found. |
@@ -39,7 +40,7 @@ The signer mentioned in worker documentation has no queue contract or handler.
 Build with `--features dispatch-executable`. The original `invictus-dispatch-once` remains a restricted fixture tool.
 `invictus-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
 `position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge`,
-`candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
+`candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `token-prices`, `pool-fee`, `fx` and `sanctions`.
 Startup refuses unknown roles. For a caller implementing `Cache`, warm-up, discover and
 attention-trim expose `CacheRole::pass`. Refresh uses `Endpoint::refresh`, and anti-entropy uses
 `Verifier::guarded_pass`. Run `risk::Pass::run` once for each of `goplus`, `honeypot` and `geckoterminal`.

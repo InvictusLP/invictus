@@ -1,0 +1,23 @@
+{
+  "refresh": 1,
+  "provider-refresh": 1,
+  "token-metadata": 1,
+  "pool-fee": 1,
+  "enrich": 8,
+  "pool-history": 4,
+  "candle-repair": 2,
+  "wallet-backfill": 2,
+  "operation-status": 16,
+  "anti-entropy": 1,
+  "attention-trim": 1,
+  "discover": 1,
+  "warm-up": 1,
+  "position-valuation": 1,
+  "alert-range": 1,
+  "alert-account": 1,
+  "alert-digest": 1,
+  "fx": 1,
+  "sanctions": 1,
+  "idempotency-purge": 1,
+  "outbox-dispatch": 1
+}

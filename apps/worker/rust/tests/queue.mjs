@@ -35,9 +35,19 @@ export async function compare(urlOfCluster, binary) {
       UPDATE worker_job.control SET owner='rust';
       INSERT INTO system.settings(key,value) VALUES ('worker.lease','{"ttl_ms":15000,"renew_ms":25,"drain_ms":10000}')
         ON CONFLICT(key) DO UPDATE SET value=excluded.value;
+      CREATE FUNCTION worker_job.slow_history() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        PERFORM pg_sleep(0.6);
+        NEW.finished_at := clock_timestamp();
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER slow_history BEFORE UPDATE ON worker_job.jobs FOR EACH ROW
+        WHEN (NEW.kind='pool-history' AND NEW.key LIKE '%:test:%' AND NEW.state='done')
+        EXECUTE FUNCTION worker_job.slow_history();
       CREATE TABLE worker_job.effects (key text PRIMARY KEY);
       GRANT SELECT, INSERT ON worker_job.effects TO queue_fixture_worker;`);
     const result = spawnSync(binary, ['--ignored', '--nocapture'], {
+      env: { ...process.env, RPC_BASE_PRIMARY: 'https://rpc.invalid' },
       input: JSON.stringify([name, Number(url.port), nonce]),
       stdio: ['pipe', 'inherit', 'inherit'],
       timeout: 30000,

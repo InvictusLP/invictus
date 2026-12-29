@@ -1,4 +1,6 @@
 import { createHeaderRing, getLogsWithHeaders } from '@invictus/chains';
+import { channelTiers } from '../../../../packages/chains/src/transport/channels.ts';
+import { defaultTransportSettings } from '../../../../packages/chains/src/transport/settings.ts';
 import { firstBlockAt } from '../../src/jobs/pool-history/blocks.ts';
 import { replaySwaps } from '../../src/jobs/pool-history/replay.ts';
 import { Q96, swapLog } from '../../tests/fakes/swap-log.ts';
@@ -21,6 +23,23 @@ await getLogsWithHeaders(
   },
   8,
 );
+const headers = [];
+let outstanding = 0;
+let peak = 0;
+await getLogsWithHeaders(
+  { call: async () => [logs[0], logs[1], logs[0]] },
+  'backfill',
+  { fromBlock: 7, toBlock: 8, address: [logs[0].address], topics: [logs[0].topics[0]] },
+  createHeaderRing(256),
+  async (block) => {
+    headers.push(block);
+    peak = Math.max(peak, ++outstanding);
+    await Promise.resolve();
+    outstanding--;
+    return { number: block, timestamp: block * 100, hash: logs[block - 7].blockHash };
+  },
+  2,
+);
 const { swaps } = replaySwaps({ logs, timeOf: (block) => 100 * block, decimals0: 18, decimals1: 18 });
 const header = (number) => ({ number, timestamp: number * 100 });
 const ranges = [];
@@ -37,6 +56,10 @@ fixture(
   JSON.stringify({
     logs,
     params,
+    headers,
+    peak,
+    backfill: channelTiers.backfill,
+    parallel: defaultTransportSettings.backfill.concurrency,
     ranges,
     swaps: swaps.map((s) => [s.time, s.amount0.toString(), s.amount1.toString(), s.revision.toString()]),
   }),

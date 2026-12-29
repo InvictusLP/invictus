@@ -111,6 +111,50 @@ describe('the live client after a drop', () => {
 });
 
 describe('the live client resuming a topic', () => {
+  it('waits for visibility and ignores a snapshot racing the unsubscribe', () => {
+    const w = world();
+    w.live.setVisible(false);
+    w.subscribe();
+    expect(w.connections).toHaveLength(0);
+    w.live.setVisible(true);
+    w.connections[0]?.handlers.onOpen();
+    w.live.setVisible(false);
+    w.server(0, { type: 'snapshot', revision: 3 });
+    expect(w.seen.snapshots).toEqual([]);
+    w.connections[0]?.handlers.onClose();
+    expect(w.waiting).toHaveLength(0);
+    w.live.setVisible(true);
+    expect(w.connections).toHaveLength(2);
+  });
+  it('does not reopen an abandoned topic or take messages from a dropped socket', () => {
+    const w = world();
+    const stop = w.subscribe();
+    w.connections[0]?.handlers.onOpen();
+    w.connections[0]?.handlers.onClose();
+    stop();
+    w.tick();
+    expect(w.connections).toHaveLength(1);
+    w.subscribe();
+    w.server(0, { type: 'snapshot', revision: 1 });
+    expect(w.seen.snapshots).toEqual([]);
+  });
+  it('reports a gap and a topic refusal so polling can cover missing data', () => {
+    const w = world();
+    const events: string[] = [];
+    w.live.subscribe(TOPIC, subscription, {
+      onSnapshot: () => events.push('ready'),
+      onDelta: () => events.push('tick'),
+      onPending: () => events.push('waiting'),
+    });
+    w.connections[0]?.handlers.onOpen();
+    w.server(0, { type: 'snapshot', revision: 1 });
+    w.server(0, { type: 'delta', revision: 4 });
+    w.server(0, { type: 'snapshot', revision: 6 });
+    w.server(0, { type: 'error', code: 'unknown_topic', message: 'Topic unavailable' });
+    w.server(0, { type: 'delta', revision: 7 });
+    expect(events).toEqual(['ready', 'waiting', 'ready', 'waiting']);
+  });
+
   it('asks one resync at a gap and ignores deltas until the snapshot', () => {
     const w = world();
     w.subscribe();

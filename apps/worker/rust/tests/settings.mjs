@@ -1,3 +1,4 @@
+import { JOBS } from '@invictus/schemas/internal';
 import { settingDefaults } from '../../src/settings.ts';
 import { fixture } from './fixture.mjs';
 
@@ -27,4 +28,10 @@ const keys = [
 fixture(
   new URL('./fixtures/settings.json', import.meta.url),
   JSON.stringify(Object.fromEntries(keys.map((k) => [k, settingDefaults[k]])), null, 2) + '\n',
+);
+
+fixture(
+  new URL('./fixtures/concurrency.json', import.meta.url),
+  JSON.stringify(Object.fromEntries(Object.entries(JOBS).map(([kind, job]) => [kind, job.concurrency])), null, 2) +
+    '\n',
 );
