@@ -10,8 +10,8 @@ x-hardened: &hardened
   <<: *small
   init: true
   read_only: true
-  security_opt: [no-new-privileges:true]
-  cap_drop: [ALL]
+  security_opt: !override [no-new-privileges:true]
+  cap_drop: !override [ALL]
   tmpfs: [/tmp]
 x-bootstrap: &bootstrap
   <<: *hardened
