@@ -94,7 +94,12 @@ impl Job {
         now_ms: i64,
         batch: i32,
     ) -> Result<(), Error> {
-        if !(1..=5000).contains(&batch) || !(0..=253402300799999).contains(&now_ms) {
+        let max_batch = if expected == "idempotency-purge" {
+            100_000
+        } else {
+            5_000
+        };
+        if !(1..=max_batch).contains(&batch) || !(0..=253402300799999).contains(&now_ms) {
             return Err(Error::InvalidConfig);
         }
         let tick = self.key.parse().map_err(|_| Error::InvalidConfig)?;

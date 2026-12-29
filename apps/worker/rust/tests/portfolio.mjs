@@ -26,7 +26,7 @@ try {
     const sql = (name) => readFileSync(new URL(`../src/intake/${name}.sql`, import.meta.url), 'utf8');
     const after = '00000000-0000-0000-0000-000000000000';
     const now = Date.UTC(2027, 0, 10, 12);
-    for (const name of ['ledger', 'valuation', 'range', 'account', 'digest']) {
+    for (const name of ['ledger', 'valuation', 'range', 'account', 'digest', 'purge']) {
       const file = new URL(`./${name}.mjs`, import.meta.url);
       const { compare } = await import(file);
       await compare({ db, pool, worker, sql, user, after, now });
