@@ -122,15 +122,16 @@ try {
     }
   }
   docker(['start', ids.postgres]);
-  // Inspect a fresh health result, even when a short outage did not exhaust Docker's retry count.
-  await sleep(5000);
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const health = docker(['inspect', '--format', '{{.State.Health.Status}}', ...Object.values(ids)]);
-    if (health.split(/\r?\n/).every((value) => value === 'healthy')) break;
-    if (attempt === 59) throw new Error(`Services did not recover: ${health}`);
+  // Docker keeps an old healthy result through a short outage, so ask each service itself.
+  const probe = (name) => spawnSync('docker', ['exec', ids[name], ...probeOf(name)], { stdio: 'ignore' }).status === 0;
+  const healthy = () =>
+    docker(['inspect', '--format', '{{.State.Health.Status}}', ...Object.values(ids)])
+      .split(/\r?\n/)
+      .every((value) => value === 'healthy');
+  for (let attempt = 0; !(healthy() && checked.every(probe)); attempt++) {
+    if (attempt === 60) throw new Error('Services did not recover');
     await sleep(2000);
   }
-  for (const name of checked) docker(['exec', ids[name], ...probeOf(name)]);
   await readApi();
   console.log('Rust stack recovered');
 } catch (error) {
