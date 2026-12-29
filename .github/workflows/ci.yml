@@ -304,6 +304,10 @@ jobs:
       - name: Rust API parity
         if: steps.rust_meta.outputs.has_crates == 'true'
         run: pnpm --filter @invictus/api run test:parity
+      # An alert from the Rust API to the Rust bot, and its rule muted from the chat.
+      - name: Telegram bot on the Rust API
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        run: node apps/telegram/rust/tests/linked.mjs
       - name: Rust licenses and advisories
         if: steps.rust_meta.outputs.has_crates == 'true'
         uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
