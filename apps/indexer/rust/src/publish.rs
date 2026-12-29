@@ -15,6 +15,9 @@ const INTERVALS: [&str; 11] = [
 pub type Command = Vec<String>;
 pub type Debts = BTreeMap<i64, Option<u64>>;
 pub trait Port {
+    fn enabled(&self) -> bool {
+        true
+    }
     fn pipeline(&mut self, calls: &[Command]) -> Result<Vec<Option<String>>>;
 }
 pub struct Settings<'a> {

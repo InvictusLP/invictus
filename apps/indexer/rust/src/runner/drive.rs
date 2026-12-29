@@ -20,60 +20,100 @@ pub struct Service<'a> {
 }
 pub struct Databases<'a> {
     pub work: &'a mut PgConnection,
-    pub lease: &'a mut PgConnection,
+    pub lease: &'a sqlx::PgPool,
+    pub executor: &'a tokio::runtime::Handle,
 }
 pub enum Status<'a> {
+    Standby,
+    Started,
     Processed(&'a Step, &'a AuditResult),
     Crash(&'a Error, u32),
     Halted(&'a Error),
 }
-impl Service<'_> {
-    async fn renew(
-        &self,
-        db: &mut PgConnection,
+/// Renewal runs on the process executor, even while an engine thread waits
+/// synchronously for a range. Dropping the guard cancels the renewal task.
+pub(crate) struct Renewal(tokio::task::JoinHandle<Result<()>>);
+impl Drop for Renewal {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+impl Renewal {
+    pub(crate) async fn lost(&mut self) -> Result<()> {
+        (&mut self.0)
+            .await
+            .map_err(|_| Error::Invalid("renewal stopped"))?
+    }
+    pub(crate) fn start(
+        executor: &tokio::runtime::Handle,
+        pool: &sqlx::PgPool,
+        lease: &Lease<'_>,
+        runtime: Limits,
         confirmed: Arc<AtomicU64>,
-        now: impl Fn() -> u64,
-    ) -> Result<()> {
-        let mut wait = self.runtime.lease_renew_ms;
-        let stop = u64::from(self.runtime.lease_stop_ms);
-        loop {
-            let last = confirmed.load(Ordering::Acquire);
-            let elapsed = now().checked_sub(last).ok_or("clock moved backwards")?;
-            sleep(Duration::from_millis(
-                u64::from(wait).min(stop.saturating_sub(elapsed)),
-            ))
-            .await;
-            let asked = now();
-            let remaining =
-                stop.saturating_sub(asked.checked_sub(last).ok_or("clock moved backwards")?);
-            if remaining == 0 {
-                return Err("lease expired".into());
+        now: impl Fn() -> u64 + Send + 'static,
+    ) -> Self {
+        let pool = pool.clone();
+        let (scope, holder) = (lease.scope.to_owned(), lease.holder.to_owned());
+        Self(executor.spawn(async move {
+            let lease = Lease {
+                scope: &scope,
+                holder: &holder,
+            };
+            let result = renew(&pool, lease, runtime, &confirmed, now).await;
+            confirmed.store(u64::MAX, Ordering::Release);
+            result
+        }))
+    }
+}
+async fn renew(
+    pool: &sqlx::PgPool,
+    lease: Lease<'_>,
+    runtime: Limits,
+    confirmed: &AtomicU64,
+    now: impl Fn() -> u64,
+) -> Result<()> {
+    let ttl = NonZeroU32::new(runtime.lease_ttl_ms).ok_or("invalid lease TTL")?;
+    let mut wait = runtime.lease_renew_ms;
+    let stop = u64::from(runtime.lease_stop_ms);
+    loop {
+        let last = confirmed.load(Ordering::Acquire);
+        let elapsed = now().checked_sub(last).ok_or("clock moved backwards")?;
+        sleep(Duration::from_millis(
+            u64::from(wait).min(stop.saturating_sub(elapsed)),
+        ))
+        .await;
+        let asked = now();
+        let remaining =
+            stop.saturating_sub(asked.checked_sub(last).ok_or("clock moved backwards")?);
+        if remaining == 0 {
+            return Err("lease expired".into());
+        }
+        let result = timeout(Duration::from_millis(remaining), async {
+            let mut db = pool.acquire().await?;
+            lease.renew(&mut db, ttl).await
+        })
+        .await;
+        if now().saturating_sub(last) >= stop {
+            return Err("lease expired".into());
+        }
+        match result {
+            Ok(Ok(true)) => {
+                confirmed.store(asked, Ordering::Release);
+                wait = runtime.lease_renew_ms;
             }
-            let result = timeout(
-                Duration::from_millis(remaining),
-                self.lease.renew(db, self.settings.ttl_ms),
-            )
-            .await;
-            if now().saturating_sub(last) >= stop {
-                return Err("lease expired".into());
-            }
-            match result {
-                Ok(Ok(true)) => {
-                    confirmed.store(asked, Ordering::Release);
-                    wait = self.runtime.lease_renew_ms;
-                }
-                Ok(Ok(false)) | Err(_) => return Err("lease lost".into()),
-                Ok(Err(_)) => wait = self.runtime.lease_renew_ms / 2,
-            }
+            Ok(Ok(false)) | Err(_) => return Err("lease lost".into()),
+            Ok(Err(_)) => wait = runtime.lease_renew_ms / 2,
         }
     }
+}
+impl Service<'_> {
     /// The stop future may be a signal or a virtual-clock deadline. A shutdown
     /// drains only the in-flight batch, bounded by the configured drain timeout.
     pub async fn run<E: Endpoint, A: Endpoint, P: crate::publish::Port>(
         &self,
         db: Databases<'_>,
         io: Cycle<'_, E, A, P>,
-        now: impl Fn() -> u64,
+        now: impl Fn() -> u64 + Clone + Send + 'static,
         random: impl Fn() -> f64,
         stop: impl Future<Output = ()>,
         mut report: impl FnMut(Status<'_>),
@@ -95,15 +135,27 @@ impl Service<'_> {
                     self.lease.release(db.work).await?;
                     return Ok(Phase::Draining)
                 },
-                result=Runner::start(db.work,io.live,&self.lease,self.settings,&now)=>result,
+                result=timeout(Duration::from_millis(self.runtime.lease_stop_ms.into()),
+                    Runner::start(db.work,io.live,&self.lease,self.settings,&now))=>
+                    result.unwrap_or(Err(Error::Invalid("lease acquisition stalled"))),
             };
             let error = match acquired {
                 Ok(None) => {
+                    report(Status::Standby);
                     tokio::select! {()=&mut stop=>return Ok(Phase::Draining),()=sleep(standby)=>continue}
                 }
                 Err(error) => error,
                 Ok(Some(mut runner)) => {
-                    let renew = self.renew(db.lease, runner.confirmed.clone(), &now);
+                    report(Status::Started);
+                    let mut task = Renewal::start(
+                        db.executor,
+                        db.lease,
+                        &self.lease,
+                        *self.runtime,
+                        runner.confirmed.clone(),
+                        now.clone(),
+                    );
+                    let renew = task.lost();
                     tokio::pin!(renew);
                     let mut shutdown = false;
                     let result = loop {
@@ -169,6 +221,14 @@ impl Service<'_> {
             };
             // A failed release leaves the lease to expire and must not mask the failure.
             let _release = self.lease.release(db.work).await;
+            // The process owns the pool. Return a broken connection for
+            // replacement instead of restarting against the same dead socket.
+            if matches!(
+                error,
+                Error::Database(sqlx::Error::Io(_) | sqlx::Error::Protocol(_))
+            ) {
+                return Err(error);
+            }
             let Some(delay) = supervisor.crash(self.runtime, start, now(), &random)? else {
                 report(Status::Halted(&error));
                 return Ok(Phase::Halted {

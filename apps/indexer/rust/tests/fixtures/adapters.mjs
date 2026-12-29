@@ -8,6 +8,7 @@ import { createDecoder } from '../../../src/engine/indexing/decode.ts';
 import { dispatch } from '../../../src/engine/indexing/dispatch.ts';
 import { topicsOf } from '../../../src/engine/indexing/topics.ts';
 import { buildRegistry } from '../../../src/engine/registry.ts';
+import { groups } from './events.mjs';
 
 const registry = buildRegistry(config);
 const enabled = registry.pairs.map((entry) => {
@@ -106,3 +107,7 @@ for (const { protocol, variant, chain } of config.enabled) {
 }
 const lines = rows.map((row) => JSON.stringify(row, (_k, v) => (typeof v === 'bigint' ? String(v) : v)));
 writeFileSync(new URL('adapters.txt', import.meta.url), `${lines.join('\n')}\n`);
+const events = groups().map(({ output: _output, ...row }) =>
+  JSON.stringify(row, (_k, v) => (typeof v === 'bigint' ? String(v) : v)),
+);
+writeFileSync(new URL('events.txt', import.meta.url), `${events.join('\n')}\n`);
