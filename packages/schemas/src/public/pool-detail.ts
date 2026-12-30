@@ -4,7 +4,7 @@
 import { chainIdOf, createPoolIdentity } from '@invictus/core';
 import * as z from '../builders.ts';
 import { chainSlug, count, decimal, measured, percent, units, unixSeconds, usd } from '../common.ts';
-import { figureSourcesSchema, poolSummarySchema } from './pools.ts';
+import { figureSourcesSchema, minuteWindowSchema, poolSummarySchema } from './pools.ts';
 
 /** Candle buckets. No `1w` in 0.1 (owner). A pool advertises the ones its coverage offers in `intervals`. */
 export const CANDLE_INTERVALS = ['1s', '5s', '15s', '30s', '1m', '5m', '15m', '30m', '1h', '4h', '1d'] as const;
@@ -288,6 +288,7 @@ export const poolStatsSchema = /* @__PURE__ */ z.object({
     .array(
       z.object({
         window: z.enum(STATS_WINDOWS),
+        minuteWindow: minuteWindowSchema.optional(),
         priceChangePercent: percent,
         swaps: measured(z.object({ total: count, buys: count })),
         volumeUsd: usd,

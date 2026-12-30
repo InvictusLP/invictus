@@ -655,6 +655,7 @@ async fn reorg() {
     assert_eq!(w.depth().await, unavailable());
     w.step(&mut runner).await.unwrap();
     assert_eq!(w.swaps().await, expected(5));
+    assert!(w.count("market.swap_minutes").await > 0);
     // Now every block that held one of its events is gone.
     {
         let mut chain = w.chain.borrow_mut();
@@ -669,6 +670,7 @@ async fn reorg() {
     for table in [
         "market.pools",
         "market.swaps",
+        "market.swap_minutes",
         "market.pool_state",
         "market.pool_depth",
         "market.candles_ltf",

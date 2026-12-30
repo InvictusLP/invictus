@@ -41,6 +41,14 @@ impl Intake {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
+        let advanced: bool = sqlx::query_scalar(include_str!("supply_page.sql"))
+            .bind(chain)
+            .bind(batch)
+            .fetch_one(&mut *tx)
+            .await?;
+        if advanced {
+            self.track_claim("token-prices", None)?;
+        }
         let ids: Vec<i64> = sqlx::query_scalar(
             "SELECT pool_id FROM market.pool_due WHERE chain_no=$1 AND card_at<=now()
             ORDER BY card_at,pool_id LIMIT $2 FOR UPDATE SKIP LOCKED",
@@ -50,6 +58,7 @@ impl Intake {
         .fetch_all(&mut *tx)
         .await?;
         if ids.is_empty() {
+            tx.commit().await?;
             return Ok(());
         }
         sqlx::query(include_str!("cards.sql"))
@@ -57,15 +66,15 @@ impl Intake {
             .execute(&mut *tx)
             .await?;
         let changes:Vec<(Option<String>,Option<String>)>=sqlx::query_as("WITH members AS (
-          SELECT c.pool_id,jsonb_build_object('protocols',jsonb_build_array(p.slug),'variants',jsonb_build_array(v.slug),
+          SELECT c.pool_id,CASE WHEN s.valid_until>now() THEN s.valid_until END AS expires,jsonb_build_object('protocols',jsonb_build_array(p.slug),'variants',jsonb_build_array(v.slug),
             'launchpads',jsonb_build_array(l.slug),'hooked',c.has_hook,'tags',c.tags) AS membership
-          FROM market.pool_cards c JOIN dex.protocols p USING(protocol_id) JOIN dex.variants v USING(variant_id)
+          FROM market.pool_cards c LEFT JOIN asset.supply_due s ON s.token_id=c.base_token_id JOIN dex.protocols p USING(protocol_id) JOIN dex.variants v USING(variant_id)
           LEFT JOIN asset.launchpads l USING(launchpad_id) WHERE c.pool_id=ANY($1)
         ), changed AS MATERIALIZED (
-          SELECT q.pool_id,q.membership AS old,m.membership AS new
+          SELECT q.pool_id,q.membership AS old,m.membership AS new,m.expires
           FROM market.pool_due q LEFT JOIN members m USING(pool_id) WHERE q.pool_id=ANY($1)
         )
-        UPDATE market.pool_due q SET membership=c.new,card_at=NULL FROM changed c WHERE q.pool_id=c.pool_id
+        UPDATE market.pool_due q SET membership=c.new,card_at=c.expires FROM changed c WHERE q.pool_id=c.pool_id
         RETURNING c.old::text,c.new::text").bind(&ids).fetch_all(&mut *tx).await?;
         let mut deltas = vec![];
         for (old, new) in changes {

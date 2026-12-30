@@ -865,6 +865,8 @@ describe('stored settings', () => {
         'INSERT INTO system.settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2',
         [key, JSON.stringify(value)],
       );
+    // The supply sample runs out too.
+    await owner.query('UPDATE asset.supply_snapshots SET valid_until = now()');
     await Promise.all([rust.stop(), app.close()]);
     await start();
   });

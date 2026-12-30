@@ -1,7 +1,9 @@
 import { WINDOWS } from '@invictus/data';
 import { type PoolStats, STATS_WINDOWS, type StatsWindow } from '@invictus/schemas';
 import { type Ctx, handler } from '../../http/bind.ts';
+import { WINDOW_TIMES } from '../../reads/discover.ts';
 import { type Freshness, figure, missing } from '../../reads/figure.ts';
+import { minuteWindow } from '../../reads/pool-card.ts';
 import { findPool } from '../../reads/pool-path.ts';
 
 /** The stored window each statistics window is read from, and its length in seconds. */
@@ -10,8 +12,8 @@ const STORED = { '5m': '5m', '1h': '1h', '24h': '1d' } as const satisfies Record
 const WINDOW_ROWS = `
 SELECT timeframe, price_change_pct::text AS price_change_pct, volume_usd::text AS volume_usd, swaps, buys,
        net_flow_usd::text AS net_flow_usd, volatility_pct::text AS volatility_pct,
-       active_tvl_usd::text AS active_tvl_usd, traders_low, traders_high, extract(epoch FROM as_of)::bigint AS as_of
-FROM market.pool_windows
+       active_tvl_usd::text AS active_tvl_usd, traders_low, traders_high, ${WINDOW_TIMES}
+FROM market.pool_windows w
 WHERE pool_id = $1 AND timeframe = ANY($2::text[])`;
 
 type WindowRow = {
@@ -25,7 +27,8 @@ type WindowRow = {
   active_tvl_usd: string | null;
   traders_low: number | null;
   traders_high: number | null;
-  as_of: string;
+  window_as_of: string;
+  window_start: string | null;
 };
 
 /**
@@ -47,9 +50,10 @@ function poolStats(rows: readonly WindowRow[], createdAt: number | null, fresh: 
     const row = byFrame.get(frame);
     if (tooYoung(frame)) return { window, ...unavailable('the pool is younger than the window') };
     if (!row) return { window, ...unavailable('no figures stored for this window') };
-    const at = row.as_of;
+    const at = row.window_as_of;
     return {
       window,
+      ...minuteWindow(row),
       priceChangePercent: figure(row.price_change_pct, at, 'no price change stored', fresh),
       swaps: figure(
         row.swaps !== null && row.buys !== null ? { total: row.swaps, buys: row.buys } : null,
@@ -65,15 +69,15 @@ function poolStats(rows: readonly WindowRow[], createdAt: number | null, fresh: 
   const reason = tooYoung('1d') ? 'the pool is younger than a day' : 'no figures stored for the last day';
   return {
     windows,
-    volatilityPercent: figure(day?.volatility_pct ?? null, day?.as_of ?? null, reason, fresh),
-    activeTvlUsd: figure(day?.active_tvl_usd ?? null, day?.as_of ?? null, reason, fresh),
+    volatilityPercent: figure(day?.volatility_pct ?? null, day?.window_as_of ?? null, reason, fresh),
+    activeTvlUsd: figure(day?.active_tvl_usd ?? null, day?.window_as_of ?? null, reason, fresh),
     traders24h: figure(
       day?.traders_low != null && day.traders_high != null ? { low: day.traders_low, high: day.traders_high } : null,
-      day?.as_of ?? null,
+      day?.window_as_of ?? null,
       day ? 'the source does not say who swapped' : reason,
       fresh,
     ),
-    asOf: rows.length > 0 ? Math.min(...rows.map((row) => Number(row.as_of))) : fresh.now,
+    asOf: rows.length > 0 ? Math.min(...rows.map((row) => Number(row.window_as_of))) : fresh.now,
   };
 }
 

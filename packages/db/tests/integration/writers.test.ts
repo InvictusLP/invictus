@@ -47,6 +47,7 @@ const WRITERS: Record<string, Role[]> = {
   'asset.fiat_rates': ['worker'],
   'asset.supply_exclusions': ['console'],
   'asset.supply_reviews': ['console'],
+  'asset.supply_due': ['worker'],
   'asset.supply_snapshots': ['worker'],
   'market.pairs': ['indexer', 'worker'], // worker; the indexer inserts a new pool's provisional pair, never updates
   'market.orientation_changes': ['worker'],
@@ -69,6 +70,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.position_bins': ['indexer'],
   'market.limit_orders': ['indexer'],
   'market.limit_order_levels': ['indexer'],
+  'market.swap_minutes': ['indexer'],
   'market.swaps': ['indexer'],
   'market.position_events': ['indexer'],
   'market.candles_ltf': ['indexer', 'worker'], // the worker only repairs a range

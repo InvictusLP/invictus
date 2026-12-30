@@ -56,11 +56,15 @@ export const CARD_JOINS = `
   LEFT JOIN dex.hooks h ON h.hook_id = p.hook_id
   LEFT JOIN asset.launchpads l ON l.launchpad_id = c.launchpad_id`;
 
+export const WINDOW_TIMES = `
+  floor(extract(epoch FROM w.as_of))::bigint AS window_as_of,
+  extract(epoch FROM (w.sources->>'starts_at')::timestamptz)::bigint AS window_start`;
+
 export const WINDOW_COLUMNS = `
   w.price_change_pct::text AS price_change_pct, w.volume_usd::text AS volume_usd,
   w.volume_prev_usd::text AS volume_prev_usd, w.fees_usd::text AS fees_usd, w.fees_prev_usd::text AS fees_prev_usd,
   w.tvl_usd::text AS window_tvl_usd, w.tvl_prev_usd::text AS tvl_prev_usd, w.fee_apr::text AS fee_apr,
-  w.fee_apr_prev::text AS fee_apr_prev, w.trend::text[] AS trend, extract(epoch FROM w.as_of)::bigint AS window_as_of`;
+  w.fee_apr_prev::text AS fee_apr_prev, w.trend::text[] AS trend, ${WINDOW_TIMES}`;
 
 /**
  * The page query by keyset (A36): rows after the cursor in `(figure, pool_id)` order with missing figures last, and

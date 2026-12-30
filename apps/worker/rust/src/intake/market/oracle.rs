@@ -139,7 +139,12 @@ mod tests {
                 && db.starts_with("t_")
                 && db[2..].bytes().all(|b| b.is_ascii_hexdigit())
         );
-        let role = "directory_worker";
+        let supply = std::env::var("DIRECTORY_STEP").as_deref() == Ok("supply");
+        let role = if supply {
+            "price_fixture_worker"
+        } else {
+            "directory_worker"
+        };
         let pool = PgPoolOptions::new()
             .max_connections(3)
             .acquire_timeout(Duration::from_secs(3))
@@ -156,6 +161,11 @@ mod tests {
             .await
             .unwrap();
         let queue = Intake::new(pool.clone(), &db, role, "worker").unwrap();
+        if supply {
+            market::supply::check_card(&queue).await;
+            pool.close().await;
+            return;
+        }
         if std::env::var("DIRECTORY_STEP").as_deref() == Ok("listen") {
             assert!(multicall::Endpoint::configured().unwrap().is_empty());
             let stop = std::sync::Arc::new(DrainCancellation::new());
