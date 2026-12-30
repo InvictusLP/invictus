@@ -87,16 +87,18 @@ export function ChartMarks({
         );
       })}
       {orders.map((order) => {
-        const y = clamp(map.y(order.price));
+        const y = map.y(order.price);
+        if (y < 0 || y > scale.height) return null;
         const buy = order.side === 'buy';
         return (
           <div key={order.id} className="absolute inset-x-0 top-(--top)" style={{ '--top': `${y}px` } as CSSProperties}>
             <div className={cn('border-t border-dashed', buy ? 'border-order-buy/80' : 'border-order-sell/80')} />
             <span
               className={cn(
-                'num -translate-y-1/2 absolute top-0 right-19 flex h-5 items-center whitespace-nowrap rounded-full px-2 font-semibold text-caps',
+                'num -translate-y-1/2 absolute top-(--offset) right-19 flex h-5 items-center whitespace-nowrap rounded-full px-2 font-semibold text-caps',
                 buy ? 'bg-order-buy text-ink' : 'bg-order-sell text-ink',
               )}
+              style={{ '--offset': `${clamp(y) - y}px` } as CSSProperties}
             >
               {buy ? 'Buy' : 'Sell'}
               {/* The amount only where the chart has room for it: not on a phone. */}

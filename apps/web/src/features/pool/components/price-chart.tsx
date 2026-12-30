@@ -377,8 +377,7 @@ export function PriceChart({
   }, [usd]);
 
   // While a handle is held the scale stays as it was, so the price under the pointer does not slide away with it.
-  // The user's open positions and orders are kept in view as well, so a range far from the price is not off screen.
-  const held = [...positions.flatMap((item) => [item.low, item.high]), ...orders.map((item) => item.price)];
+  const held = positions.flatMap((item) => [item.low, item.high]);
   const heldLow = held.length ? Math.min(...held) : 0;
   const heldHigh = held.length ? Math.max(...held) : 0;
   useEffect(() => {

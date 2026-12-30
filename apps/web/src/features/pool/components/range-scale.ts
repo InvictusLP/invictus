@@ -2,8 +2,7 @@ import type { NativeIndicator, NativeIndicatorContext, NativeIndicatorDescriptor
 
 /** The type of the chart's native indicator that keeps the prices of the range being chosen in view. */
 export const RANGE_SCALE = 'invictus-range-scale';
-/** The prices it holds: the two edges of the range being chosen, then the lowest and highest of the user's open
- * positions and orders in the pool (they are kept on screen too). */
+/** The two edges of the range being chosen, then the lowest and highest of the user's open positions. */
 const MOST = 4;
 
 /**

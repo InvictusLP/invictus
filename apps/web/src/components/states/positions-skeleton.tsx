@@ -73,81 +73,106 @@ export function PositionsSkeleton() {
   );
 }
 
-export function PoolPositionsSkeleton({ mobile = false }: { mobile?: boolean }) {
+function PoolValue({ withApr = false }: { withApr?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-wrap gap-x-2">
+        <Skeleton className="h-lh w-14" />
+        <Skeleton className={`h-lh text-meta ${withApr ? 'w-16' : 'w-10'}`} />
+      </div>
+      <Skeleton className="h-0.75 w-full" />
+      <div className="flex flex-wrap justify-between gap-x-2 text-meta">
+        <Skeleton className="h-lh w-20" />
+        <Skeleton className="h-lh w-20" />
+      </div>
+    </div>
+  );
+}
+
+export function PoolPositionsSkeleton({
+  mobile = false,
+  fullRange = false,
+}: {
+  mobile?: boolean;
+  fullRange?: boolean;
+}) {
   return mobile ? (
     <div aria-hidden className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {ROWS.slice(0, 2).map((row) => (
         <div key={row} className="flex flex-col gap-4 rounded-panel bg-panel p-4 inset-ring inset-ring-line">
           <div className="flex justify-between">
-            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-5 w-24" />
             <Skeleton className="h-4 w-20" />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1">
-              <span className="text-fg-dim text-meta">Position value</span>
-              <Skeleton className="h-5 w-28" />
-              <Skeleton className="mt-1 h-0.75 w-full" />
-              <Skeleton className="mt-1 h-4 w-full" />
-            </div>
-            <div className="flex flex-col items-end gap-1">
-              <span className="text-fg-dim text-meta">Unclaimed fees</span>
-              <Skeleton className="h-5 w-20" />
-              <Skeleton className="mt-1 h-0.75 w-full" />
-              <Skeleton className="mt-1 h-4 w-full" />
-            </div>
+            {['Value', 'Unclaimed fees'].map((label) => (
+              <div key={label} className="flex min-w-0 flex-col gap-1 last:text-right">
+                <span className="text-fg-dim text-meta">{label}</span>
+                <PoolValue withApr={fullRange && label === 'Unclaimed fees'} />
+              </div>
+            ))}
           </div>
           <div className="flex h-12 flex-col gap-2">
             <Skeleton className="h-7 w-full" />
             <Skeleton className="h-3 w-full" />
           </div>
+          <div className="flex items-center justify-between gap-3 text-fg-dim text-meta">
+            Shape
+            <div className="flex w-36 flex-col items-end gap-1.5">
+              {fullRange ? null : <Skeleton className="h-6 w-full" />}
+              <Skeleton className="h-lh w-14" />
+            </div>
+          </div>
         </div>
       ))}
     </div>
   ) : (
-    <table aria-hidden className="w-full min-w-240 table-fixed border-collapse">
+    <table aria-hidden className="w-full table-fixed border-collapse">
       <thead>
         <tr>
-          {['Status', 'Liquidity', 'Value', 'Fees', 'Manage'].map((label) => (
+          {['Range', 'Value', 'Fees'].map((label) => (
             <th
               key={label}
-              className={`sticky top-0 h-9 border-line-soft border-b bg-panel px-4 text-left font-normal text-fg-dim text-meta ${label === 'Status' ? 'w-36' : label === 'Manage' ? 'w-52 text-right' : label === 'Liquidity' ? 'w-64' : ''}`}
+              className="sticky top-0 h-9 border-line-soft border-b bg-panel px-3 text-left font-normal text-fg-dim text-meta"
             >
-              {label}
+              <div className="flex items-center justify-between gap-2">
+                {label}
+                {label === 'Fees' ? <Skeleton className="h-6 w-18" /> : null}
+              </div>
             </th>
           ))}
         </tr>
       </thead>
-      <tbody>
-        {ROWS.slice(0, 3).map((row) => (
-          <tr key={row}>
-            <td className="px-4 py-4">
-              <Skeleton className="h-6 w-24" />
+      {ROWS.slice(0, 3).map((row) => (
+        <tbody key={row} className="border-line-soft border-b last:border-b-0">
+          <tr>
+            <td colSpan={3} className="px-3 pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-5 w-24" />
+                <div className="flex gap-1.5">
+                  {fullRange ? null : <Skeleton className="size-9" circle />}
+                  {['add', 'claim', 'close', 'alert'].map((action) => (
+                    <Skeleton key={action} className="size-9" circle />
+                  ))}
+                </div>
+              </div>
             </td>
-            <td className="px-4 py-4">
+          </tr>
+          <tr>
+            <td className="px-3 pt-4 pb-3 align-top">
               <div className="flex h-12 flex-col justify-between">
                 <Skeleton className="h-7 w-full" />
                 <Skeleton className="h-3 w-full" />
               </div>
             </td>
             {['value', 'fees'].map((area) => (
-              <td key={area} className="px-4 py-4">
-                <div className="flex flex-col gap-2">
-                  <Skeleton className="h-5 w-24" />
-                  <Skeleton className="h-0.75 w-full" />
-                  <Skeleton className="h-4 w-full" />
-                </div>
+              <td key={area} className="px-3 pt-4 pb-3 align-top">
+                <PoolValue withApr={fullRange && area === 'fees'} />
               </td>
             ))}
-            <td className="px-4 py-4">
-              <div className="flex justify-end gap-1.5">
-                {['rebalance', 'add', 'claim', 'close'].map((action) => (
-                  <Skeleton key={action} className="size-9" />
-                ))}
-              </div>
-            </td>
           </tr>
-        ))}
-      </tbody>
+        </tbody>
+      ))}
     </table>
   );
 }
