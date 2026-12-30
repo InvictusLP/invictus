@@ -119,7 +119,12 @@ function RowSubject({ row }: { row: ResultRow }) {
   );
 }
 
-const columnsOf = (group: Group, total: Total | undefined, asOf: number): Column<ResultRow>[] => [
+const columnsOf = (
+  group: Group,
+  total: Total | undefined,
+  asOf: number,
+  onShare: (open: boolean) => void,
+): Column<ResultRow>[] => [
   { id: 'subject', label: HEADING[group], cell: (row) => <RowSubject row={row} />, total: 'Total' },
   {
     id: 'capital',
@@ -183,16 +188,20 @@ const columnsOf = (group: Group, total: Total | undefined, asOf: number): Column
   {
     id: 'share',
     label: '',
-    cell: (row) => <RowShare row={row} asOf={asOf} />,
+    cell: (row) => <RowShare row={row} asOf={asOf} onOpen={onShare} />,
   },
 ];
 
 /** The share button of a row. A position's price is read only once its card is opened, for the replay. */
-export function RowShare({ row, asOf }: { row: ResultRow; asOf: number }) {
+export function RowShare({ row, asOf, onOpen }: { row: ResultRow; asOf: number; onOpen?: (open: boolean) => void }) {
   const money = useMoney();
   const [open, setOpen] = useState(false);
+  const change = (next: boolean) => {
+    setOpen(next);
+    onOpen?.(next);
+  };
   const replay = usePositionReplay(open && row.subject.kind === 'position' ? row.subject.id : null);
-  return <ShareCard compact content={rowCard(row, asOf, money, replay.data)} onOpenChange={setOpen} />;
+  return <ShareCard compact content={rowCard(row, asOf, money, replay.data)} onOpenChange={change} />;
 }
 
 type ResultTableProps = { group: Group; rows: readonly ResultRow[]; total?: Total; asOf: number };
@@ -203,14 +212,17 @@ type ResultTableProps = { group: Group; rows: readonly ResultRow[]; total?: Tota
  * added up here.
  */
 export function ResultTable({ group, rows, total, asOf }: ResultTableProps) {
+  // An open card keeps its choices when the phone is turned: the rows change their layout after it is closed.
+  const [sharing, setSharing] = useState(false);
   if (rows.length === 0) return <p className="py-10 text-center text-fg-soft text-meta">No closed positions</p>;
   return (
     <SimpleTable
       aria-label={`History by ${group}`}
-      columns={columnsOf(group, total, asOf)}
+      columns={columnsOf(group, total, asOf, setSharing)}
       rows={rows}
       rowKey={(row) => row.key}
       total={total !== undefined}
+      hold={sharing}
     />
   );
 }

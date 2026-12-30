@@ -169,26 +169,26 @@ export function PortfolioCalendarSkeleton() {
         <Skeleton className="h-9 w-36" />
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
-        <div className="flex min-h-0 min-w-200 flex-1 flex-col">
-          <div className="grid h-10 shrink-0 grid-cols-7 items-center gap-1.5 px-5">
+        <div className="flex min-h-0 flex-1 md:min-w-200 flex-col">
+          <div className="grid h-10 shrink-0 grid-cols-7 items-center gap-1 px-2 max-md:text-center md:gap-1.5 md:px-5">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
               <span key={day} className="text-fg-dim text-meta">
                 {day}
               </span>
             ))}
           </div>
-          <div className="grid flex-1 auto-rows-fr grid-cols-7 gap-1.5 px-5 pb-5">
+          <div className="grid flex-1 auto-rows-fr grid-cols-7 gap-1 px-2 pb-2 md:gap-1.5 md:px-5 md:pb-5">
             {placesOf(shown).map(({ key, day }) =>
               day === null ? (
                 <div key={key} />
               ) : (
                 <div
                   key={key}
-                  className="flex min-h-24 min-w-0 flex-col justify-between rounded-control p-3 inset-ring inset-ring-line-soft"
+                  className="flex min-h-14 min-w-0 flex-col items-center justify-between rounded-control px-0.5 py-1.5 inset-ring inset-ring-line-soft md:min-h-24 md:items-start md:p-3"
                 >
                   <Skeleton className="h-3 w-5" />
-                  <Skeleton className="h-5 w-16" />
-                  <Skeleton className="h-3 w-12" />
+                  <Skeleton className="h-3 w-8 md:h-5 md:w-16" />
+                  <Skeleton className="hidden h-3 w-12 md:block" />
                 </div>
               ),
             )}

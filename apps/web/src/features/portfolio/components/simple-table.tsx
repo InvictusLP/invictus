@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useMediaQuery } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { usePreferences } from '@/providers/preferences';
@@ -25,6 +25,8 @@ type SimpleTableProps<T> = {
   total?: boolean;
   /** Classes of one row, for a row marked apart: the user's own, or the last of a group. */
   rowClassName?: (row: T) => string | undefined;
+  /** Keeps the layout it has while the screen is turned, such as while a dialog of a row is open. */
+  hold?: boolean;
 };
 
 // A last column with no name holds only a button, and is as narrow as it. A table of three columns fits a phone.
@@ -34,7 +36,7 @@ const cellOf = (columns: readonly { label: string }[]) => (index: number) => {
 };
 
 /** A table too wide for a phone, as a list there: the name and its figure on one line, the other figures under it. */
-function Stacked<T>({ columns, rows, rowKey, total, rowClassName, ...props }: SimpleTableProps<T>) {
+function Stacked<T>({ columns, rows, rowKey, total, rowClassName, hold: _, ...props }: SimpleTableProps<T>) {
   const [name, ...figures] = columns;
   const lead = figures.find((column) => column.lead);
   const action = figures.find((column) => column.label === '');
@@ -89,9 +91,11 @@ function Stacked<T>({ columns, rows, rowKey, total, rowClassName, ...props }: Si
  * three columns is a list (`Stacked`), so no figure is off the screen.
  */
 export function SimpleTable<T>(table: SimpleTableProps<T>) {
-  const { columns, rows, rowKey, total = false, rowClassName, ...props } = table;
+  const { columns, rows, rowKey, total = false, rowClassName, hold = false, ...props } = table;
   const { density } = usePreferences();
-  const phone = !useMediaQuery('(width >= 700px)');
+  const narrow = !useMediaQuery('(width >= 700px)');
+  const [phone, setPhone] = useState(narrow);
+  if (!hold && phone !== narrow) setPhone(narrow);
   const cell = cellOf(columns);
   if (phone && columns.length > 3) return <Stacked {...table} />;
   return (

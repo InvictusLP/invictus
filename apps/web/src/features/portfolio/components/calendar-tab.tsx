@@ -43,7 +43,8 @@ const longDay = (day: string) =>
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`));
 
-const TILE = '@container flex min-h-24 min-w-0 flex-col justify-between rounded-control p-3 text-left inset-ring';
+const TILE =
+  '@container flex min-h-14 min-w-0 flex-col justify-between rounded-control px-0.5 py-1.5 text-center inset-ring md:min-h-24 md:p-3 md:text-left';
 // How strongly a day is tinted, by the size of its result against the largest of the month: three steps.
 const GAIN = [
   'bg-bull/8 inset-ring-bull/20',
@@ -68,12 +69,22 @@ function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
   const result = isExact(entry?.result) ? entry.result.value : null;
   const active = result !== null && result.closed > 0;
   const head = (
-    <span className="flex items-center justify-between gap-1">
-      <span className={cn('num font-semibold text-meta', active ? 'text-white' : 'text-fg-dim')}>
+    <span className="flex items-center justify-center gap-1 md:justify-between">
+      {/* Today is the user's own day: the red tint of "You" on Rewards, on a phone on the date itself. */}
+      <span
+        className={cn(
+          'num font-semibold text-meta',
+          active ? 'text-white' : 'text-fg-dim',
+          today && 'max-md:rounded-tag max-md:bg-accent/15 max-md:px-1.5 max-md:text-accent-hi',
+        )}
+      >
         {Number(day.slice(8))}
       </span>
-      {/* Today is the user's own day: the red tint of "You" on Rewards. */}
-      {today ? <Tag tone="own">Today</Tag> : null}
+      {today ? (
+        <Tag tone="own" className="max-md:sr-only">
+          Today
+        </Tag>
+      ) : null}
     </span>
   );
   if (!active) {
@@ -81,7 +92,20 @@ function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
     const tile = (
       <div className={cn(TILE, 'inset-ring-line-soft', !entry && 'opacity-45')}>
         {head}
-        <span className="truncate text-fg-dim text-meta">{unvalued ? 'Not valued' : entry ? '—' : ''}</span>
+        <span className="text-fg-dim text-meta md:truncate">
+          {unvalued ? (
+            <>
+              <span className="max-md:sr-only">Not valued</span>
+              <span aria-hidden className="md:hidden">
+                N/A
+              </span>
+            </>
+          ) : entry ? (
+            '—'
+          ) : (
+            ''
+          )}
+        </span>
         <span />
       </div>
     );
@@ -98,7 +122,7 @@ function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Open ${[longDay(day), ...(hidden || !amount ? [] : [amount]), closed].join(', ')}`}
+      aria-label={`Open ${[longDay(day), ...(today ? ['today'] : []), ...(hidden || !amount ? [] : [amount]), closed].join(', ')}`}
       className={cn(
         TILE,
         'cursor-pointer transition duration-200 ease-ui hover:brightness-125',
@@ -108,8 +132,10 @@ function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
       {head}
       {/* The result shrinks with its tile, so the longest amount, ten signs such as `-Rp10,3 jt`, still fits a
           narrow one; it never grows past the size of a pair. */}
-      <Result value={result.realizedUsd} className="block truncate text-pair-fit" />
-      <span className="num flex items-center gap-1 text-caps text-fg-soft">
+      <Result value={result.realizedUsd} className="hidden truncate text-pair-fit md:block" />
+      {/* On a phone a day holds the result in short, with its sign; the day opens with all of it. */}
+      <Result short value={result.realizedUsd} className="text-caps md:hidden" />
+      <span className="num hidden items-center gap-1 text-caps text-fg-soft md:flex">
         <Layers aria-hidden className="size-3" />
         {result.closed}
       </span>
@@ -272,15 +298,15 @@ function Month({ data, onMonth }: { data: PortfolioCalendar; onMonth: (month: st
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
-          <div className="flex min-h-0 min-w-200 flex-1 flex-col">
-            <div className="grid h-10 shrink-0 grid-cols-7 items-center gap-1.5 px-5">
+          <div className="flex min-h-0 flex-1 md:min-w-200 flex-col">
+            <div className="grid h-10 shrink-0 grid-cols-7 items-center gap-1 px-2 max-md:text-center md:gap-1.5 md:px-5">
               {WEEKDAYS.map((name, index) => (
                 <span key={name} className={cn('text-meta', index > 4 ? 'text-fg-faint' : 'text-fg-dim')}>
                   {name}
                 </span>
               ))}
             </div>
-            <div className="grid flex-1 auto-rows-fr grid-cols-7 gap-1.5 px-5 pb-5">
+            <div className="grid flex-1 auto-rows-fr grid-cols-7 gap-1 px-2 pb-2 md:gap-1.5 md:px-5 md:pb-5">
               {placesOf(data.month).map((place) =>
                 place.day === null ? (
                   <div key={place.key} />

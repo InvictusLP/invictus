@@ -99,6 +99,9 @@ it('names a day by its date, its result and how many positions closed', () => {
   const html = show(<CalendarTab />);
   expect(html).toMatch(/aria-label="Open Thursday, Oct 1, 2026, [+-]\$[\d.,KM]+, \d+ positions?"/);
   expect(html.match(/aria-label="Open /g)?.length).toBeGreaterThan(1);
+  // Today is said, and a phone has each result in short, with its sign.
+  expect(html).toMatch(/aria-label="Open [^"]+, today, /);
+  expect(html).toMatch(/class="[^"]*md:hidden[^"]*">[+-]\d/);
 });
 
 it('offers a new wallet where the chain has none, so the view is never a dead end', () => {
