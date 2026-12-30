@@ -37,6 +37,10 @@
       "topics": [["0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67"]]
     }
   ],
+  "headers": [7, 8],
+  "peak": 2,
+  "backfill": ["primary", "secondary"],
+  "parallel": 4,
   "ranges": [
     { "at": 0, "first": 0, "trace": [5, 2, 1, 0] },
     { "at": 1, "first": 1, "trace": [5, 2, 1, 0] },

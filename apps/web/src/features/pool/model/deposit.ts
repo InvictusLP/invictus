@@ -3,7 +3,7 @@
 // on one side of the price, where it takes one token only. Every figure here is a display figure in floating point:
 // the API's quote decides the exact amounts, and what is sent is its decimal strings.
 
-import { BIN_WARNING, type ZapStrategy } from '@invictus/schemas';
+import { BIN_WARNING, type Depth, type PoolDetail, type ZapStrategy } from '@invictus/schemas';
 
 /** Which tokens a range takes at this price: the quote token below it, the base token above it, or both. */
 export type Side = 'down' | 'up' | 'both';
@@ -12,6 +12,14 @@ export type Amounts = { base: string; quote: string };
 
 /** How a grid places the edges of a range: bins of a step from a fixed origin, or free prices (rounded when sent). */
 export type Grid = { kind: 'bins'; origin: number; step: number } | { kind: 'ticks' } | { kind: 'none' };
+
+/** How the pool's grid places a range: its bins from their origin, free prices on ticks, or nothing to place. */
+export const gridOf = (depth: Depth, spacing: PoolDetail['pool']['spacing']): Grid =>
+  depth.grid === 'bins' && spacing?.kind === 'bin-step' && depth.bins[0]
+    ? { kind: 'bins', origin: Number(depth.bins[0].low), step: spacing.value / 10_000 }
+    : depth.grid === 'ticks'
+      ? { kind: 'ticks' }
+      : { kind: 'none' };
 
 export const sideOf = (range: PriceRange, price: number): Side =>
   range.high <= price ? 'down' : range.low >= price ? 'up' : 'both';

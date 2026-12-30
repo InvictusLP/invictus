@@ -20,10 +20,15 @@ pub enum Failure {
 }
 type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
-mod config;
+#[cfg(feature = "live-store")]
+pub(crate) mod budget;
+pub(crate) mod config;
+mod range;
 mod verify;
 pub use config::{Plan, plan};
 pub use verify::Limits;
+#[cfg(feature = "live-store")]
+pub(crate) use verify::{Call, address, ask};
 pub trait Endpoint {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value>;
     fn checked<T>(
@@ -48,6 +53,7 @@ pub trait Endpoint {
     }
 }
 pub struct Source<E> {
+    sparse: bool,
     endpoints: Vec<E>,
     topics: BTreeSet<Hash>,
     bits: Vec<[usize; 3]>,
@@ -141,8 +147,8 @@ fn request<E: Endpoint, T>(
 }
 fn parse_logs(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Vec<Log>> {
     let items = v.as_array().ok_or(Invalid)?;
-    if items.len() > 50000 {
-        return Err(Invalid);
+    if items.len() >= 10_000 {
+        return Err(TooLarge);
     }
     items
         .iter()
@@ -158,10 +164,13 @@ fn log(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Log> {
         .get(usize::try_from(offset).map_err(|_| Invalid)?)
         .ok_or(Invalid)?
         .header;
+    decode(v, topics, h.block, h.time_ms)
+}
+fn decode(v: &Value, topics: &BTreeSet<Hash>, block: Block, time_ms: u64) -> Result<Log> {
     let entries = v["topics"].as_array().ok_or(Invalid)?;
     if !(1..=4).contains(&entries.len())
-        || bytes::<32>(&v["blockHash"])? != h.block.hash
-        || v["removed"] == true
+        || bytes::<32>(&v["blockHash"])? != block.hash
+        || v.get("removed").is_some_and(|v| v != false)
     {
         return Err(Invalid);
     }
@@ -181,9 +190,9 @@ fn log(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Log> {
         topics: values,
         data: hex::decode(data).map_err(|_| Invalid)?,
         at: Position {
-            height,
-            block_hash: h.block.hash,
-            time_ms: h.time_ms,
+            height: block.height,
+            block_hash: block.hash,
+            time_ms,
             tx: bytes(&v["transactionHash"])?,
             index: quantity(&v["logIndex"])?.try_into().map_err(|_| Invalid)?,
             tx_index: quantity(&v["transactionIndex"])?
@@ -210,6 +219,7 @@ impl<E: Endpoint> Source<E> {
             })
             .collect();
         Ok(Self {
+            sparse: false,
             endpoints,
             topics,
             bits,
@@ -328,13 +338,32 @@ impl<E: Endpoint> Source<E> {
             return Err(Invalid);
         }
         self.forget_from(range.from);
+        if self.sparse {
+            let tip = self.block(Some(range.to))?;
+            let result = self.range_logs(range, tip, None);
+            if matches!(result, Err(TooLarge)) {
+                self.span.observed(true, 0);
+            }
+            return result.map(|(logs, _)| logs);
+        }
         let headers = self.headers(range.from, range.to)?;
         let mut logs = vec![];
         self.logs(&headers, &mut logs)?;
         Ok(logs)
     }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn time_ms(&self, tip: Block) -> Option<u64> {
+        self.ring
+            .get(&tip.height)
+            .filter(|b| b.header.block == tip)
+            .map(|b| b.header.time_ms)
+    }
     pub fn last_head(&self) -> Option<u64> {
         self.last_head
+    }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn audit_span(&self, limit: NonZeroU64) -> NonZeroU64 {
+        NonZeroU64::new(self.span.get()).map_or(limit, |span| span.min(limit))
     }
     pub fn head(&mut self) -> Result<Block> {
         Ok(self.block(None)?.header.block)
@@ -382,7 +411,12 @@ impl<E: Endpoint> Source<E> {
     pub fn read(&mut self, cp: Block, margin: u64, step: u64) -> Result<Read> {
         let head = self.block(None)?;
         let high = head.header.block.height;
-        self.last_head = Some(high);
+        // Defer a regression for one poll. The next range still has to prove
+        // its cursor, even if the previous high-water mark was spurious.
+        let previous = self.last_head.replace(high);
+        if self.sparse && previous.is_some_and(|n| high < n) {
+            return Ok(Read::Idle);
+        }
         let Some(range @ Range { from, to }) = follow::next(
             Some(cp.height),
             high,
@@ -391,6 +425,41 @@ impl<E: Endpoint> Source<E> {
         ) else {
             return Ok(Read::Idle);
         };
+        if self.sparse {
+            let cursor = self.block(Some(cp.height))?;
+            let end = if to == high {
+                head
+            } else {
+                self.block(Some(to))?
+            };
+            if cursor.header.block != cp {
+                self.forget_from(0);
+                let ancestor = self.ancestor(end, cp.height)?;
+                if ancestor.header.block != cursor.header.block {
+                    return Err(Invalid);
+                }
+                self.remember(ancestor);
+                return Ok(Read::Fork);
+            }
+            let mut prefix = range;
+            let mut tip = end;
+            loop {
+                match self.range_logs(prefix, tip, Some(cursor)) {
+                    Err(TooLarge) if prefix.from < prefix.to => {
+                        prefix.to = prefix.from.midpoint(prefix.to);
+                        tip = self.block(Some(prefix.to))?;
+                    }
+                    result => {
+                        let (logs, split) = result?;
+                        self.span.observed(split || prefix != range, step);
+                        return Ok(Read::Ready {
+                            tip: tip.header.block,
+                            logs,
+                        });
+                    }
+                }
+            }
+        }
         let headers = self.headers(from, to)?;
         let chain = headers.iter().map(|b| b.header).collect::<Vec<_>>();
         let tip = match range.link(cp, &chain) {

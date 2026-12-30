@@ -1,0 +1,66 @@
+[
+  {
+    "slug": "usdc",
+    "address": "0x8fFfFfd4AfB6115b954Bd326cbe7B4BA576818f6",
+    "chain": "eip155:1",
+    "heartbeat": 82800,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-mainnet.json"
+  },
+  {
+    "slug": "usdt",
+    "address": "0x3E7d1eAB13ad0104d2750B8863b489D65364e32D",
+    "chain": "eip155:1",
+    "heartbeat": 86400,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-mainnet.json"
+  },
+  {
+    "slug": "usdg",
+    "address": "0x14f0737d6b705259e521EA6E9E3506AC78dBd311",
+    "chain": "eip155:1",
+    "heartbeat": 86400,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-mainnet.json"
+  },
+  {
+    "slug": "eth",
+    "address": "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
+    "chain": "eip155:1",
+    "heartbeat": 3600,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-mainnet.json"
+  },
+  {
+    "slug": "btc",
+    "address": "0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c",
+    "chain": "eip155:1",
+    "heartbeat": 3600,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-mainnet.json"
+  },
+  {
+    "slug": "bnb",
+    "address": "0x14e613AC84a31f709eadbdF89C6CC390fDc9540A",
+    "chain": "eip155:1",
+    "heartbeat": 86400,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-mainnet.json"
+  },
+  {
+    "slug": "sol",
+    "address": "0x4ffC43a60e009B551865A93d232E33Fce9f01507",
+    "chain": "eip155:1",
+    "heartbeat": 86400,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-mainnet.json"
+  },
+  {
+    "slug": "hype",
+    "address": "0xa5a72eF19F82A579431186402425593a559ed352",
+    "chain": "eip155:999",
+    "heartbeat": 86400,
+    "decimals": 8,
+    "source": "https://reference-data-directory.vercel.app/feeds-hyperliquid-mainnet.json"
+  }
+]

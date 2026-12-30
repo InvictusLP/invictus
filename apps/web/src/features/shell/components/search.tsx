@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 
 import { Kbd } from '@/components/ui/kbd';
 
+const preloadSearch = () => import('./search-palette');
 const SearchPalette = dynamic(() => import('./search-palette'), { ssr: false });
 
 /** True when the key was typed into a field, where `/` is a character and not a shortcut. */
@@ -44,6 +45,8 @@ export function Search() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search"
+        onFocus={preloadSearch}
+        onPointerEnter={preloadSearch}
         className="flex h-9 w-full items-center gap-1.5 rounded-full bg-surface px-2 text-fg-muted inset-ring inset-ring-line transition-colors duration-200 ease-ui hover:inset-ring-line-hover xl:gap-2.5 xl:px-3"
       >
         <SearchIcon aria-hidden className="size-4 shrink-0 text-fg-soft" />

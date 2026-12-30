@@ -7,6 +7,7 @@ import { CHAINS, chainOf } from '@/components/identity/registry';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { openUpdates } from '@/features/announcements/model/seen';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/cn';
 import { links } from '@/lib/env';
 import { formatPrice, formatUsd } from '@/lib/format';
@@ -96,7 +97,7 @@ function useSelectedChain() {
 
 /** The left of the footer: the price of each native asset. */
 function Market() {
-  const status = useNetworkStatus();
+  const status = useNetworkStatus(false);
   const shown = useSelectedChain();
   // The first render in the browser repeats what the server sent, which had no answer yet.
   const hydrated = useSyncExternalStore(
@@ -133,7 +134,7 @@ function Market() {
 
 /** The right of the footer, immediately before FPS: network fees for the selected chains. */
 function Gas() {
-  const status = useNetworkStatus();
+  const status = useNetworkStatus(false);
   const shown = useSelectedChain();
   const hydrated = useSyncExternalStore(
     subscribeNever,
@@ -177,7 +178,7 @@ function Gas() {
 
 /** The gas of a swap and the round trip to the API in one line, for the phone's menu, where the status bar is hidden. */
 export function NetworkLine() {
-  const status = useNetworkStatus();
+  const status = useNetworkStatus(false);
   return (
     <div className="num flex items-center justify-between gap-3 px-3 font-medium text-fg-label text-meta">
       <span className="scroll-quiet flex min-w-0 items-center gap-3.5 overflow-x-auto">
@@ -196,6 +197,7 @@ export function NetworkLine() {
  * figure is measured; one that is missing is a dash or a sentence, never a number.
  */
 export function StatusBar() {
+  const wide = useMediaQuery('(width >= 1024px)');
   const status = useNetworkStatus();
   // Said once when the API stops answering, and once when it is back: not on every failed request.
   const lost = status.isError;
@@ -205,6 +207,7 @@ export function StatusBar() {
     if (!lost && wasLost.current) notices.connectionBack();
     wasLost.current = lost;
   }, [lost]);
+  if (!wide) return <div aria-hidden className="hidden h-8.5 shrink-0 lg:block" />;
   return (
     // On a phone the bar gives its row back to the page; its gas and round trip are in the menu (`NetworkLine`). It
     // stays mounted, so a lost connection is still told.

@@ -19,7 +19,7 @@ let run = 0;
 const live = {
   async run(script, keys, args) {
     const name = ['take', 'done', 'fail', 'fail'][run++];
-    fixture(new URL(`../src/intake/${name}.lua`, import.meta.url), script);
+    fixture(new URL(`../src/intake/cache/${name}.lua`, import.meta.url), script);
     events.push(['EVAL', script, String(keys.length), ...keys, ...args]);
     return name === 'take' ? due : name === 'done' ? 3 : [1, 1];
   },

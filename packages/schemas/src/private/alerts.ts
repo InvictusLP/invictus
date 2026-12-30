@@ -1,6 +1,6 @@
 // Alert rules (`/v1/me/alerts`) and the inbox their notifications land in (`/v1/me/inbox`). Account-wide
 // switches live in settings.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { decimal, nextCursor, publicId, subjectSchema, unixSeconds } from '../common.ts';
 
 export const ALERT_KINDS = [

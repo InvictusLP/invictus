@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverHeader, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip } from '@/components/ui/tooltip';
 
+const loadControls = () => import('./settings-controls');
+const loadSettings = () => import('./settings-dialog');
 const QuickSettingsRows = dynamic(() => import('./settings-controls').then((module) => module.QuickSettingsRows));
 const SettingsDialog = dynamic(() => import('./settings-dialog').then((module) => module.SettingsDialog));
 
@@ -23,7 +25,13 @@ export function QuickSettings() {
       <Popover open={open} onOpenChange={setOpen}>
         <Tooltip content="Quick settings">
           <PopoverTrigger asChild>
-            <Button variant="icon" size="icon" aria-label="Quick settings">
+            <Button
+              variant="icon"
+              size="icon"
+              aria-label="Quick settings"
+              onFocus={loadControls}
+              onPointerEnter={loadControls}
+            >
               <Settings aria-hidden />
             </Button>
           </PopoverTrigger>
@@ -33,6 +41,8 @@ export function QuickSettings() {
             Quick settings
             <Button
               variant="chip"
+              onFocus={loadSettings}
+              onPointerEnter={loadSettings}
               size="sm"
               onClick={() => {
                 // One panel at a time: the popover gives way to the dialog.

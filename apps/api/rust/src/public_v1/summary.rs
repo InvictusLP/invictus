@@ -17,7 +17,10 @@ use super::{
     chain_slug,
     measurement::{Freshness, Measured, unavailable},
     ratio,
-    results::{Asked, Built, NOT_BUILT, ON_CHAIN, ROLLUP, built, require_chain, stored},
+    results::{
+        Asked, Built, NOT_BUILT, ON_CHAIN, ROLLUP, built, named, percent, pools, require_chain,
+        stored,
+    },
     settings::Setting,
     store::{Param, Statement, parse},
     unix_seconds,
@@ -87,6 +90,79 @@ JOIN dex.variants v ON v.variant_id = p.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
 WHERE h.status = 'open' AND {ON_CHAIN}
 GROUP BY ch.caip2, pr.slug, bucket"
+    )
+}
+
+/// Each open holding: what collecting would pay now, and what it made so far. That is its value, what is uncollected and
+/// all it paid out, less what was put in. A figure with a part that is not known is null.
+fn earnings() -> String {
+    let worth = |i: u8| {
+        format!(
+            "CASE WHEN u.a{i} = 0 THEN 0 WHEN pr{i}.state IN ('exact', 'stale')
+      THEN u.a{i} / 10::numeric ^ t{i}.decimals * pr{i}.price_usd END"
+        )
+    };
+    format!(
+        "SELECT h.id, p.pool_id, h.capital_usd AS capital, x.unclaimed,
+    va.value_usd + x.unclaimed + h.exit_usd + h.fees_usd - h.capital_usd AS pnl,
+    va.value_state = 'stale' OR u.a0 > 0 AND pr0.state = 'stale' OR u.a1 > 0 AND pr1.state = 'stale' AS stale,
+    least(u.at, extract(epoch FROM va.as_of)::bigint) AS at
+  FROM portfolio.holdings h
+  JOIN market.positions pos ON pos.position_id = h.position_id
+  JOIN market.pools p ON p.pool_id = pos.pool_id
+  JOIN asset.tokens t0 ON t0.token_id = p.token0_id
+  JOIN asset.tokens t1 ON t1.token_id = p.token1_id
+  LEFT JOIN asset.prices pr0 ON pr0.token_id = p.token0_id
+  LEFT JOIN asset.prices pr1 ON pr1.token_id = p.token1_id
+  LEFT JOIN portfolio.valuations va ON va.holding_id = h.id
+  CROSS JOIN LATERAL (SELECT (pos.state#>>'{{unclaimed,amounts,0}}')::numeric AS a0,
+    (pos.state#>>'{{unclaimed,amounts,1}}')::numeric AS a1, (pos.state#>>'{{unclaimed,at}}')::bigint AS at) u
+  CROSS JOIN LATERAL (SELECT {} + {} AS unclaimed) x
+  WHERE h.status = 'open' AND {ON_CHAIN}",
+        worth(0),
+        worth(1)
+    )
+}
+
+/// The sums over the open holdings, each null unless every one has the figure. No open holding answers all null.
+#[derive(Deserialize)]
+struct Earned {
+    unclaimed: Option<String>,
+    claimable: u64,
+    pnl: Option<String>,
+    capital: Option<String>,
+    stale: Option<bool>,
+    at: Option<i64>,
+}
+
+fn earned() -> String {
+    let whole = |name: &str| {
+        format!("CASE WHEN count({name}) = count(*) THEN sum({name})::text END AS {name}")
+    };
+    format!(
+        "SELECT {}, count(*) FILTER (WHERE unclaimed > 0) AS claimable, {}, {}, bool_or(stale) AS stale, min(at) AS at
+FROM ({}) open",
+        whole("unclaimed"),
+        whole("pnl"),
+        whole("capital"),
+        earnings()
+    )
+}
+
+/// The holding with the most to claim.
+#[derive(Deserialize)]
+struct Largest {
+    pool_id: i64,
+    unclaimed: String,
+    stale: Option<bool>,
+    at: i64,
+}
+
+fn largest() -> String {
+    format!(
+        "SELECT pool_id, unclaimed::text AS unclaimed, stale, at FROM ({}) open WHERE unclaimed > 0 AND at IS NOT NULL
+ORDER BY open.unclaimed DESC, id LIMIT 1",
+        earnings()
     )
 }
 
@@ -216,8 +292,20 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         Statement::new(days, span),
         built(asked.chain()),
         Statement::new(wallets, Vec::new()),
+        Statement::new(earned(), vec![asked.chain()]),
+        pools(&largest(), vec![asked.chain()]),
+        Statement::new(largest(), vec![asked.chain()]),
     ];
-    let [known, groups, days, built, wallets] = state.store.read_as(&caller, statements).await?;
+    let [
+        known,
+        groups,
+        days,
+        built,
+        wallets,
+        earned,
+        largest_pool,
+        largest,
+    ] = state.store.read_as(&caller, statements).await?;
     require_chain(&known)?;
     let groups: Vec<Group> = parse(&groups)?;
     let days: Vec<Day> = parse(&days)?;
@@ -289,9 +377,49 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
             stored(value, built.at, "a result could not be valued")?
         }
     };
+    let not_stored = |what: &str| unavailable::<String>(&format!("{what} is not stored yet"));
+    let earned: Earned = parse(&earned)?.pop().ok_or(ReadError::InvalidOutput)?;
+    let is_stale = earned.stale == Some(true);
+    let unclaimed = match (&earned.unclaimed, earned.at) {
+        (Some(value), Some(at)) => fresh.seen(add([value.as_str()])?, at, is_stale)?,
+        _ => not_stored("the unclaimed fees")?,
+    };
+    let pools = named(&largest_pool, fresh)?;
+    let largest = match parse::<Largest>(&largest)?.pop() {
+        Some(row) => pools
+            .get(&row.pool_id)
+            .map(|pool| {
+                let usd = add([row.unclaimed.as_str()])?;
+                let usd = fresh.seen(usd, row.at, row.stale == Some(true))?;
+                Ok::<_, ReadError>(json!({"pool": pool, "valueUsd": usd}))
+            })
+            .transpose()?,
+        None => None,
+    };
+    // What the open positions made and what the closed ones did, before gas, over all that was put in.
+    let closed = built
+        .as_ref()
+        .filter(|built| !built.partial)
+        .and_then(|built| Some((built.realized.as_deref()?, built.capital.as_deref()?)));
+    let (pnl, returned) = match (&earned.pnl, &earned.capital, earned.at, closed) {
+        (Some(pnl), Some(capital), Some(at), Some((realized, spent))) => {
+            let (pnl, capital) = (
+                add([pnl.as_str(), realized])?,
+                add([capital.as_str(), spent])?,
+            );
+            let percent = match percent(Some(&pnl), Some(&capital), now.unsigned_abs())? {
+                Measured::Exact { value, .. } => fresh.seen(value, at, is_stale)?,
+                other => other,
+            };
+            (fresh.seen(pnl, at, is_stale)?, percent)
+        }
+        _ => {
+            let missing = "the profit and loss of open positions";
+            (not_stored(missing)?, not_stored(missing)?)
+        }
+    };
     let live = groups.iter().map(|group| group.oldest).min().unwrap_or(now);
     let rollup = at.map_or(0, |at| i64::try_from(at).unwrap_or(0));
-    let not_stored = |what: &str| unavailable::<String>(&format!("{what} is not stored yet"));
     let count = |wanted: fn(&Int) -> bool| {
         results
             .iter()
@@ -308,8 +436,8 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         "activeLiquidityUsd": total.usd,
         "activeLiquidityChangePercent": not_stored("the value history")?,
         "activeRanges": inside.0 + near.0,
-        "totalPnlUsd": not_stored("the profit and loss of open positions")?,
-        "totalReturnPercent": not_stored("the profit and loss of open positions")?,
+        "totalPnlUsd": pnl,
+        "totalReturnPercent": returned,
         "realizedAllTimeUsd": all_time,
         "walletBalanceUsd": not_stored("the wallet balance")?,
         "wallets": wallets,
@@ -319,8 +447,8 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         "lossDays": count(|value| *value < Int::ZERO),
         "bestDay": best.map(|(day, _, text)| json!({"day": day, "valueUsd": text})),
         "heat": list(&mut days.iter())?,
-        "unclaimedFeesUsd": not_stored("the unclaimed fees")?,
-        "unclaimed": {"positions": 0, "largest": null},
+        "unclaimedFeesUsd": unclaimed,
+        "unclaimed": {"positions": earned.claimable, "largest": largest},
         "health": {"inRange": inside.1, "nearEdge": near.1, "outOfRange": out.1},
         "allocation": {
             "chain": slices(&groups, &total, fresh, |group| chain_slug(&group.caip2).map(str::to_owned))?,

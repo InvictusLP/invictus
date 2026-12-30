@@ -32,7 +32,7 @@ function resolve(...files) {
   ];
   const result = spawnSync('docker', args, {
     encoding: 'utf8',
-    env: { ...process.env, ...placeholders },
+    env: { ...process.env, COMPOSE_DISABLE_ENV_FILE: '1', ...placeholders },
     maxBuffer: 16 * 1024 * 1024,
   });
   if (result.status !== 0) {
@@ -94,30 +94,115 @@ const groups = {
 };
 const pending = ['wallet-backfill', 'operation-status'];
 
+// Service::new in apps/worker/rust/src/intake/service.rs admits only a subset of the roles.
+// No RPC or external provider is configured in the local Rust project.
+const offline = {
+  'no cache loop in the worker binary': [
+    'refresh',
+    'anti-entropy',
+    'provider-refresh',
+    'attention-trim',
+    'discover',
+    'warm-up',
+  ],
+  'requires an RPC': ['token-metadata', 'pool-fee', 'pool-history', 'wallet-backfill'],
+  'requires a live provider': ['enrich', 'fx', 'sanctions'],
+  'requires a separate signer': ['operation-status'],
+};
+const rustGroups = {
+  ...groups,
+  'worker-queue': groups['worker-queue'].filter((role) => role !== 'outbox-dispatch'),
+  'worker-dispatch': ['outbox-dispatch'],
+  // `token-prices` is a loop of the Rust worker alone, so it is no job kind.
+  'worker-history': [...groups['worker-history'], 'token-prices'],
+};
+const rustStores = {
+  ...stores,
+  'worker-dispatch': stores['worker-queue'],
+  console: ['db'],
+  logins: ['db'],
+  seed: ['db'],
+  certify: [],
+};
+
 const problems = [];
 const fail = (message) => problems.push(message);
 const own = (config, name) => Object.keys(config.services[name].networks ?? { default: null }).sort();
 
 const configs = {
   local: resolve('compose-base', 'local'),
+  rust: resolve('compose-base', 'local', 'rust'),
   production: resolve('compose-base', 'production'),
   staging: resolve('compose-base', 'production', 'staging'),
 };
 for (const [environment, config] of Object.entries(configs)) {
   for (const [name, service] of Object.entries(config.services)) {
-    const expected = stores[name];
+    const rust = environment === 'rust';
+    const expected = (rust ? rustStores : stores)[name];
     if (!expected) {
       fail(`${environment}: service ${name} is not in tooling/scripts/check-compose.mjs; say which stores it uses`);
       continue;
     }
-    const actual = own(config, name);
+    const actual = service.network_mode === 'none' ? [] : own(config, name);
     if (actual.join() !== [...expected].sort().join())
       fail(`${environment}: ${name} is on [${actual}] but uses [${expected}]`);
     if (nodeApps.includes(name) && service.init !== true) fail(`${environment}: ${name} runs without an init`);
-    if (probed.includes(name) && !service.healthcheck?.test?.includes('http://127.0.0.1:8081/readyz'))
+    if (!rust && probed.includes(name) && !service.healthcheck?.test?.includes('http://127.0.0.1:8081/readyz'))
       fail(`${environment}: ${name} has no healthcheck on /readyz`);
+    if (rust) {
+      if (
+        !service.read_only ||
+        !service.cap_drop?.includes('ALL') ||
+        service.cap_add?.length ||
+        !service.security_opt?.includes('no-new-privileges:true') ||
+        service.privileged
+      )
+        fail(`rust: ${name} lost its hardening`);
+      if (name === 'certify' && service.network_mode !== 'none')
+        fail('rust: certificate generation has network access');
+      if (service.ports?.some((p) => p.host_ip !== '127.0.0.1' || !['api', 'web'].includes(name) || p.target === 8081))
+        fail(`rust: unexpected published port for ${name}`);
+      if (['api', 'telegram', 'indexer', 'console'].includes(name) || name.startsWith('worker-')) {
+        const app = name.split('-')[0];
+        const file = app === 'indexer' ? 'infra/compose/indexer.Dockerfile' : `apps/${app}/rust/Dockerfile`;
+        if (!service.init || service.build?.dockerfile !== file || service.image !== `invictus-rust-${app}:local`)
+          fail(`rust: ${name} must run its Rust image with init`);
+        const probe =
+          { api: 'CMD invictus-api check', telegram: 'CMD bash /probe.sh 8082 /livez' }[app] ??
+          'CMD probe 8081 /readyz';
+        if (service.healthcheck?.disable || service.healthcheck?.test?.join(' ') !== probe)
+          fail(`rust: wrong health command for ${name}`);
+        const login = `${name.replace('worker-', '')}-login`;
+        const volumes = service.volumes?.filter((mount) => mount.type === 'volume') ?? [];
+        if (volumes.length !== 1 || volumes[0].source !== login || volumes[0].target !== '/db' || !volumes[0].read_only)
+          fail(`rust: ${name} must mount only its own login volume, read-only`);
+        if (
+          service.environment?.DATABASE_URL ||
+          service.environment?.SERVICE_TOKEN ||
+          service.environment?.TELEGRAM_WEBHOOK_SECRET ||
+          (app !== 'telegram' && service.depends_on?.logins?.condition !== 'service_completed_successfully')
+        )
+          fail(`rust: ${name} must wait for its own login and never inherit the superuser URL`);
+        if (
+          !['telegram', 'console'].includes(app) &&
+          service.depends_on?.seed?.condition !== 'service_completed_successfully'
+        )
+          fail(`rust: ${name} must wait for the seeded chains`);
+      }
+    }
   }
 }
+for (const name of Object.keys(rustStores)) {
+  if (name !== 'worker-loops' && !configs.rust.services[name]) fail(`rust: missing ${name}`);
+}
+if (
+  configs.rust.services.postgres.environment.POSTGRES_HOST_AUTH_METHOD !== 'scram-sha-256' ||
+  !configs.rust.services.postgres.command.includes('ssl=on') ||
+  !configs.rust.services.postgres.command.includes('hba_file=/etc/pg_hba.conf') ||
+  configs.rust.services.postgres.depends_on?.certify?.condition !== 'service_completed_successfully' ||
+  configs.rust.services.logins.depends_on?.postgres?.condition !== 'service_healthy'
+)
+  fail('rust: Postgres needs TLS and password authentication');
 
 const grouped = Object.values(groups).flat();
 for (const role of Object.keys(JOBS)) {
@@ -126,8 +211,9 @@ for (const role of Object.keys(JOBS)) {
 }
 for (const role of grouped) if (!(role in JOBS)) fail(`worker group names ${role}, which is no job kind`);
 for (const [environment, config] of Object.entries(configs)) {
-  for (const [group, roles] of Object.entries(groups)) {
-    const deployed = roles.filter((role) => !pending.includes(role));
+  const omitted = environment === 'rust' ? Object.values(offline).flat() : pending;
+  for (const [group, roles] of Object.entries(environment === 'rust' ? rustGroups : groups)) {
+    const deployed = roles.filter((role) => !omitted.includes(role));
     const service = config.services[group];
     if (deployed.length === 0) {
       if (service) fail(`${environment}: ${group} has no role with a handler, so no service`);
@@ -139,12 +225,13 @@ for (const [environment, config] of Object.entries(configs)) {
   }
 }
 
-for (const environment of ['production', 'staging']) {
+for (const environment of ['production', 'staging', 'rust']) {
   const { services, networks } = configs[environment];
   for (const [name, service] of Object.entries(services)) {
     for (const limit of ['mem_limit', 'cpus', 'pids_limit'])
       if (service[limit] === undefined) fail(`${environment}: ${name} has no ${limit}`);
   }
+  if (environment === 'rust') continue;
   for (const store of ['db', 'queue', 'cache'])
     if (networks[store]?.internal !== true) fail(`${environment}: network ${store} is not internal`);
 }

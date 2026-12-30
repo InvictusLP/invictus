@@ -23,14 +23,13 @@ import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed.ts';
 import type { PoolLive } from '../model/live.ts';
-import { AddLiquidityDialog } from './add-liquidity.tsx';
-import { LimitPanel } from './limit-panel.tsx';
 import { MobilePosition, MobilePositionDetail } from './mobile-position.tsx';
 import { MOBILE_TABS, MobileWorkstationPanels } from './mobile-workstation-panels.tsx';
 import { marketOf, PoolHistory } from './pool-history.tsx';
 import { PoolHeader, PoolSection } from './pool-panel.tsx';
-import { type SwapDraft, SwapPanel } from './swap-panel.tsx';
-import { type RangeDraft, type TradeDraft, TradePanel } from './trade-panel.tsx';
+import type { SwapDraft } from './swap-panel';
+import { AddLiquidityDialog, LimitPanel, loadDeposit, loadLimit, loadSwap, SwapPanel, TradePanel } from './trade-forms';
+import type { RangeDraft, TradeDraft } from './trade-panel';
 
 type OpenPosition = PositionList['positions'][number];
 type PoolPathIdentity = z.infer<typeof poolPathSchema>;
@@ -64,7 +63,7 @@ export function MobileWorkstation({
 }: Props) {
   const auth = useAuth();
   const preferences = usePreferences();
-  const query = usePositions(preferences.live);
+  const query = usePositions(false, false);
   const [tab, setTab] = useLastTab('pool-mobile', MOBILE_TABS, 'positions');
   const [sheet, setSheet] = useState<Sheet>('create');
   const [sheetOpen, setSheetOpen] = useState(Boolean(zapAmount));
@@ -167,12 +166,26 @@ export function MobileWorkstation({
       >
         {/* Swap and Limit are one pill of two halves, the quieter way to trade beside the one red action. */}
         <div className="flex h-12 shrink-0 items-center rounded-full bg-raised inset-ring inset-ring-line">
-          <button type="button" aria-label="Swap" className={SEGMENT} onClick={() => open('swap')}>
+          <button
+            type="button"
+            aria-label="Swap"
+            className={SEGMENT}
+            onClick={() => open('swap')}
+            onFocus={loadSwap}
+            onPointerEnter={loadSwap}
+          >
             <ArrowDownUp aria-hidden />
             <span data-mobile-action-label>Swap</span>
           </button>
           <span aria-hidden className="h-5 w-px shrink-0 bg-line" />
-          <button type="button" aria-label="Limit order" className={SEGMENT} onClick={() => open('limit')}>
+          <button
+            type="button"
+            aria-label="Limit order"
+            className={SEGMENT}
+            onClick={() => open('limit')}
+            onFocus={loadLimit}
+            onPointerEnter={loadLimit}
+          >
             <Clock aria-hidden />
             <span data-mobile-action-label>Limit</span>
           </button>
@@ -184,6 +197,8 @@ export function MobileWorkstation({
           size="touchFull"
           className="flex-1"
           onClick={() => open('create')}
+          onFocus={loadDeposit}
+          onPointerEnter={loadDeposit}
         >
           <Plus aria-hidden />
           Create

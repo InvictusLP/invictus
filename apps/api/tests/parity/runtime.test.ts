@@ -7,8 +7,12 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, startPostgres, type TestDatabase } from '@invictus/db/tests';
+import { type LiveServerMessage, liveServerMessageSchema } from '@invictus/schemas';
+import { attentionKey, topicChannel } from '@invictus/schemas/internal';
+import { Redis } from 'ioredis';
 import type pg from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
 import { webOrigin } from '../fakes/services.ts';
 import { FULL, seed, tokenHash } from './seed.ts';
 import { askRust, cookie } from './servers.ts';
@@ -171,6 +175,58 @@ const OWN = [
 ].map((path) => `/v1/me${path}`);
 
 describe('the deployed binary', () => {
+  it('fans out the committed pool view, holds attention and resyncs after a gap', async () => {
+    const redis = new Redis(inject('redisUrl'));
+    const topic = `pool/base/uniswap/v3/base/0x${'1'.padStart(40, '0')}`;
+    const channel = topicChannel('staging', 'pool/1');
+    const hot = attentionKey('staging', 'hot', 'eip155:8453');
+    const sockets: WebSocket[] = [];
+    try {
+      const { port } = await start({ REDIS_URL: inject('redisUrl'), INVICTUS_ENV: 'staging' });
+      await vi.waitFor(async () => expect(await redis.publish(channel, '{}')).toBe(1), { timeout: 5000 });
+      const viewers = [0, 1].map(() => {
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/live`, { origin: webOrigin });
+        sockets.push(socket);
+        const frames: LiveServerMessage[] = [];
+        socket.on('message', (raw) => frames.push(liveServerMessageSchema.parse(JSON.parse(raw.toString()))));
+        socket.once('open', () =>
+          socket.send(
+            JSON.stringify({ type: 'subscribe', topic, interval: '1m', screen: 'workstation', visible: true }),
+          ),
+        );
+        return frames;
+      });
+      await vi.waitFor(
+        () => {
+          for (const frames of viewers) {
+            expect(frames[0]).toEqual({ type: 'hello' });
+            expect(frames[1]).toMatchObject({ type: 'snapshot', topic, state: { liquidityRevision: 9 } });
+          }
+        },
+        { timeout: 5000 },
+      );
+      expect(Number(await redis.zscore(hot, '1'))).toBeGreaterThan(Date.now());
+      // Postgres is the input to this API test. A cache notification must never supply the figure.
+      await owner.query('UPDATE market.pool_state SET block_number = 10 WHERE pool_id = 1');
+      expect(await redis.publish(channel, JSON.stringify({ writer: 'event', rev: '1', fields: { tick: '99' } }))).toBe(
+        1,
+      );
+      await vi.waitFor(
+        () => {
+          for (const frames of viewers)
+            expect(frames[2]).toMatchObject({ type: 'delta', topic, liquidityRevision: 10 });
+        },
+        { timeout: 5000 },
+      );
+      sockets[0]?.send(JSON.stringify({ type: 'resync', topic }));
+      await vi.waitFor(() => expect(viewers[0]?.[3]).toMatchObject({ type: 'snapshot', topic }), { timeout: 5000 });
+    } finally {
+      for (const socket of sockets) socket.terminate();
+      await owner.query('UPDATE market.pool_state SET block_number = 9 WHERE pool_id = 1');
+      redis.disconnect();
+    }
+  });
+
   it.each([
     ['what is public', PUBLIC, {}],
     ['an account', [...OWN, '/v1/operations'], cookie('one')],
@@ -221,17 +277,30 @@ describe('the deployed binary', () => {
       );
       return rows[0]?.n as number;
     };
+    const ask = async () => {
+      const answers = await Promise.all(
+        Array.from({ length: 30 }, (_, i) => askRust(port, `/v1/search?limit=${1 + (i % 20)}`)),
+      );
+      return new Set(answers.map(({ status }) => status));
+    };
     const before = await open();
     expect(before).toBeGreaterThanOrEqual(10);
+    // One ended connection takes no read while it waits to be replaced.
+    await owner.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+        WHERE usename = $1 AND application_name = '' AND datname = current_database() LIMIT 1`,
+      [READER],
+    );
+    await expect.poll(open, { timeout: 900, interval: 10 }).toBe(before - 1);
+    expect(await ask()).toEqual(new Set([200]));
+    await expect.poll(open, { timeout: 15_000 }).toBe(before);
     await owner.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = ANY($1)', [
       [READER, WRITER],
     ]);
     await expect.poll(async () => (await askRust(health, '/readyz')).status, { timeout: 15_000 }).toBe(204);
     await expect.poll(open, { timeout: 15_000 }).toBe(before);
-    const answers = await Promise.all(
-      Array.from({ length: 30 }, (_, i) => askRust(port, `/v1/search?limit=${1 + (i % 20)}`)),
-    );
-    expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([200]));
+    // A new session is listed before it takes the ended one's place.
+    await expect.poll(ask, { timeout: 15_000 }).toEqual(new Set([200]));
     expect((await askRust(port, '/v1/me/profile')).status).toBe(401);
   });
 

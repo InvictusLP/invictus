@@ -11,7 +11,6 @@ const names = [
   'fx',
   'history',
   'logs',
-  'manager',
   'multicall',
   'entropy',
   'refresh',
@@ -19,7 +18,6 @@ const names = [
   'sanctions',
   'settings',
   'token-facts',
-  'wallet',
   'warm',
 ];
 for (const name of names) {

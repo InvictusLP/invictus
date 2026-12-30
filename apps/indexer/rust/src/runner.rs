@@ -71,6 +71,19 @@ pub struct Settings {
     pub span_step: u64,
 }
 impl Runner {
+    async fn reconcile(
+        &mut self,
+        db: &mut PgConnection,
+        settings: &crate::publish::Settings<'_>,
+        port: &mut impl crate::publish::Port,
+    ) -> Result<()> {
+        match store::reconcile(db, self.cursor, self.bound.get(), settings, port).await {
+            Ok(_) => self.reconciled = true,
+            Err(Error::Invalid("Redis disconnected")) => self.reconciled = false,
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
     /// Reconcile a restarted writer first, then publish only committed rows.
     /// A failure ends this run. Unpublished data stays in SQL for restart.
     pub async fn cycle<E: Endpoint, A: Endpoint, P: crate::publish::Port>(
@@ -81,20 +94,23 @@ impl Runner {
         now: impl Fn() -> u64,
     ) -> Result<(Step, AuditResult)> {
         self.check(now(), self.stop_ms)?;
-        if io.port.enabled() && !self.reconciled {
-            store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
-            self.reconciled = true;
+        if !io.port.enabled() {
+            self.reconciled = false;
+        } else if !self.reconciled {
+            self.reconcile(db, io.publish, io.port).await?;
         }
         let step = self.step(db, io.live, settings, &now).await?;
         self.check(now(), self.stop_ms)?;
         match &step {
             Step::Committed { batch, .. } if io.port.enabled() => {
-                store::publish_batch(db, self.directory(), batch, io.publish, io.port).await?
+                match store::publish_batch(db, self.directory(), batch, io.publish, io.port).await {
+                    Err(Error::Invalid("Redis disconnected")) => self.reconciled = false,
+                    result => result?,
+                }
             }
             Step::RolledBack(_) => {
                 if io.port.enabled() {
-                    store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port)
-                        .await?;
+                    self.reconcile(db, io.publish, io.port).await?;
                 }
                 return Ok((step, AuditResult::Idle));
             }
@@ -103,9 +119,15 @@ impl Runner {
         let result = self
             .audit_step(db, io.live, io.audit, io.policy, &now)
             .await?;
-        if io.port.enabled() && matches!(result, AuditResult::Compared { removed: 1.., .. }) {
+        if io.port.enabled()
+            && matches!(
+                result,
+                AuditResult::Compared { removed: 1.., .. }
+                    | AuditResult::Compared { repaired: 1.., .. }
+            )
+        {
             self.check(now(), self.stop_ms)?;
-            store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
+            self.reconcile(db, io.publish, io.port).await?;
         }
         Ok((step, result))
     }
@@ -135,7 +157,7 @@ impl Runner {
             {
                 return Err("lease expired during initial read".into());
             }
-            cursor = cursor.cas(db, head).await?;
+            cursor = cursor.cas_at(db, head, source.time_ms(head)).await?;
             head
         };
         let bound = settings.bound;
@@ -291,6 +313,8 @@ impl Runner {
                 "range unavailable"
             })? {
             Read::Idle => {
+                store::balances::refresh(db, self.cursor, source, self.verification).await?;
+                store::windows::refresh(db, self.cursor.chain).await?;
                 self.state.apply(Signal::Lag(0), self.max_span);
                 Ok(Step::Idle)
             }
@@ -298,10 +322,15 @@ impl Runner {
                 let head = source
                     .head()
                     .map_err(|_| "head unavailable during fork search")?;
+                if head.height < cp.height {
+                    return Ok(Step::Idle);
+                }
                 let found = self.committed.find(|heights| {
                     let mut hashes = HashMap::new();
                     for &height in heights.iter().filter(|&&n| n <= head.height) {
-                        let b = source.at(height).map_err(|_| "fork header unavailable")?;
+                        let b = source
+                            .fork_at(height)
+                            .map_err(|_| "fork header unavailable")?;
                         hashes.insert(height, b.hash);
                     }
                     Ok(hashes)
@@ -336,10 +365,11 @@ impl Runner {
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
                 self.save_marker(db, Some(first)).await?;
                 self.check(now(), settings.stop_ms)?;
-                self.cursor = store::flush(
+                self.cursor = store::flush_at(
                     db,
                     self.cursor,
                     tip,
+                    source.time_ms(tip),
                     &batch,
                     &self.loaded.directory,
                     self.bound.get(),
@@ -369,6 +399,8 @@ impl Runner {
                     ),
                     self.max_span,
                 );
+                store::balances::refresh(db, self.cursor, source, self.verification).await?;
+                store::windows::refresh(db, self.cursor.chain).await?;
                 Ok(Step::Committed { batch, quarantined })
             }
         }

@@ -135,7 +135,7 @@ impl Runner {
             }
         }
         let head = live.last_head().unwrap_or(tip.height);
-        let span = policy.span;
+        let span = other.audit_span(policy.span);
         let work = if self.prefer_recheck {
             self.queue
                 .recheck(span)

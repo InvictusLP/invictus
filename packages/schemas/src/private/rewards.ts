@@ -1,6 +1,6 @@
 // `GET /v1/me/rewards` and its lists, and `POST /v1/me/rewards/claims`. Every rate, share, multiplier and threshold
 // is a stored setting sent in the answer; a tier, a total and a rank are stored values read by key.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { chainSlug, count, decimal, nextCursor, publicId, unixSeconds } from '../common.ts';
 import { TOKEN_CATEGORIES } from '../public/pool-detail.ts';
 import { referralCode } from './handles.ts';

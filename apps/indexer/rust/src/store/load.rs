@@ -95,7 +95,7 @@ pub async fn load(db: &mut PgConnection, chain: i16) -> Result<Loaded> {
                     a.try_into().map_err(|_| "invalid decimals")?,
                     b.try_into().map_err(|_| "invalid decimals")?,
                 ],
-                bin_step,
+                bin_step: bin_step.map(crate::candles::BinStep::Offset),
                 by_amounts: row.try_get("by_amounts")?,
             }),
             _ => None,
@@ -113,11 +113,7 @@ pub async fn load(db: &mut PgConnection, chain: i16) -> Result<Loaded> {
             sqrt_price: number("sqrt_price")?,
             tick: row.try_get("tick")?,
             liquidity: number("liquidity")?,
-            active_bin: row
-                .try_get::<Option<i32>, _>("active_bin_id")?
-                .map(u32::try_from)
-                .transpose()
-                .map_err(|_| "invalid bin")?,
+            active_bin: row.try_get("active_bin_id")?,
             reserves: match (number("reserve0")?, number("reserve1")?) {
                 (Some(x), Some(y)) => Some([x, y]),
                 (None, None) => None,

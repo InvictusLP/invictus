@@ -90,19 +90,18 @@ const sameFee = (a: FeeOption, b: FeeOption | null) => b !== null && a.percent =
  * price it starts at, or the first deposit that sets it, and the options of that version. A pool that already exists
  * is named and links nowhere new. It is sent as an operation of its own kind (`create-pool`).
  */
-export function CreatePool({
+export function CreatePoolDialog({
   detail,
-  trigger,
+  open,
+  setOpen,
 }: {
-  /** The pool the form opens from, whose token it starts with; none from Discover, where the token is chosen first. */
-  detail?: PoolDetail;
-  trigger: (open: () => void) => ReactNode;
+  detail: PoolDetail | undefined;
+  open: boolean;
+  setOpen: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [review, setReview] = useState<ActionSpec | null>(null);
   return (
     <>
-      {trigger(() => setOpen(true))}
       <Dialog open={open} onOpenChange={setOpen}>
         {open ? (
           <DialogContent

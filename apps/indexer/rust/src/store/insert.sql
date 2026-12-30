@@ -9,6 +9,11 @@ WITH inserted AS (
  AND stored.block_hash=incoming.block_hash AND stored.tx_hash=incoming.tx_hash
  AND stored.event_ordinal=0 AND stored.event_index=incoming.event_index)
  ON CONFLICT DO NOTHING RETURNING pool_id,block_number,block_time
+), changed AS (
+ UPDATE market.pool_due q SET window_at=now(),trade_block=CASE WHEN p.family='tick' AND p.pool_model='contract'
+   THEN greatest(q.trade_block,v.height) END
+ FROM (SELECT pool_id,max(block_number) AS height FROM inserted GROUP BY pool_id) v JOIN market.pools p USING(pool_id)
+ WHERE q.pool_id=v.pool_id
 ), emitted AS (
  INSERT INTO system.outbox(topic,key,payload)
  SELECT 'swap',pool_id::text||'/'||block_number::text,

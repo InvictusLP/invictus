@@ -41,6 +41,10 @@ party and user verification. Consume each challenge once. Refuse a sign counter 
 - Bind step-up to the maintainer, session and action. Audit verification and issue a single-use grant for five
   minutes. Consume it from `x-step-up` before the matching action.
 
+The TypeScript server records a `console_access` security event for each refused address, origin and session, and for
+each failed session check. This server answers those refusals but does not record them yet. Add the events before the
+switch.
+
 Each change needs the correct origin, a fresh grant, strict input validation, a reason and a role check in the
 transaction that appends the audit entry. Never log codes, credentials, personal data or exported contents.
 

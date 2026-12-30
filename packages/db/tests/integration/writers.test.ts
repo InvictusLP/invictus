@@ -41,6 +41,8 @@ const WRITERS: Record<string, Role[]> = {
   'asset.list_entries': ['console', 'worker'],
   // Route prices the indexer, provider legs the worker, in the one row of a token; a trigger skips a write older
   // than the stored observation, so the newer value always wins.
+  'asset.usd_observations': ['worker'],
+  'market.pool_due': ['indexer', 'worker'], // independent deadlines, acknowledgements and stored facet membership
   'asset.prices': ['indexer', 'worker'],
   'asset.fiat_rates': ['worker'],
   'asset.supply_exclusions': ['console'],
@@ -61,6 +63,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.pool_windows': ['indexer'],
   'market.directory_counts': ['worker'],
   'market.positions': ['indexer'],
+  'market.position_histories': ['worker'],
   'market.position_values': ['worker'],
   'market.position_ranges': ['indexer'],
   'market.position_bins': ['indexer'],
@@ -148,6 +151,16 @@ describe('writers', () => {
     expect(actual).toEqual(expected);
   });
 
+  it('keeps feed observations and market deadlines with their owners', async () => {
+    expect(await as('indexer', 'DELETE FROM asset.usd_observations WHERE false')).toBe('42501');
+    expect(await as('indexer', 'UPDATE asset.usd_observations SET after_pool=NULL WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE asset.usd_observations SET price_usd=0 WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE market.pool_due SET token0_id=1 WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE market.pool_due SET window_at=now() WHERE false')).toBe('42501');
+    expect(await as('indexer', 'UPDATE market.pool_due SET card_at=now() WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE market.pool_due SET revision=0 WHERE false')).toBe('42501');
+  });
+
   it('grants sanctions DELETE separately from INSERT and UPDATE to only the worker', async () => {
     const { rows } = await pool.query<{ role: Role; insert: boolean; update: boolean; delete: boolean }>(
       `
@@ -206,6 +219,16 @@ describe('writers', () => {
     for (const [table, writers] of Object.entries(WRITERS)) {
       // Row-level security refuses an empty row; tested by kind (the lease) and by source (coverage) in their own tests.
       if (table === 'system.indexer_lease' || table === 'market.candle_coverage') continue;
+      // Only the invalidation trigger inserts a pool here; its two writers each update their own columns.
+      if (table === 'market.pool_due') {
+        for (const role of ROLES) {
+          expect(await as(role, `INSERT INTO ${table} DEFAULT VALUES`)).toBe('42501');
+          const own = (column: string) => as(role, `UPDATE ${table} SET ${column}=now() WHERE false`);
+          expect(await own('price_at')).toBe(role === 'worker' ? null : '42501');
+          expect(await own('window_at')).toBe(role === 'indexer' ? null : '42501');
+        }
+        continue;
+      }
       for (const role of ROLES) {
         // A writer is stopped later, by a constraint of the empty row; anyone else is stopped at the privilege.
         // A role that only updates (the console on dex.hooks) cannot insert.

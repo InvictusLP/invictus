@@ -9,12 +9,22 @@ pub struct Evm {
     pub bound: NonZeroU64,
     pub lag: u64,
 }
+/// The coin that pays fees. Arc's is USDC with 18 decimals, unlike the 6 of its ERC-20 interface:
+/// https://docs.arc.network/arc/references/contract-addresses
+#[derive(Deserialize, Clone)]
+pub struct Gas {
+    pub symbol: String,
+    pub name: String,
+    pub decimals: i16,
+}
 #[derive(Deserialize, Clone)]
 pub struct Chain {
     pub id: String,
     pub slug: String,
+    pub gas: Gas,
     pub evm: Option<Evm>,
 }
+#[derive(Clone)]
 pub struct Route {
     pub chain: Chain,
     pub live: Vec<Operator>,
@@ -38,6 +48,22 @@ fn url(s: &str, schemes: &[&str]) -> bool {
             .unwrap_or_default()
             .is_empty()
         && !s.chars().any(char::is_whitespace)
+}
+pub(super) fn database(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<sqlx::postgres::PgConnectOptions, &'static str> {
+    get("DATABASE_URL")
+        .filter(|s| url(s, &["postgres", "postgresql"]))
+        .and_then(|s| s.parse().ok())
+        .ok_or("invalid DATABASE_URL")
+}
+
+pub(super) fn chains() -> Result<Vec<Chain>, &'static str> {
+    include_str!("chains.txt")
+        .lines()
+        .map(serde_json::from_str::<Chain>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "invalid chain registry")
 }
 impl Env {
     pub fn load(get: impl Fn(&str) -> Option<String>) -> Result<Self, &'static str> {
@@ -66,15 +92,8 @@ impl Env {
         if get("CACHE_REDIS_URL").is_some_and(|s| !url(&s, &["redis", "rediss"])) {
             return Err("invalid CACHE_REDIS_URL");
         }
-        let db = get("DATABASE_URL")
-            .filter(|s| url(s, &["postgres", "postgresql"]))
-            .and_then(|s| s.parse().ok())
-            .ok_or("invalid DATABASE_URL")?;
-        let chains = include_str!("chains.txt")
-            .lines()
-            .map(serde_json::from_str::<Chain>)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| "invalid chain registry")?;
+        let db = database(&get)?;
+        let chains = chains()?;
         let named = get("INDEXER_CHAINS");
         let ids = named
             .as_deref()

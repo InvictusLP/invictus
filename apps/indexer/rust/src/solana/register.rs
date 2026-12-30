@@ -16,7 +16,8 @@ pub struct Registration<'a> {
     pub pool: &'a Account,
     pub mints: &'a BTreeMap<String, Account>,
     pub slot: u64,
-    pub observed_ms: u64,
+    /// Set only when the instruction at this slot created the pool.
+    pub created_ms: Option<u64>,
 }
 #[derive(Default)]
 pub struct Report {
@@ -43,6 +44,9 @@ fn identify(account: &Account) -> Option<Named> {
         let p = clmm::decode_pool(a, a.owner).ok()?;
         spacing = Some(p.tick_spacing);
         [p.token_mint0, p.token_mint1]
+    } else if a.owner == Variant::PumpSwap.program().to_string() {
+        let p = invictus_protocols::pump::amm::pool(a).ok()?;
+        [p.base_mint.to_string(), p.quote_mint.to_string()]
     } else if a.owner == Variant::Cpmm.program().to_string() {
         let p = cpmm::decode_pool(a, a.owner).ok()?;
         [p.token0_mint, p.token1_mint]
@@ -58,22 +62,21 @@ fn identify(account: &Account) -> Option<Named> {
 pub fn mints(pool: &Account) -> Option<[String; 2]> {
     Some(identify(pool)?.mints)
 }
-fn address(s: &str) -> Option<Vec<u8>> {
+pub(super) fn address(s: &str) -> Option<Vec<u8>> {
     if s.len() > 44 {
         return None;
     }
     from_base58(s).filter(|b| b.len() == 32)
 }
-pub async fn register(
+pub(super) async fn deployments(
     db: &mut PgConnection,
     chain: i16,
-    reads: &[Registration<'_>],
-) -> Result<Report, Error> {
-    let rows=sqlx::query("SELECT c.address::bytea,d.deployment_id,d.variant_id,v.family,v.pool_model,n.caip2
+) -> Result<BTreeMap<String, sqlx::postgres::PgRow>, Error> {
+    let rows=sqlx::query("SELECT c.address::bytea,d.deployment_id,d.variant_id,v.family,v.pool_model,n.caip2,v.slug
         FROM dex.contracts c JOIN dex.deployments d USING(deployment_id)
         JOIN dex.variants v ON v.variant_id=d.variant_id JOIN network.chains n ON n.chain_no=d.chain_no
         WHERE d.chain_no=$1 AND d.vm='svm' AND d.status<>'retired' AND c.role='program'")
-        .bind(chain).fetch_all(&mut *db).await?;
+        .bind(chain).fetch_all(db).await?;
     let mut deployments = BTreeMap::new();
     for row in rows {
         let key = base58(&row.try_get::<Vec<u8>, _>(0)?);
@@ -81,6 +84,32 @@ pub async fn register(
             return Err("ambiguous deployment".into());
         }
     }
+    Ok(deployments)
+}
+pub(super) fn standard(mint: &Account) -> Option<&'static str> {
+    match mint.owner.as_str() {
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" => Some("spl"),
+        "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" => Some("spl_2022"),
+        _ => None,
+    }
+}
+pub async fn register(
+    db: &mut PgConnection,
+    chain: i16,
+    reads: &[Registration<'_>],
+) -> Result<Report, Error> {
+    let mut tx = db.begin().await?;
+    let report = register_in(&mut tx, chain, reads).await?;
+    tx.commit().await?;
+    Ok(report)
+}
+
+pub(super) async fn register_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    chain: i16,
+    reads: &[Registration<'_>],
+) -> Result<Report, Error> {
+    let deployments = deployments(tx, chain).await?;
     let mut report = Report::default();
     let mut accepted = vec![];
     for read in reads {
@@ -94,11 +123,7 @@ pub async fn register(
             continue;
         };
         let token = |k: &str| {
-            let standard = match read.mints.get(k)?.owner.as_str() {
-                "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" => "spl",
-                "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" => "spl_2022",
-                _ => return None,
-            };
+            let standard = standard(read.mints.get(k)?)?;
             Some((store::bytes(&address(k)?), standard))
         };
         let [Some((a, sa)), Some((b, sb))] = named.mints.each_ref().map(|k| token(k)) else {
@@ -108,13 +133,11 @@ pub async fn register(
         accepted.push(json!({"pool_ref":store::bytes(&reference),"vm":"svm","deployment_id":row.try_get::<i32,_>(1)?,
             "variant_id":row.try_get::<i16,_>(2)?,"family":row.try_get::<String,_>(3)?,"pool_model":row.try_get::<String,_>(4)?,
             "chain":row.try_get::<String,_>(5)?,"t0":a,"t1":b,"standard0":sa,"standard1":sb,"key0":named.mints[0],
-            "key1":named.mints[1],"height":read.slot,"ms":read.observed_ms,"bin_step":named.step,"tick_spacing":named.spacing}));
+            "key1":named.mints[1],"height":read.slot,"ms":read.created_ms,"bin_step":named.step,"tick_spacing":named.spacing}));
     }
     if !accepted.is_empty() {
-        let mut tx = db.begin().await?;
         let rows = serde_json::to_string(&accepted).map_err(|_| "invalid pool registration")?;
-        let (inserted, failed) = store::persist(&mut tx, chain, &rows).await?;
-        tx.commit().await?;
+        let (inserted, failed) = store::persist(tx, chain, &rows).await?;
         report.inserted = inserted;
         report
             .refused

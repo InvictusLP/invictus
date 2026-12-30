@@ -24,7 +24,7 @@ export const QUIET_MS = 15_000;
 const IDLE_MS = 60_000;
 
 /** The pool's live price, as its live state holds it, or null while it is not known. */
-export function useLivePrice(identity: PoolPathIdentity) {
+export function useLivePrice(identity: PoolPathIdentity, detailAsOf: number) {
   const client = useQueryClient();
   const key = queryKeys.poolLive(poolKeyOf(identity));
   // The live stream writes this entry; this only reads it, as `usePoolLive` does.
@@ -33,7 +33,7 @@ export function useLivePrice(identity: PoolPathIdentity) {
     queryFn: () => client.getQueryData<PoolLive>(key) ?? null,
     enabled: false,
     staleTime: Number.POSITIVE_INFINITY,
-    select: (state) => shownNumber(state?.price),
+    select: (state) => (state && state.asOf >= detailAsOf ? shownNumber(state.price) : null),
   });
   return data ?? null;
 }

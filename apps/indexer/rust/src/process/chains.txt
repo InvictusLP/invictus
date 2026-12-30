@@ -1,7 +1,7 @@
-{"id":"eip155:1","slug":"ETHEREUM","evm":{"ms":12000,"max":100,"bound":64,"lag":1}}
-{"id":"eip155:56","slug":"BSC","evm":{"ms":1500,"max":500,"bound":200,"lag":5}}
-{"id":"eip155:8453","slug":"BASE","evm":{"ms":4000,"max":100,"bound":300,"lag":2}}
-{"id":"eip155:4663","slug":"ROBINHOOD","evm":{"ms":300,"max":200,"bound":4000,"lag":3}}
-{"id":"eip155:5042","slug":"ARC","evm":{"ms":1500,"max":300,"bound":40,"lag":4}}
-{"id":"eip155:999","slug":"HYPEREVM","evm":{"ms":2000,"max":300,"bound":120,"lag":3}}
-{"id":"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp","slug":"SOLANA","evm":null}
+{"id":"eip155:1","slug":"ETHEREUM","gas":{"symbol":"ETH","name":"Ether","decimals":18},"evm":{"ms":12000,"max":100,"bound":64,"lag":1}}
+{"id":"eip155:56","slug":"BSC","gas":{"symbol":"BNB","name":"BNB","decimals":18},"evm":{"ms":1500,"max":500,"bound":200,"lag":5}}
+{"id":"eip155:8453","slug":"BASE","gas":{"symbol":"ETH","name":"Ether","decimals":18},"evm":{"ms":4000,"max":100,"bound":300,"lag":2}}
+{"id":"eip155:4663","slug":"ROBINHOOD","gas":{"symbol":"ETH","name":"Ether","decimals":18},"evm":{"ms":300,"max":200,"bound":4000,"lag":3}}
+{"id":"eip155:5042","slug":"ARC","gas":{"symbol":"USDC","name":"USD Coin","decimals":18},"evm":{"ms":1500,"max":300,"bound":40,"lag":4}}
+{"id":"eip155:999","slug":"HYPEREVM","gas":{"symbol":"HYPE","name":"Hyperliquid","decimals":18},"evm":{"ms":2000,"max":300,"bound":120,"lag":3}}
+{"id":"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp","slug":"SOLANA","gas":{"symbol":"SOL","name":"Solana","decimals":9},"evm":null}

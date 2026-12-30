@@ -1,6 +1,8 @@
 use super::{
     apply::Reads,
     depth::{Arrays, Seed, program_address},
+    discovery::Observed,
+    instructions::{Call, call},
     *,
 };
 use crate::{
@@ -60,7 +62,22 @@ fn accounts(v: &Value, len: usize, min: Option<u64>) -> Option<Accounts> {
     }
     Some(Accounts { slot, accounts })
 }
+fn params(row: &Signature) -> Value {
+    json!([row.id,{"commitment":"finalized","encoding":"json","maxSupportedTransactionVersion":1}])
+}
 impl Reads for Rpc {
+    fn observe(&mut self, variant: Variant, rows: &[&Signature]) -> Result<Vec<Observed>, String> {
+        let requests = rows.iter().map(|r| params(r)).collect::<Vec<_>>();
+        self.batch("getTransaction", &requests, |i, v| {
+            let mut pools = BTreeMap::new();
+            let (tx, time) = transactions(v, variant, rows[i], Some(&mut pools))
+                .flatten()
+                .ok_or(Invalid)?;
+            Ok(Observed { tx, time, pools })
+        })
+        .map_err(|_| "program transaction unavailable".into())
+    }
+
     fn confirmed(&mut self, keys: &[String], min: Option<u64>) -> Result<Accounts, String> {
         if !(1..=100).contains(&keys.len())
             || keys.iter().any(|s| !key(s))
@@ -93,7 +110,12 @@ impl Arrays for Rpc {
             .map_err(|_| "depth account read failed")
     }
 }
-fn transactions(v: &Value, pool: &Pool, row: &Signature) -> Option<TxRead> {
+pub(super) fn transactions(
+    v: &Value,
+    variant: Variant,
+    row: &Signature,
+    pools: Option<&mut BTreeMap<String, bool>>,
+) -> Option<TxRead> {
     if v.is_null() {
         return Some(None);
     }
@@ -129,8 +151,48 @@ fn transactions(v: &Value, pool: &Pool, row: &Signature) -> Option<TxRead> {
             keys.extend(loaded[list].as_array()?);
         }
     }
-    if keys.iter().any(|s| !s.as_str().is_some_and(key)) {
+    if keys.len() > 256 || keys.iter().any(|s| !s.as_str().is_some_and(key)) {
         return None;
+    }
+    let discovering = pools.is_some();
+    if let Some(found) = pools {
+        let owner = variant.program().to_string();
+        let mut inspect = |ix: &Value| -> Option<()> {
+            let key_at = |i: &Value| {
+                keys.get(usize::from(u8::try_from(i.as_u64()?).ok()?))?
+                    .as_str()
+            };
+            if key_at(&ix["programIdIndex"])? != owner {
+                return Some(());
+            }
+            let data = ix["data"].as_str().filter(|s| s.len() <= 1 << 16)?;
+            match call(variant, &from_base58(data)?) {
+                Some(Call::Pool(index, swap)) => {
+                    let key = key_at(ix["accounts"].get(index)?)?;
+                    *found.entry(key.to_owned()).or_default() |= swap;
+                }
+                Some(Call::Router) => {
+                    for data in crate::swaps::logged(logs.as_ref()?, &owner).ok()? {
+                        let invictus_protocols::SwapEvent::Clmm(event) =
+                            invictus_protocols::decode(variant, variant.program(), &data).ok()?
+                        else {
+                            return None;
+                        };
+                        found.insert(event.pool_state.to_string(), true);
+                    }
+                }
+                None => (),
+            }
+            Some(())
+        };
+        for ix in tx["message"]["instructions"].as_array()? {
+            inspect(ix)?;
+        }
+        for group in meta["innerInstructions"].as_array()? {
+            for ix in group["instructions"].as_array()? {
+                inspect(ix)?;
+            }
+        }
     }
     let inner = match &meta["innerInstructions"] {
         Value::Null => None,
@@ -154,8 +216,9 @@ fn transactions(v: &Value, pool: &Pool, row: &Signature) -> Option<TxRead> {
         }
     };
     if !failed
-        && match pool.variant {
-            Variant::Dlmm | Variant::Damm => inner.is_none(),
+        && !discovering
+        && match variant {
+            Variant::Dlmm | Variant::Damm | Variant::PumpSwap => inner.is_none(),
             _ => logs
                 .as_ref()
                 .is_none_or(|l| l.iter().any(|s| s == "Log truncated")),
@@ -234,22 +297,36 @@ impl Finalized for Rpc {
         if rows.iter().any(|r| !signature(&r.id)) {
             return Err("invalid transaction request".into());
         }
-        let params=rows.iter().map(|r|json!([r.id,{"commitment":"finalized","encoding":"json","maxSupportedTransactionVersion":1}])).collect::<Vec<_>>();
+        let params = rows.iter().map(|r| params(r)).collect::<Vec<_>>();
         self.batch("getTransaction", &params, |i, v| {
-            transactions(v, pool, rows[i]).ok_or(Invalid)
+            transactions(v, pool.variant, rows[i], None).ok_or(Invalid)
         })
         .map(VecDeque::from)
         .map_err(|_| "transaction read failed".into())
     }
     fn block(&mut self, slot: u64) -> Result<Option<BlockInfo>, String> {
-        if slot >= 1 << 53 {
+        self.blocks(&[slot])?
+            .pop()
+            .ok_or_else(|| "missing block result".into())
+    }
+    fn blocks(&mut self, slots: &[u64]) -> Result<Vec<Option<BlockInfo>>, String> {
+        if slots.iter().any(|s| *s >= 1 << 53) {
             return Err("invalid slot".into());
         }
-        self.checked("getBlock",&json!([slot,{"commitment":"finalized","transactionDetails":"none","rewards":false,"maxSupportedTransactionVersion":1}]),|v|{
-            if v.is_null(){return Ok(None)}
-            let hash=v["blockhash"].as_str().filter(|s|key(s)).and_then(from_base58).and_then(|b|b.try_into().ok()).ok_or(Invalid)?;
-            Ok(Some((hash,time(v).ok_or(Invalid)?)))
-        }).map_err(|_|"block read failed".into())
+        let requests=slots.iter().map(|slot| json!([slot,{"commitment":"finalized","transactionDetails":"none","rewards":false,"maxSupportedTransactionVersion":1}])).collect::<Vec<_>>();
+        self.batch("getBlock", &requests, |_, v| {
+            if v.is_null() {
+                return Ok(None);
+            }
+            let hash = v["blockhash"]
+                .as_str()
+                .filter(|s| key(s))
+                .and_then(from_base58)
+                .and_then(|b| b.try_into().ok())
+                .ok_or(Invalid)?;
+            Ok(Some((hash, time(v).ok_or(Invalid)?)))
+        })
+        .map_err(|_| "block read failed".into())
     }
 }
 
@@ -279,16 +356,49 @@ fn resolve_loaded_programs_before_extracting_recorded_swaps() {
         let encoded=instructions.iter().enumerate().map(|(i,ix)|json!({"programIdIndex":i+1,"data":base58(&STANDARD.decode(&ix.data).unwrap())})).collect::<Vec<_>>();
         let mut input = json!({"slot":tx.slot,"blockTime":null,"transaction":{"signatures":[tx.signature],"message":{"accountKeys":[pool.address]}},
             "meta":{"err":null,"logMessages":tx.logs,"loadedAddresses":{"writable":[],"readonly":readonly},"innerInstructions":[{"instructions":encoded}]}});
-        let (resolved, time) = transactions(&input, &pool, &row).unwrap().unwrap();
+        let (resolved, time) = transactions(&input, pool.variant, &row, None)
+            .unwrap()
+            .unwrap();
         assert!(time.is_none());
         assert_eq!(
             serde_json::to_value(extract(&pool, &resolved).unwrap()).unwrap(),
             case["normal"]["swaps"]
         );
         input["slot"] = json!(row.slot + 1);
-        assert!(transactions(&input, &pool, &row).is_none());
+        assert!(transactions(&input, pool.variant, &row, None).is_none());
         input["slot"] = json!(row.slot);
         input["transaction"]["signatures"][0] = json!("1".repeat(64));
-        assert!(transactions(&input, &pool, &row).is_none());
+        assert!(transactions(&input, pool.variant, &row, None).is_none());
     }
+}
+
+#[test]
+fn discover_outer_and_inner_calls_with_loaded_keys() {
+    use invictus_protocols::solana::base58;
+    let signature = Signature {
+        id: "1".repeat(64),
+        slot: 42,
+        failed: false,
+    };
+    let owner = Variant::Damm.program().to_string();
+    let created = base58(&[1; 32]);
+    let swapped = base58(&[2; 32]);
+    let mut raw = json!({
+        "slot":42,"blockTime":null,
+        "transaction":{"signatures":[signature.id],"message":{
+            "accountKeys":[owner],
+            "instructions":[{"programIdIndex":0,"accounts":[0,0,0,0,0,0,1],"data":base58(&[95,180,10,172,84,174,232,40])}]
+        }},
+        "meta":{"err":null,"loadedAddresses":{"writable":[created,swapped],"readonly":[]},
+            "innerInstructions":[{"instructions":[{"programIdIndex":0,"accounts":[0,2],"data":base58(&[248,198,158,145,225,117,135,200])}]}]}
+    });
+    let mut pools = BTreeMap::new();
+    assert!(
+        transactions(&raw, Variant::Damm, &signature, Some(&mut pools))
+            .flatten()
+            .is_some()
+    );
+    assert_eq!(pools, BTreeMap::from([(created, false), (swapped, true)]));
+    raw["transaction"]["message"]["instructions"][0]["accounts"][6] = json!(3);
+    assert!(transactions(&raw, Variant::Damm, &signature, Some(&mut pools)).is_none());
 }

@@ -50,7 +50,8 @@ pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
         .ssl_root_cert_from_pem(ca)
         .application_name("invictus-worker");
     let pool = PgPoolOptions::new()
-        .max_connections(4)
+        // Keep connections available for other roles during four history and two wallet writes.
+        .max_connections(if service.is_some() { 8 } else { 4 })
         .acquire_timeout(Duration::from_secs(3))
         .connect_with(options)
         .await?;
@@ -86,30 +87,32 @@ pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
     let drain = crate::intake::service::drain_ms(policy.as_deref())?;
     let serving = probes.serve(&pool);
     let work = async {
-        while !stop.stop_requested() {
-            let wait = if let Some(service) = &mut service {
-                let now: i64 = sqlx::query_scalar(
-                    "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
-                )
-                .fetch_one(&pool)
-                .await?;
-                service.pass(&queue, now, stop).await?
-            } else {
-                crate::intake::service::dispatch_pass(&queue, stop).await?
-            };
+        if let Some(service) = &mut service {
+            crate::intake::service::read_settings(&queue).await?;
             if !stop.stop_requested() {
                 probes
                     .started
                     .store(true, std::sync::atomic::Ordering::Release);
-                tokio::time::sleep(wait).await;
+            }
+            return service
+                .run(&queue, stop, Duration::from_millis(drain as u64))
+                .await;
+        }
+        while !stop.stop_requested() {
+            let wait = crate::intake::service::dispatch_pass(&queue, stop).await?;
+            if !stop.stop_requested() {
+                probes
+                    .started
+                    .store(true, std::sync::atomic::Ordering::Release);
+                tokio::select! {_=tokio::time::sleep(wait)=>{},_=stop.cancelled()=>break}
             }
         }
         Ok::<_, Error>(())
     };
     tokio::pin!(work, serving);
     let result = tokio::select! {
-        result=&mut work=>result,
-        result=&mut serving=>result,
+        // Poll registration before any work can publish readiness.
+        biased;
         signal=shutdown()=>{
             signal?;
             stop.request_stop();
@@ -120,6 +123,8 @@ pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
                 _=tokio::time::sleep(Duration::from_millis(drain as u64))=>Ok(()),
             }
         }
+        result=&mut work=>result,
+        result=&mut serving=>result,
     };
     result
 }

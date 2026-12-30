@@ -174,11 +174,7 @@ async fn fold(
         let d = Draft {
             sqrt_price: optional(6)?,
             reserves: optional(7)?.zip(optional(8)?).map(|(a, b)| [a, b]),
-            active_bin: r
-                .try_get::<Option<i32>, _>(9)?
-                .map(u32::try_from)
-                .transpose()
-                .map_err(|_| "negative bin id")?,
+            active_bin: r.try_get(9)?,
             ..Default::default()
         };
         if let Some(c) = Candle::from_swap(rev, &amounts, &d, scale)? {

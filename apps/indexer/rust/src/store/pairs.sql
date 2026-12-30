@@ -10,5 +10,11 @@ WITH pairs AS (
  ON CONFLICT(deployment_id,address) DO NOTHING
 )
 INSERT INTO market.pairs(chain_no,token_a_id,token_b_id,quote_token_id,reason,confidence,registry_version)
-SELECT $1,lo,hi,hi,'address_order','low',0 FROM pairs WHERE lo<>hi
+SELECT $1,lo,hi,coalesce(anchor.token_id,hi),
+ CASE WHEN anchor.token_id IS NULL THEN 'address_order' ELSE 'anchor_rank' END,
+ CASE WHEN anchor.token_id IS NULL THEN 'low' ELSE 'high' END,coalesce(anchor.registry_version,0)
+FROM pairs LEFT JOIN LATERAL (
+ SELECT a.* FROM asset.anchors a WHERE a.token_id IN (lo,hi)
+ ORDER BY array_position(ARRAY['stable','native','hub','index_fund','equity'],a.tier),a.rank,a.token_id LIMIT 1
+) anchor ON true WHERE lo<>hi
 ON CONFLICT(chain_no,token_a_id,token_b_id) DO NOTHING

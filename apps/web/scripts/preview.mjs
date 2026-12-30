@@ -2,8 +2,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
+import { compressible, encodingFor } from './encoding.mjs';
 import { shellFileOf } from './shells.mjs';
 
+// Reproduce the earlier browser benchmark without changing the release export.
+const compare = process.argv.includes('--brotli4');
 const compressed = new Map();
 
 const root = resolve('out');
@@ -36,6 +39,7 @@ createServer(async (request, response) => {
     let file;
     for (const pathname of candidates) {
       let path = resolve(root, `.${pathname}`);
+      if (/\.(?:gz|br)$/i.test(path)) continue;
       if (path !== root && !path.startsWith(root + sep)) continue;
       try {
         if ((await stat(path)).isDirectory()) path = resolve(path, 'index.html');
@@ -49,19 +53,27 @@ createServer(async (request, response) => {
     }
     const status = file ? 200 : 404;
     file ??= resolve(root, '404.html');
-    const raw = await readFile(file);
-    const encoding =
-      /\bbr\b/.test(request.headers['accept-encoding'] ?? '') && /\.(?:js|css|html|json|txt)$/.test(file) ? 'br' : null;
-    let payload = raw;
-    if (encoding) {
-      const key = `${file}:${(await stat(file)).mtimeMs}`;
-      payload = compressed.get(key) ?? brotliCompressSync(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
+    const vary = compressible(file);
+    const encoding = vary ? encodingFor(request.headers['accept-encoding']) : 'identity';
+    if (encoding === null) {
+      response.writeHead(406, { vary: 'Accept-Encoding' }).end();
+      return;
+    }
+    let payload;
+    if (compare && encoding === 'br') {
+      payload =
+        compressed.get(file) ??
+        brotliCompressSync(await readFile(file), { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
       if (compressed.size >= 256) compressed.clear();
-      compressed.set(key, payload);
+      compressed.set(file, payload);
+    } else {
+      const suffix = encoding === 'br' ? '.br' : encoding === 'gzip' ? '.gz' : '';
+      payload = await readFile(file + suffix);
     }
     response.writeHead(status, {
       ...(file.endsWith('.html') ? pageOf(file) : {}),
-      ...(encoding ? { 'content-encoding': encoding, vary: 'Accept-Encoding' } : {}),
+      ...(vary ? { vary: 'Accept-Encoding' } : {}),
+      ...(encoding !== 'identity' ? { 'content-encoding': encoding } : {}),
       'content-type': types[extname(file)] ?? 'application/octet-stream',
       'cache-control':
         file.includes('/_next/static/') || file.includes('/_mock/')

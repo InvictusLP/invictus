@@ -14,15 +14,15 @@ pub struct Limits {
     pub rejected: NonZeroUsize,
     pub ttl_ms: NonZeroU64,
 }
-struct Call(Address, Vec<u8>);
-fn ask(a: Address, signature: &str, params: &[Hash]) -> Call {
+pub(crate) struct Call(Address, Vec<u8>);
+pub(crate) fn ask(a: Address, signature: &str, params: &[Hash]) -> Call {
     let mut data = keccak256(signature)[..4].to_vec();
     for word in params {
         data.extend_from_slice(word)
     }
     Call(a, data)
 }
-fn address(word: Hash) -> Option<Address> {
+pub(crate) fn address(word: Hash) -> Option<Address> {
     word[..12]
         .iter()
         .all(|&b| b == 0)
@@ -36,8 +36,8 @@ fn number(data: &[u8], at: usize) -> Result<usize> {
     Ok(u32::from_be_bytes(bytes[28..].try_into().map_err(|_| Invalid)?) as usize)
 }
 // Inspect only fixed words, never allocate based on a dynamic ABI length.
-// Every verifier needs exactly one return word. A revert is a failed member.
-fn answers(value: &Value, count: usize) -> Result<Vec<Option<Hash>>> {
+// A revert is a failed member.
+fn answers(value: &Value, count: usize) -> Result<Vec<Option<Vec<u8>>>> {
     let data = hex::decode(raw(value)?).map_err(|_| Invalid)?;
     let array = number(&data, 0)?;
     if array != 32 || number(&data, array)? != count {
@@ -76,19 +76,59 @@ fn answers(value: &Value, count: usize) -> Result<Vec<Option<Hash>>> {
         {
             return Err(Invalid);
         }
-        out.push(if success == 1 {
-            bytes.try_into().ok()
-        } else {
-            None
-        });
+        out.push((success == 1).then(|| bytes.to_vec()));
     }
     if next != data.len() {
         return Err(Invalid);
     }
     Ok(out)
 }
+// Verifiers need exactly one return word.
+fn words(answers: Vec<Option<Vec<u8>>>) -> Vec<Option<Hash>> {
+    answers.into_iter().map(|a| a?.try_into().ok()).collect()
+}
 impl<E: Endpoint> Source<E> {
     fn members(&mut self, calls: &[Call], limits: Limits) -> Result<Vec<Option<Hash>>> {
+        Ok(words(self.members_at(calls, limits, &json!("latest"))?))
+    }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn balances(
+        &mut self,
+        pools: &[[Address; 3]],
+        limits: Limits,
+        tip: Block,
+    ) -> Result<Vec<Option<Hash>>> {
+        let calls = pools
+            .iter()
+            .flat_map(|[pool, a, b]| {
+                let mut word = [0; 32];
+                word[12..].copy_from_slice(pool.as_slice());
+                [a, b].map(|token| ask(*token, "balanceOf(address)", &[word]))
+            })
+            .collect::<Vec<_>>();
+        Ok(words(self.pinned(&calls, limits, tip)?))
+    }
+    /// Every answer is the state of one canonical block.
+    #[cfg(feature = "live-store")]
+    pub(crate) fn pinned(
+        &mut self,
+        calls: &[Call],
+        limits: Limits,
+        tip: Block,
+    ) -> Result<Vec<Option<Vec<u8>>>> {
+        self.members_at(
+            calls,
+            limits,
+            &json!({"blockHash":hex::encode_prefixed(tip.hash),"requireCanonical":true}),
+        )
+    }
+
+    fn members_at(
+        &mut self,
+        calls: &[Call],
+        limits: Limits,
+        block: &Value,
+    ) -> Result<Vec<Option<Vec<u8>>>> {
         if calls.is_empty() {
             return Ok(vec![]);
         }
@@ -102,7 +142,7 @@ impl<E: Endpoint> Source<E> {
             let gas = u64::from(limits.gas.get())
                 .checked_mul(calls.len() as u64)
                 .ok_or(Invalid)?;
-            let params = json!([{"to":"0xcA11bde05977b3631167028862bE2a173976CA11","gas":format!("{gas:#x}"),"data":hex::encode_prefixed(data)},"latest"]);
+            let params = json!([{"to":"0xcA11bde05977b3631167028862bE2a173976CA11","gas":format!("{gas:#x}"),"data":hex::encode_prefixed(data)},block]);
             match request(&mut self.endpoints, "eth_call", params, |v| {
                 answers(v, calls.len())
             }) {
@@ -112,8 +152,8 @@ impl<E: Endpoint> Source<E> {
             }
         }
         let (left, right) = calls.split_at(calls.len().div_ceil(2));
-        let mut all = self.members(left, limits)?;
-        all.extend(self.members(right, limits)?);
+        let mut all = self.members_at(left, limits, block)?;
+        all.extend(self.members_at(right, limits, block)?);
         Ok(all)
     }
     pub fn stable(
@@ -259,7 +299,7 @@ fn bounded_returns() {
     .abi_encode();
     assert_eq!(
         answers(&json!(hex::encode_prefixed(&result)), 2),
-        Ok(vec![Some([7; 32]), None])
+        Ok(vec![Some(vec![7; 32]), None])
     );
     assert_eq!(
         answers(&json!(hex::encode_prefixed(&result)), 3),
@@ -332,4 +372,54 @@ fn only_factory_confirmed_claims_enter_the_snapshot() {
     }
     source.resolve(&candidates, &mut known, limits, 6).unwrap();
     assert_eq!(known[&fake], "uniswap/v3/pool");
+}
+
+#[cfg(all(test, feature = "live-store"))]
+#[test]
+fn balances_pin_both_token_reads_to_the_same_canonical_block() {
+    struct Read;
+    impl Endpoint for Read {
+        fn call(&mut self, method: &str, params: &Value) -> Result<Value> {
+            assert_eq!(method, "eth_call");
+            assert_eq!(
+                params[1],
+                json!({"blockHash":hex::encode_prefixed([7;32]),"requireCanonical":true})
+            );
+            let data = hex::decode(raw(&params[0]["data"])?).unwrap();
+            let members = Vec::<(Address, bool, Bytes)>::abi_decode_validate(&data[4..]).unwrap();
+            assert_eq!(members.len(), 2);
+            for ((a, allow_failure, call), token) in members.iter().zip([1, 2]) {
+                assert_eq!(*a, Address::repeat_byte(token));
+                assert!(allow_failure);
+                assert_eq!(&call[..4], &[0x70, 0xa0, 0x82, 0x31]);
+                assert_eq!(&call[4..], Address::repeat_byte(3).into_word().as_slice());
+            }
+            Ok(json!(hex::encode_prefixed(
+                vec![
+                    (true, Bytes::copy_from_slice(&[9; 32])),
+                    (false, Bytes::new())
+                ]
+                .abi_encode()
+            )))
+        }
+    }
+    let limits = Limits {
+        members: 2.try_into().unwrap(),
+        gas: 500000.try_into().unwrap(),
+        batch: 1.try_into().unwrap(),
+        rejected: 1.try_into().unwrap(),
+        ttl_ms: 1000.try_into().unwrap(),
+    };
+    let mut source = Source::new(vec![Read], [[0; 32]].into(), 1, 1.try_into().unwrap()).unwrap();
+    let values = source
+        .balances(
+            &[[3, 1, 2].map(Address::repeat_byte)],
+            limits,
+            Block {
+                height: 11,
+                hash: [7; 32],
+            },
+        )
+        .unwrap();
+    assert_eq!(values, vec![Some([9; 32]), None]);
 }

@@ -25664,7 +25664,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "The fees earned and not yet claimed, in base units of each token; unavailable until read."
+            "description": "What a claim would pay now, in base units of each token; unavailable until read."
           },
           "aprPercent": {
             "$ref": "#/components/schemas/PercentValue"
@@ -26182,7 +26182,7 @@
                       "additionalProperties": false
                     }
                   ],
-                  "description": "The fees earned and not yet claimed, in base units of each token; unavailable until read."
+                  "description": "What a claim would pay now, in base units of each token; unavailable until read."
                 },
                 "aprPercent": {
                   "$ref": "#/components/schemas/PercentValue"
@@ -26469,6 +26469,7 @@
             "description": "A count of items."
           },
           "totalPnlUsd": {
+            "description": "What open and closed positions made, before gas, unclaimed fees included.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "totalReturnPercent": {

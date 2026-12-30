@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { STREAMED } from '../../src/routes.ts';
 import { defaultSettings } from '../../src/settings.ts';
 import { webOrigin } from '../fakes/services.ts';
-import { PORTED, PORTED_WRITES } from './coverage.ts';
+import { PORTED, PORTED_STREAMS, PORTED_WRITES } from './coverage.ts';
 import { CLMM, CPMM, DAMM, DENSE, DLMM, EMPTY, FULL, OTHER, seed, seedRanking, tokenHash, USDC } from './seed.ts';
 import {
   type Answer,
@@ -666,6 +666,57 @@ it('compares an account that has something to show', async () => {
   expect(rows).toHaveLength(22);
 });
 
+it('says what the open positions made and what a claim would pay', async () => {
+  const asked = async (path: string) => (await askRust(rust.port, path, as('other'))).body;
+  const at = Math.floor(Date.now() / 1000);
+  const set = async (amounts: string[] | null) => {
+    const state = amounts ? JSON.stringify({ unclaimed: { amounts, at } }) : '{}';
+    await owner.query('UPDATE market.positions SET state = $1 WHERE position_id = 9', [state]);
+  };
+  const summary = () => asked('/v1/me/portfolio/summary');
+  const missing = { status: 'unavailable', reason: 'the unclaimed fees is not stored yet' };
+  expect(await summary()).toMatchObject({ unclaimedFeesUsd: missing, unclaimed: { positions: 0, largest: null } });
+
+  // Position 9 is in pool 1; it is worth 299.9999997, paid out 10 and 5 of fees, and took 60.
+  await owner.query(
+    "UPDATE portfolio.holdings SET exit_usd = 10, fees_usd = 5 WHERE position_id = 9 AND status = 'open'",
+  );
+  await owner.query('UPDATE portfolio.totals SET capital_usd = 940 WHERE principal_id = $1 AND chain_no IS NULL', [
+    OTHER,
+  ]);
+  const { rows } = await owner.query<{ usd: string; base0: boolean }>(
+    `SELECT (3 / 10::numeric ^ t0.decimals * p0.price_usd + 2000000 / 10::numeric ^ t1.decimals * p1.price_usd)::text AS usd,
+       c.base_token_id = p.token0_id AS base0
+     FROM market.positions pos JOIN market.pools p USING (pool_id) JOIN market.pool_cards c USING (pool_id)
+       JOIN asset.tokens t0 ON t0.token_id = p.token0_id JOIN asset.tokens t1 ON t1.token_id = p.token1_id
+       JOIN asset.prices p0 ON p0.token_id = p.token0_id JOIN asset.prices p1 ON p1.token_id = p.token1_id
+     WHERE pos.position_id = 9`,
+  );
+  await set(['3', '2000000']);
+  const usd = Number(rows[0]?.usd);
+  expect(usd).toBeGreaterThan(0);
+  const whole = (await summary()) as Record<string, { value: string }> & { unclaimed: { largest: unknown } };
+  expect(Number(whole.unclaimedFeesUsd?.value)).toBeCloseTo(usd, 5);
+  expect(whole.unclaimed).toMatchObject({ positions: 1, largest: { valueUsd: whole.unclaimedFeesUsd } });
+  const pnl = 299.9999997 + usd + 10 + 5 - 60 + 777;
+  expect(Number(whole.totalPnlUsd?.value)).toBeCloseTo(pnl, 5);
+  expect(Number(whole.totalReturnPercent?.value)).toBeCloseTo(pnl / 10, 3);
+  const { positions } = (await asked('/v1/me/positions')) as { positions: unknown[] };
+  const [base, quote] = rows[0]?.base0 ? ['3', '2000000'] : ['2000000', '3'];
+  expect(positions).toMatchObject([
+    { unclaimed: { value: { base, quote } }, unclaimedUsd: { value: whole.unclaimedFeesUsd?.value } },
+  ]);
+
+  await owner.query(
+    "UPDATE portfolio.holdings SET exit_usd = NULL, fees_usd = NULL WHERE position_id = 9 AND status = 'open'",
+  );
+  expect(await summary()).toMatchObject({
+    totalPnlUsd: { status: 'unavailable' },
+    unclaimedFeesUsd: { value: expect.any(String) },
+  });
+  await set(null);
+});
+
 it('compares figures of a replayed range, not only refusals', async () => {
   const { body } = await askRust(rust.port, range(`?${BAND}&lookbackDays=5`, 8));
   const { inRangePercent, feeAprPercent, versusHoldPercent } = body as Record<
@@ -731,7 +782,7 @@ describe('the shared layer', () => {
 });
 
 describe('coverage', () => {
-  const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES]);
+  const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES, ...PORTED_STREAMS]);
   const publicOperations = operations.filter(({ callers }) => callers.some((caller) => caller !== 'service'));
 
   it.each([

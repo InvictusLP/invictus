@@ -12,7 +12,7 @@ for (const second of ['501', '502', null]) {
       return args[0] === 'HGET' ? marks.shift() : ['1', '2'];
     },
     async run(script, keys, args) {
-      fixture(new URL('../src/intake/fields.lua', import.meta.url), script);
+      fixture(new URL('../src/intake/cache/fields.lua', import.meta.url), script);
       events.push(['EVAL', script, String(keys.length), ...keys, ...args]);
       return [[null, '0', '320']];
     },

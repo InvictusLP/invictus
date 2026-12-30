@@ -14,15 +14,17 @@ import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
-import { CreatePool } from '@/features/pool/components/create-pool';
+import { CreatePool } from '@/features/pool/components/create-trigger';
 import { useQuickZap } from '@/features/pool/hooks/use-quick-zap';
 import { PageBody, SubBar } from '@/features/shell/components/frame';
 import { useChainChoice } from '@/features/shell/hooks/use-chain-scope';
 import { useMediaQuery, useRememberedQuery, useRememberTab } from '@/hooks';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
-import { PAGE_SIZE, usePoolPage, usePrefetchPoolPage } from '../hooks/use-pool-list';
-import { activeFilters, FILTER_PARSERS, FiltersDrawer, toQuery } from './filters-drawer';
+import { usePoolPage, usePrefetchPoolPage } from '../hooks/use-pool-list';
+import { DEFAULT_VIEW, PAGE_SIZE } from '../model/first-page';
+import { activeFilters, FILTER_PARSERS, toQuery } from './filters';
+import { FiltersDrawer } from './filters-drawer';
 import { ColumnsMenu, TimeframeMenu } from './list-tools';
 import { POOL_COLUMN_CLASS, POOL_COLUMN_CLASS_ULTRA, type PoolRow, poolColumnHints, poolColumns } from './pool-columns';
 import { ZapAmount } from './zap-amount';
@@ -53,17 +55,17 @@ const DIRECTION = parseAsStringLiteral(['asc', 'desc'] as const);
 const TIMEFRAME = parseAsStringLiteral(POOL_TIMEFRAMES);
 
 export function DiscoverView() {
-  const [tab, setTab] = useQueryState('tab', parseAsStringLiteral(POOL_TABS).withDefault('all'));
+  const [tab, setTab] = useQueryState('tab', parseAsStringLiteral(POOL_TABS).withDefault(DEFAULT_VIEW.tab));
   useRememberTab(routes.discover, tab);
 
-  const [sort, setSort] = useRememberedQuery('sort', SORT, 'tvl');
-  const [direction, setDirection] = useRememberedQuery('dir', DIRECTION, 'desc');
+  const [sort, setSort] = useRememberedQuery('sort', SORT, DEFAULT_VIEW.sort);
+  const [direction, setDirection] = useRememberedQuery('dir', DIRECTION, DEFAULT_VIEW.direction);
   const [chainSlug] = useChainChoice();
   const [filters, setFilters] = useQueryStates(FILTER_PARSERS);
   const { hiddenPoolColumns, zapUsd, zapSize, zapHold, density, set } = usePreferences();
   const phone = !useMediaQuery('(width >= 768px)');
   const quickZap = useQuickZap();
-  const [timeframe, setTimeframe] = useRememberedQuery('tf', TIMEFRAME, '1d');
+  const [timeframe, setTimeframe] = useRememberedQuery('tf', TIMEFRAME, DEFAULT_VIEW.timeframe);
   const chain = CHAINS.filter((item) => chainSlug.includes(item.id));
   const chainScope = chain.map((item) => item.id).join(',') || undefined;
 
@@ -136,14 +138,14 @@ export function DiscoverView() {
             {/* The page's one action, at the end of its tools: a pool of any token. On a phone it is
                 one more icon of the row, with no glow of its own. */}
             <CreatePool
-              trigger={(open) =>
+              trigger={(triggerProps) =>
                 phone ? (
-                  <Button variant="icon" size="icon" aria-label="Create pool" onClick={open}>
+                  <Button variant="icon" size="icon" aria-label="Create pool" {...triggerProps}>
                     <Plus aria-hidden />
                   </Button>
                 ) : (
                   <span className="glow-edge flex rounded-full">
-                    <Button variant="chip" size="lg" aria-label="Create pool" onClick={open}>
+                    <Button variant="chip" size="lg" aria-label="Create pool" {...triggerProps}>
                       <Plus aria-hidden />
                       Create pool
                     </Button>
@@ -212,8 +214,10 @@ export function DiscoverView() {
             </AnswerTime>
           )}
 
-          {/* The foot of the list belongs to its rows: a list that is loading, empty or failed has none. */}
-          {rows.length > 0 ? (
+          {/* Reserve the pager while the first page is pending. */}
+          {page.isPending ? (
+            <div aria-hidden className="h-12 shrink-0" />
+          ) : rows.length > 0 ? (
             <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-line border-t px-3 text-fg-soft md:px-5">
               <span className="flex min-w-0 items-center gap-3 text-meta">
                 <span className="num min-w-0 truncate whitespace-nowrap">

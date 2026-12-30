@@ -56,6 +56,22 @@
   },
   {
     "bodies": [
+      null,
+      "{\"base\":\"USD\",\"date\":\"2026-+1-01\",\"rates\":{\"EUR\":42}}",
+      "{\"date\":\"2026-01-02\",\"usd\":{\"eur\":\"0.92\"}}"
+    ],
+    "urls": [
+      "https://open.er-api.com/v6/latest/USD",
+      "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,IDR,JPY",
+      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json"
+    ],
+    "source": "exchange-api",
+    "rates": {
+      "EUR": "0.92"
+    }
+  },
+  {
+    "bodies": [
       "{\"result\":\"success\",\"base_code\":\"USD\",\"time_last_update_unix\":123,\"rates\":{\"JPY\":\"0\",\"EUR\":\"9.0000000000000000001\"}}"
     ],
     "urls": [

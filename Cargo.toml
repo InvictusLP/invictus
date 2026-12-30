@@ -7,6 +7,7 @@ members = [
     "apps/telegram/rust",
     "apps/worker/rust",
     "packages/chains/rust",
+    "packages/data/rust",
     "packages/db/rust",
     "packages/protocols/rust",
     "packages/providers/rust",

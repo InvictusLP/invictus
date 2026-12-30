@@ -10,37 +10,46 @@ use sqlx::{PgPool, Postgres, Transaction};
 use crate::{Admitted, MAX_BYTES, Refusal, admit};
 
 pub mod alerts;
-pub mod attention;
+mod cache;
+mod chain;
+mod enrich;
+mod feeds;
+mod history;
 #[cfg(feature = "dispatch-executable")]
-mod declarations;
-pub mod discover;
-#[cfg(feature = "dispatch-executable")]
-pub mod entropy;
-pub mod fees;
-mod fenced_enrich;
-pub mod fx;
-#[cfg(feature = "dispatch-executable")]
-mod logs;
-#[cfg(feature = "dispatch-executable")]
-mod manager;
-#[cfg(feature = "dispatch-executable")]
-pub mod multicall;
-#[cfg(feature = "dispatch-executable")]
-mod providers;
-pub mod purge;
+mod market;
+mod portfolio;
 pub mod queue;
 #[cfg(feature = "dispatch-executable")]
-pub mod refresh;
-pub mod repair;
-pub mod replay;
-#[cfg(feature = "dispatch-executable")]
 pub mod risk;
-pub mod sanctions;
-pub mod service;
-pub mod token_facts;
-pub mod valuation;
-pub mod wallet;
-pub mod warm;
+
+// Preserve the public paths used by callers of the individual jobs.
+pub use cache::attention;
+pub use cache::discover;
+#[cfg(feature = "dispatch-executable")]
+pub use cache::entropy;
+#[cfg(feature = "dispatch-executable")]
+pub use cache::refresh;
+pub use cache::warm;
+pub use chain::fees;
+#[cfg(feature = "dispatch-executable")]
+use chain::logs;
+#[cfg(feature = "dispatch-executable")]
+pub use chain::multicall;
+#[cfg(feature = "dispatch-executable")]
+use enrich::declarations;
+pub use enrich::token_facts;
+pub use feeds::fx;
+#[cfg(feature = "dispatch-executable")]
+use feeds::providers;
+pub use feeds::sanctions;
+pub use history::repair;
+pub use history::replay;
+#[cfg(feature = "dispatch-executable")]
+use portfolio::manager;
+pub use portfolio::valuation;
+pub use portfolio::wallet;
+pub use queue::purge;
+pub use queue::service;
 
 /// Cache Redis only. Commands return the decoded string, integer, null or array.
 pub trait Cache {
@@ -53,11 +62,11 @@ pub trait Cache {
         calls: Vec<Vec<String>>,
     ) -> impl Future<Output = Result<Vec<serde_json::Value>, Error>>;
 }
-pub use fenced_enrich::{
+pub use enrich::{
     DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation,
 };
 #[cfg(feature = "solana-jupiter-enrich")]
-pub use fenced_enrich::{
+pub use enrich::{
     JupiterRead, OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
     SolanaJupiterOutcome,
 };
@@ -68,6 +77,8 @@ pub struct Intake {
     database: String,
     role: String,
     legacy_role: String,
+    // Only the service tracks claims, at most one per scope in the current pass.
+    claims: Option<std::sync::Mutex<queue::Progress>>,
     #[cfg(feature = "dispatch-executable")]
     strict_dispatch: bool,
 }
@@ -102,15 +113,32 @@ const MAX_DRAIN: u8 = 32;
 
 /// A one-way stop request to share with the caller supervising a drain.
 #[derive(Default)]
-pub struct DrainCancellation(AtomicBool);
+pub struct DrainCancellation(
+    AtomicBool,
+    #[cfg(feature = "dispatch-executable")] tokio::sync::Notify,
+);
 
 impl DrainCancellation {
     pub const fn new() -> Self {
-        Self(AtomicBool::new(false))
+        Self(
+            AtomicBool::new(false),
+            #[cfg(feature = "dispatch-executable")]
+            tokio::sync::Notify::const_new(),
+        )
     }
 
     pub fn request_stop(&self) {
         self.0.store(true, Ordering::Release);
+        #[cfg(feature = "dispatch-executable")]
+        self.1.notify_waiters();
+    }
+
+    #[cfg(feature = "dispatch-executable")]
+    pub(crate) async fn cancelled(&self) {
+        let notified = self.1.notified();
+        if !self.stop_requested() {
+            notified.await;
+        }
     }
 
     pub(crate) fn stop_requested(&self) -> bool {
@@ -136,7 +164,7 @@ pub enum DrainStop {
     Cancelled,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Error {
     InvalidConfig,
     InvalidDrainBudget,
@@ -184,6 +212,7 @@ impl Intake {
             database: database.into(),
             role: role.into(),
             legacy_role: legacy_role.into(),
+            claims: None,
             #[cfg(feature = "dispatch-executable")]
             strict_dispatch: false,
         })

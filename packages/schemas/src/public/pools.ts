@@ -1,6 +1,6 @@
 // `GET /v1/pools` and `GET /v1/pools/facets`: the Discover list and what its filters can be set to. Every figure is
 // one the API stored; a request never counts pools or calls upstream.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { chainSlug, count, decimal, measured, percent, poolIdentitySchema, sourceStampSchema, tokenRefSchema, unixSeconds, usd } from '../common.ts';
 
 export const POOL_TAGS = ['new', 'dynamic-fee', 'rwa'] as const;
