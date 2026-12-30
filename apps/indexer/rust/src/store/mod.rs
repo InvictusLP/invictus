@@ -17,11 +17,13 @@ pub use live::{publish_batch, reconcile};
 mod load;
 mod register;
 pub use load::{Loaded, load};
-pub(crate) use register::persist;
 pub use register::register;
+pub(crate) use register::{Observation, observe, persist};
 mod remove;
 pub(crate) use remove::{positions, remove};
 mod rollback;
+mod skipped;
+pub(crate) use skipped::{Skipped, skip};
 pub mod slots;
 pub use rollback::rollback;
 async fn depth(db: &mut PgConnection, changes: &str, fork: Option<i64>) -> Result<()> {
@@ -177,12 +179,7 @@ pub async fn flush(
     directory: &Directory,
     bound: u64,
 ) -> Result<Cursor> {
-    let ms = batch
-        .touched
-        .values()
-        .find(|(p, _)| p.height == tip.height && p.block_hash == tip.hash)
-        .map(|(p, _)| p.time_ms);
-    flush_at(db, cursor, tip, ms, batch, directory, bound).await
+    flush_at(db, cursor, tip, None, batch, directory, bound).await
 }
 pub(crate) async fn flush_at(
     db: &mut PgConnection,
@@ -196,6 +193,13 @@ pub(crate) async fn flush_at(
     if cursor.tip.is_some_and(|cp| cp.height > tip.height) {
         return Err("flush would rewind checkpoint".into());
     }
+    let ms = ms.or_else(|| {
+        batch
+            .touched
+            .values()
+            .find(|(p, _)| p.height == tip.height && p.block_hash == tip.hash)
+            .map(|(p, _)| p.time_ms)
+    });
     let pool = |key: &str| directory.get(key).map(|p| p.id).ok_or("pool without a row");
     let keep = tip.height.saturating_sub(bound);
     let mut swaps = vec![];

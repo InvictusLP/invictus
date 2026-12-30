@@ -40,7 +40,8 @@
         "src/main.ts",
         "src/engine/index.ts",
         "scripts/*.ts",
-        "rust/tests/fixtures/{control,generate,swaps}.mjs"
+        "rust/tests/fixtures/{control,generate,swaps}.mjs",
+        "rust/tests/pools.mjs"
       ]
     },
     // Comparisons with the TypeScript worker, each run by hand against its own Postgres.
