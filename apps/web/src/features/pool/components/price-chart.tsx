@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn';
 import { formatChartPrice } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
 import { candlesOf } from '../hooks/use-pool';
+import { type ChartHistory, historyOf } from '../model/coverage';
 import type { PriceRange } from '../model/deposit';
 import { poolKeyOf } from '../model/listed';
 import { ChartMarks, type OrderMark, type PositionMark } from './chart-marks';
@@ -68,6 +69,9 @@ const chartTheme = (fontFamily: string) => ({
   fontFamily,
 });
 
+/** What the chart has to show: still reading, what the candles it read say, or a read that failed. */
+export type ChartState = { kind: 'loading' } | ChartHistory | { kind: 'failed'; error: unknown };
+
 type PriceChartProps = {
   identity: PoolPathIdentity;
   /** The intervals this pool offers, in the order of the timeframe menu. */
@@ -77,7 +81,7 @@ type PriceChartProps = {
   onInterval: (interval: CandleInterval) => void;
   /** The forming candle of the live state, and the interval it is of. */
   live: { candle: Candle; interval: CandleInterval } | null;
-  onState: (state: 'loading' | 'ready' | 'empty' | 'failed', error?: unknown) => void;
+  onState: (state: ChartState) => void;
   /** The pair, as the chart's status line names it: `DRADR/WETH`. */
   pair: string;
   /** The pool price, for the number of places the chart writes prices to. */
@@ -184,8 +188,13 @@ export function PriceChart({
   const client = useQueryClient();
   // The chart's live bar: the timeframe it asked for and where its bars go.
   const stream = useRef<{ timeframe: string; push: (bar: OHLCV) => void } | null>(null);
+  // Whether the chart has a bar, so the first live one ends a state that says it has none.
+  const drawn = useRef(false);
   const report = useRef(onState);
-  report.current = onState;
+  report.current = (state) => {
+    drawn.current = state.kind === 'ready';
+    onState(state);
+  };
   const choose = useRef(onInterval);
   choose.current = onInterval;
   const first = useRef(interval);
@@ -209,7 +218,9 @@ export function PriceChart({
   useEffect(() => {
     let workspace: VelaWorkspace | null = null;
     let disposed = false;
-    report.current('loading');
+    // The candles asked for last: an answer for another timeframe or unit says nothing about the chart on screen.
+    let wanted = '';
+    report.current({ kind: 'loading' });
     void (async () => {
       try {
         const [{ VelaWorkspace: Workspace }, { registerNativeIndicator, registerWidgetAction }, { registerIcon }] =
@@ -267,11 +278,17 @@ export function PriceChart({
             const asked = INTERVAL_OF[timeframe] ?? first.current;
             const unit = ticker.endsWith('/USD') ? 'usd' : 'quote';
             choose.current(asked);
+            const key = `${asked}/${unit}`;
+            if (key !== wanted && !drawn.current) report.current({ kind: 'loading' });
+            wanted = key;
+            const tell = (state: ChartState) => {
+              if (!disposed && wanted === key) report.current(state);
+            };
             // The newest page first; a range that ends before it asks for the page before that.
             const newest = await client
               .fetchQuery(candlesOf(identity, asked, undefined, unit))
               .catch((cause: unknown) => {
-                report.current('failed', cause);
+                tell({ kind: 'failed', error: cause });
                 throw cause;
               });
             const oldest = newest.items[0]?.time;
@@ -279,9 +296,8 @@ export function PriceChart({
             const page = older
               ? await client.fetchQuery(candlesOf(identity, asked, Math.floor((range.to ?? 0) / 1000), unit))
               : newest;
-            const bars = barsOf(page.items);
-            if (!older) report.current(bars.length === 0 ? 'empty' : 'ready');
-            return bars;
+            if (!older) tell(historyOf(page));
+            return barsOf(page.items);
           },
           getSymbolInfo: async (ticker) => {
             const inUsd = ticker.endsWith('/USD');
@@ -348,7 +364,7 @@ export function PriceChart({
         scale.current = workspace.chart.addNativeIndicator(RANGE_SCALE, { inputs: scaleInputs([]) });
         setChart(workspace.chart);
       } catch (cause) {
-        if (!disposed) report.current('failed', cause);
+        if (!disposed) report.current({ kind: 'failed', error: cause });
       }
     })();
     return () => {
@@ -429,7 +445,7 @@ export function PriceChart({
   useEffect(() => {
     const bar = live ? barOf(live.candle) : null;
     const by = rated.current;
-    if (bar && live && stream.current?.timeframe === TIMEFRAME[live.interval])
+    if (bar && live && stream.current?.timeframe === TIMEFRAME[live.interval]) {
       stream.current.push({
         ...bar,
         open: bar.open * by,
@@ -437,6 +453,8 @@ export function PriceChart({
         low: bar.low * by,
         close: bar.close * by,
       });
+      if (!drawn.current) report.current({ kind: 'ready' });
+    }
   }, [live]);
 
   return (

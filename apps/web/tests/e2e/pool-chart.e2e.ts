@@ -1,0 +1,287 @@
+import {
+  CANDLE_INTERVAL_SECONDS,
+  type Candle,
+  type CandleInterval,
+  candlePageSchema,
+  liveServerMessageSchema,
+  poolDetailSchema,
+  poolPathSchema,
+} from '@invictus/schemas';
+import { expect, type Page, test, type WebSocketRoute } from '@playwright/test';
+import { BUILD_EPOCH } from '../../mocks/config';
+import { createMockRuntime } from '../../mocks/runtime';
+import { poolPath, poolTopic } from '../../src/features/pool/model/listed';
+import { poolRoute } from '../../src/lib/routes';
+
+// Simulated answers in the shape of one real pool whose swaps are stored but whose chart has no covered bucket.
+const AT = 1798630893;
+const NOW = AT + 52;
+const PRICE = '1584.836893996316677021';
+const identity = poolPathSchema.parse([
+  'robinhood',
+  'uniswap',
+  'v3',
+  'uniswap-v3',
+  '0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca',
+]);
+const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
+const listed = runtime.market.find((pool) => pool.identity.chain === 'robinhood' && pool.quote.symbol === 'USDG');
+if (!listed) throw new Error('Expected a simulated Robinhood pool');
+const seed = poolDetailSchema.parse(runtime.request(poolPath(listed.identity)).body);
+const none = (reason: string) => ({ status: 'unavailable', reason });
+const poolPrice = { status: 'exact', value: '1584.935330188806971974', observedAt: AT };
+const detail = poolDetailSchema.parse({
+  ...seed,
+  pool: {
+    ...seed.pool,
+    identity,
+    base: { ...seed.pool.base, symbol: 'WETH', decimals: 18 },
+    quote: { ...seed.pool.quote, symbol: 'USDG', decimals: 6 },
+    priceUsd: none('no USD price'),
+  },
+  poolPrice,
+  quotePriceUsd: none('no USD price'),
+  siblings: [],
+  asOf: AT,
+});
+const swap = {
+  id: '149750402-8',
+  time: AT,
+  side: 'sell',
+  price: PRICE,
+  base: '419360597622195840',
+  quote: '664618147',
+  valueUsd: none('no USD value stored for this swap'),
+  trader: null,
+  txHash: '0x6c0a4e909ad80431822fa2f138fc0cdbda2345c4e66e1405f3487e5abf63ede8',
+};
+const open = (interval: CandleInterval) => NOW - (NOW % CANDLE_INTERVAL_SECONDS[interval]);
+const missing = (time: number): Candle => ({ time, kind: 'missing', coverage: 'missing', reason: 'no-data' });
+const quiet = (interval: CandleInterval): Candle[] => {
+  const time = open(interval);
+  const span = CANDLE_INTERVAL_SECONDS[interval];
+  return [
+    { time: time - 2 * span, kind: 'no_trades', coverage: 'complete' },
+    { time: time - span, kind: 'no_trades', coverage: 'complete' },
+    missing(time),
+  ];
+};
+const snapshot = (swaps: unknown[], asOf = NOW, revision = 1) => ({
+  type: 'snapshot',
+  topic: poolTopic(identity),
+  revision,
+  asOf,
+  state: {
+    price: poolPrice,
+    priceUsd: none('no USD price'),
+    interval: '15m',
+    candle: missing(open('15m')),
+    swaps,
+    liquidityRevision: 149750402,
+  },
+});
+const send = (ws: WebSocketRoute, message: unknown) => ws.send(JSON.stringify(liveServerMessageSchema.parse(message)));
+
+/** The pool over simulated answers; `candles` gives a page's items, or null for a failed read. */
+async function openPool(
+  page: Page,
+  width: number,
+  candles: (interval: CandleInterval) => Candle[] | null,
+  swaps: unknown[] = [swap],
+  { shown = detail, now = NOW, socket = true } = {},
+) {
+  const sockets: WebSocketRoute[] = [];
+  const state = { swaps, sockets, online: socket };
+  await page.setViewportSize({ width, height: width < 1024 ? 840 : 920 });
+  await page.clock.install({ time: now * 1000 });
+  await page.route('**/v1/**', (route) => {
+    const { pathname, search, searchParams } = new URL(route.request().url());
+    if (pathname === poolPath(identity)) return route.fulfill({ json: shown });
+    if (pathname === `${poolPath(identity)}/candles`) {
+      const interval = searchParams.get('interval') as CandleInterval;
+      const items = candles(interval);
+      if (!items)
+        return route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          json: { type: 'about:blank', title: 'Unavailable', status: 503, code: 'unavailable' },
+        });
+      const subject = { base: 'WETH', quote: 'USDG' };
+      const body = { interval, subject, unit: 'quote', usdCoverage: null, items, older: null, asOf: NOW };
+      return route.fulfill({ json: candlePageSchema.parse(body) });
+    }
+    const { status, body } = runtime.request(pathname + search);
+    return route.fulfill({ status, json: body });
+  });
+  await page.routeWebSocket('**/v1/live', (ws) => {
+    sockets.push(ws);
+    if (!state.online) return void ws.close();
+    ws.onMessage((frame) => {
+      const { type } = JSON.parse(String(frame));
+      if (type !== 'unsubscribe') send(ws, snapshot(state.swaps, now, sockets.length));
+    });
+    send(ws, { type: 'hello' });
+  });
+  await page.goto(poolRoute(identity));
+  await expect(page.locator('main header').first().getByRole('status')).toHaveText(
+    socket ? 'Connected' : /Offline|Connecting/,
+  );
+  return state;
+}
+const lastTrade = (page: Page) => page.getByRole('button', { name: /^Last trade/ });
+
+for (const width of [375, 1024, 1280]) {
+  test(`simulated uncovered pool at ${width}px shows its last trade, not an empty market`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openPool(page, width, () => []);
+    const trade = lastTrade(page);
+    await expect(page.getByText('History unavailable')).toBeInViewport({ ratio: 1 });
+    const name = await page.locator('.vela-sl-symbol').boundingBox();
+    const message = await page.getByText('History unavailable').boundingBox();
+    if (!name || !message) throw new Error('Expected the chart and its message');
+    expect(message.y).toBeGreaterThanOrEqual(name.y + name.height);
+    await expect(page.getByText(/^No trades/)).toHaveCount(0);
+    await expect(trade).toBeInViewport({ ratio: 1 });
+    await expect(trade).toContainText(/Last trade · 5[2-6]s ago/);
+    await expect(trade).toContainText('Sell 1,584.84 USDG/WETH');
+    await expect(page.locator('main header').first().getByText('Live', { exact: true })).toHaveCount(0);
+
+    const exact = trade.getByText(`Sell ${PRICE} USDG/WETH`);
+    await expect(exact).toBeHidden();
+    await page.keyboard.press('Tab');
+    await trade.focus();
+    for (const text of [
+      `Sell ${PRICE} USDG/WETH`,
+      '0.41936059762219584 WETH → 664.618147 USDG',
+      '2026-12-30 11:41:33 UTC',
+      '0x6c0a…ede8',
+    ])
+      await expect(trade.getByText(text)).toBeInViewport({ ratio: 1 });
+    await expect(trade).toHaveAccessibleName(new RegExp(`${PRICE} USDG/WETH.*2026-12-30 11:41:33 UTC`));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+  });
+}
+
+test('simulated reconnection keeps the age of the trade, and a rollback replaces it', async ({ page }) => {
+  const state = await openPool(page, 1280, () => []);
+  const trade = lastTrade(page);
+  await expect(trade).toContainText(/5[2-6]s ago/);
+  await page.clock.fastForward(120_000);
+  await expect(trade).toContainText('2m ago');
+  await state.sockets.at(-1)?.close();
+  await page.clock.runFor(2_000);
+  await expect.poll(() => state.sockets.length).toBe(2);
+  await expect(page.locator('main header').first().getByRole('status')).toHaveText('Connected');
+  await expect(trade).toContainText('2m ago');
+  const socket = state.sockets.at(-1);
+  if (!socket) throw new Error('Expected a socket');
+  send(socket, {
+    type: 'delta',
+    topic: poolTopic(identity),
+    revision: 3,
+    asOf: NOW,
+    swaps: [{ ...swap, id: 'late', time: AT - 60, price: '1' }],
+  });
+  send(socket, { ...snapshot([{ ...swap, id: 'other', price: '2' }], NOW, 9), topic: `${poolTopic(identity)}0` });
+  await page.clock.runFor(100);
+  await expect(trade).toContainText('1,584.84 USDG/WETH');
+  send(socket, snapshot([{ ...swap, id: 'fork', side: 'buy', time: AT - 60, price: '1583.5' }], NOW, 4));
+  await expect(trade).toContainText('Buy 1,583.50 USDG/WETH');
+  await expect(trade).toContainText('3m ago');
+  send(socket, snapshot([], NOW, 5));
+  await expect(trade).toHaveCount(0);
+  await expect(page.getByText('History unavailable')).toBeVisible();
+});
+
+test('simulated covered quiet range names the range it covers', async ({ page }) => {
+  await openPool(page, 1280, quiet, []);
+  await expect(page.getByText(/^No trades/)).toBeVisible();
+  await expect(page.getByText('2026-12-30 11:00 UTC – 2026-12-30 11:30 UTC')).toBeVisible();
+  await expect(lastTrade(page)).toHaveCount(0);
+});
+
+test('simulated trade inside a range said to be quiet withdraws the claim', async ({ page }) => {
+  await openPool(page, 1280, quiet, [{ ...swap, time: open('15m') - 60 }]);
+  await expect(page.getByText('History unavailable')).toBeVisible();
+  await expect(page.getByText(/^No trades/)).toHaveCount(0);
+  await expect(lastTrade(page)).toBeVisible();
+});
+
+for (const width of [375, 1280]) {
+  test(`simulated failed chart at ${width}px keeps the last trade and its retry`, async ({ page }) => {
+    let failed = true;
+    await openPool(page, width, () => (failed ? null : []));
+    await page.clock.runFor(5_000);
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await expect(lastTrade(page)).toBeInViewport({ ratio: 1 });
+    failed = false;
+    await retry.click();
+    await expect(page.getByText('History unavailable')).toBeVisible();
+  });
+}
+
+test('simulated first bar replaces the readout and keeps what was typed', async ({ page }) => {
+  const state = await openPool(page, 1280, () => []);
+  const amount = page.getByRole('region', { name: 'Trade' }).getByRole('textbox').first();
+  await amount.fill('12.5');
+  const trade = lastTrade(page);
+  await expect(trade).toBeVisible();
+  const candle = {
+    time: open('15m'),
+    kind: 'traded',
+    coverage: 'partial',
+    basis: 'swap',
+    open: '1584',
+    high: '1586',
+    low: '1583',
+    close: PRICE,
+    volumeUsd: none('no USD value stored for this bucket'),
+  };
+  const socket = state.sockets.at(-1);
+  if (!socket) throw new Error('Expected a socket');
+  send(socket, { type: 'delta', topic: poolTopic(identity), revision: 2, asOf: NOW + 1, candle });
+  await expect(trade).toHaveCount(0);
+  await expect(page.getByText('History unavailable')).toHaveCount(0);
+  await expect(amount).toHaveValue('12.5');
+});
+
+test('simulated chart lets the timeframe change while it has no bar', async ({ page }) => {
+  await openPool(page, 1280, (interval) => (interval === '1h' ? quiet('1h') : []), []);
+  await expect(page.getByText('History unavailable')).toBeVisible();
+  await page.getByRole('region', { name: 'Chart' }).getByText('15m', { exact: true }).first().click();
+  await page.getByText('1h', { exact: true }).last().click();
+  await expect(page.getByText(/^No trades/)).toBeVisible();
+  await expect(page.getByText('2026-12-30 09:00 UTC – 2026-12-30 11:00 UTC')).toBeVisible();
+});
+
+for (const width of [375, 1280]) {
+  test(`simulated 2.5-hour-old reserves at ${width}px keep their age with no socket and after it returns`, async ({
+    page,
+  }) => {
+    const old = (value: string) => ({ status: 'stale', value, observedAt: AT });
+    const shown = poolDetailSchema.parse({
+      ...detail,
+      poolPrice: { ...poolPrice, status: 'stale' },
+      quotePriceUsd: none('No USDG observation'),
+      reserves: { base: old('4476964228942900559618'), quote: old('1176644878738') },
+    });
+    const state = await openPool(page, width, () => [], [swap], { shown, now: AT + 9000, socket: false });
+    if (width < 1024) await page.getByRole('tab', { name: 'Overview' }).click();
+    const reserves = page.getByRole('region', { name: 'Reserves' });
+    const rows = reserves.locator('summary');
+    await expect(rows.nth(0)).toContainText('4.48K2h ago');
+    await expect(rows.nth(1)).toContainText('1.18M2h ago');
+    state.online = true;
+    await page.clock.runFor(20_000);
+    await expect(page.locator('main header').first().getByRole('status')).toHaveText('Connected');
+    await expect(rows.nth(0)).toContainText('2h ago');
+    await page.clock.fastForward(1_800_000);
+    await expect(rows.nth(0)).toContainText('3h ago');
+    await expect(rows.nth(1)).toContainText('3h ago');
+    for (const row of [rows.nth(0), rows.nth(1)]) await row.press('Enter');
+    for (const text of ['4476.964228942900559618 WETH', '1176644.878738 USDG', 'no USD price', 'No USDG observation'])
+      await expect(reserves.getByText(text)).toBeVisible();
+    await expect(reserves.getByText('Stale · 2026-12-30 11:41 UTC')).toHaveCount(2);
+  });
+}

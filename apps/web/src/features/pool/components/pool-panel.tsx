@@ -39,6 +39,7 @@ import { logoSrc } from '@/lib/logos';
 import { hasValue, isExact, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
+import { useNow } from '../hooks/use-now';
 import { usePoolStats } from '../hooks/use-pool';
 import { poolKeyOf } from '../model/listed';
 import { isStale, type PoolLive } from '../model/live';
@@ -53,7 +54,7 @@ const usdPrice = (value: string) => {
   return text === null ? null : `$${text}`;
 };
 
-/** How the live stream stands, in a word and a dot: a figure that stopped moving is never shown as current. */
+/** How the connection stands, in a word and a dot. It says nothing about how recent the figures are. */
 function LiveBadge({ status, onReconnect }: { status: LiveStatus; onReconnect: () => void }) {
   const badge = useRef<HTMLSpanElement>(null);
   const offline = status === 'disconnected';
@@ -63,11 +64,12 @@ function LiveBadge({ status, onReconnect }: { status: LiveStatus; onReconnect: (
       <StatusPill
         ref={badge}
         role="status"
+        aria-label="Connection"
         tabIndex={-1}
         tone={live ? 'pos' : offline ? 'neg' : 'caution'}
         className="gap-1 bg-transparent px-0"
       >
-        {live ? 'Live' : offline ? 'Offline' : 'Connecting'}
+        {live ? 'Connected' : offline ? 'Offline' : 'Connecting'}
       </StatusPill>
       {offline ? (
         <Tooltip content="Reconnect">
@@ -162,7 +164,7 @@ function ReserveDetail({ token, amount, price, worth }: ReserveFigures) {
       {amount.status === 'stale' ? <span>Stale · {formatMoment(amount.observedAt)}</span> : null}
       {amount.status === 'provisional' ? <span>From {amount.source} only</span> : null}
       {worth !== null ? <span className="num">{formatUsdExact(worth)}</span> : null}
-      {isExact(amount) && worth === null ? <span>{priceIssue(price)}</span> : null}
+      {worth === null && (isExact(amount) || !isExact(price)) ? <span>{priceIssue(price)}</span> : null}
     </>
   );
 }
@@ -517,8 +519,9 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
   const { pool } = detail;
   const { explorers } = usePreferences();
   const asOf = live?.asOf ?? detail.asOf;
-  // While the stream is down, a price it last sent more than a minute ago is shown as stale, with its age.
-  const old = status !== 'live' && isStale(asOf, Math.floor(Date.now() / 1000), 30);
+  const now = useNow(Math.max(asOf, detail.asOf));
+  // While the stream is down, a figure last sent more than a minute ago is shown as stale, with its age.
+  const old = status !== 'live' && isStale(asOf, now, 30);
   const aged = <T extends PoolDetail['poolPrice']>(value: T) =>
     old && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
   const price = aged(live?.price ?? detail.poolPrice);
@@ -527,8 +530,8 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
 
   const chain = chainOf(pool.identity.chain);
   const explorer = chain ? explorerOf(chain.id, explorers[chain.id]) : undefined;
-  const base = reserveOf(pool.base, detail.reserves.base, priceUsd);
-  const quote = reserveOf(pool.quote, detail.reserves.quote, aged(detail.quotePriceUsd));
+  const base = reserveOf(pool.base, aged(detail.reserves.base), priceUsd);
+  const quote = reserveOf(pool.quote, aged(detail.reserves.quote), aged(detail.quotePriceUsd));
   const split = reserveSplit(base.worth, quote.worth);
 
   return (
@@ -537,12 +540,12 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
         <span className="flex flex-wrap items-baseline gap-x-1.5">
           <span className="sr-only">Price of {pool.base.symbol}</span>
           <span className="num min-w-0 truncate font-semibold text-title text-white">
-            <MeasuredValue value={price} format={formatPrice} asOf={asOf} />
+            <MeasuredValue value={price} format={formatPrice} asOf={now} />
           </span>
           <bdi className="min-w-0 truncate text-fg-dim text-meta">{pool.quote.symbol}</bdi>
         </span>
         <span className="num flex items-center gap-2 text-meta">
-          <MeasuredValue value={priceUsd} format={usdPrice} asOf={asOf} />
+          <MeasuredValue value={priceUsd} format={usdPrice} asOf={now} />
           {isExact(pool.priceChangePercent) ? <Change percent={pool.priceChangePercent.value} /> : null}
           <span className="text-fg-dim">24h</span>
         </span>
@@ -555,8 +558,8 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
 
       <StatGroup title="Reserves">
         <div className="flex flex-col py-1">
-          <Reserve reserve={base} share={split?.base} asOf={detail.asOf} />
-          <Reserve reserve={quote} share={split?.quote} asOf={detail.asOf} />
+          <Reserve reserve={base} share={split?.base} asOf={now} />
+          <Reserve reserve={quote} share={split?.quote} asOf={now} />
           {split ? (
             <div className="px-4 pt-2 pb-1">
               <SplitBar

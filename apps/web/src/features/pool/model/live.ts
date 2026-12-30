@@ -11,6 +11,22 @@ export const fromSnapshot = (message: LiveSnapshot): PoolLive => ({
   asOf: message.asOf,
 });
 
+type Swap = PoolLive['swaps'][number];
+
+/**
+ * The swaps with those of a delta added, newest first. One that arrives late takes its place by its own time and never
+ * passes for the latest; one already held is not added again.
+ */
+const withSwaps = (held: Swap[], added: readonly Swap[]) => {
+  const ids = new Set(held.map(({ id }) => id));
+  return [...added.filter(({ id }) => !ids.has(id)), ...held].sort((a, b) => b.time - a.time).slice(0, SWAP_LIMIT);
+};
+
+export const isTrade = ({ side }: Swap) => side === 'buy' || side === 'sell';
+
+/** The pool's latest swap, or null when the state holds none. A deposit or a withdrawal is not a trade. */
+export const lastTradeOf = (state: PoolLive | null): Swap | null => state?.swaps.find(isTrade) ?? null;
+
 /** The state after a batch of consecutive deltas. The deltas of one animation frame arrive here together. */
 export const foldDeltas = (state: PoolLive, deltas: readonly LiveDelta[]): PoolLive => {
   let next = state;
@@ -23,7 +39,7 @@ export const foldDeltas = (state: PoolLive, deltas: readonly LiveDelta[]): PoolL
       ...(delta.price !== undefined ? { price: delta.price } : {}),
       ...(delta.priceUsd !== undefined ? { priceUsd: delta.priceUsd } : {}),
       ...(delta.candle ? { candle: delta.candle } : {}),
-      ...(delta.swaps?.length ? { swaps: [...delta.swaps, ...next.swaps].slice(0, SWAP_LIMIT) } : {}),
+      ...(delta.swaps?.length ? { swaps: withSwaps(next.swaps, delta.swaps) } : {}),
       ...(delta.liquidityRevision !== undefined ? { liquidityRevision: delta.liquidityRevision } : {}),
     };
   }

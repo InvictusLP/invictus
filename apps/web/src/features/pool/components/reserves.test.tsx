@@ -1,6 +1,7 @@
 import { type PoolDetail, poolDetailSchema } from '@invictus/schemas';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LiveStatus } from '@/api';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
@@ -29,11 +30,11 @@ const detail = {
   reserves: { base: exact('4387650000000000000019'), quote: exact('1276508752148') },
 };
 
-function render(input: PoolDetail, live: PoolLive | null = null) {
+function render(input: PoolDetail, live: PoolLive | null = null, status: LiveStatus = 'live') {
   const data = poolDetailSchema.parse(input);
   const html = renderToStaticMarkup(
     <TooltipProvider>
-      <PoolSection identity={data.pool.identity} detail={data} live={live} status="live" section="overview" />
+      <PoolSection identity={data.pool.identity} detail={data} live={live} status={status} section="overview" />
     </TooltipProvider>,
   );
   const section = html.match(/<section aria-label="Reserves"[^>]*>(.*?)<\/section>/s)?.[1];
@@ -43,6 +44,13 @@ function render(input: PoolDetail, live: PoolLive | null = null) {
     split: section.match(/<svg[^>]*aria-label="([^"]+)"/)?.[1],
   };
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: BUILD_EPOCH * 1000 });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('pool reserves', () => {
   it('scales each side once before compact display, full precision, valuation and shares', () => {
@@ -90,6 +98,35 @@ describe('pool reserves', () => {
     expect(text).toContain('USD price stale');
     expect(text).not.toMatch(/[$%]/);
     expect(split).toBeUndefined();
+  });
+
+  it('counts the age from the reading, not from an answer as old as the reading', () => {
+    const observedAt = BUILD_EPOCH - 9000;
+    const stale = (value: string) => ({ status: 'stale' as const, value, observedAt });
+    const old = {
+      ...detail,
+      asOf: observedAt,
+      reserves: { base: stale('4476964228942900559618'), quote: stale('1176644878738') },
+      pool: { ...detail.pool, priceUsd: unavailable('No WETH observation') },
+      quotePriceUsd: unavailable('No USDG observation'),
+    };
+    const { text, split } = render(old);
+    expect(text.match(/2h ago/g)).toHaveLength(2);
+    expect(text).not.toContain('0s ago');
+    expect(text).toContain('4476.964228942900559618');
+    expect(text).toContain('1176644.878738');
+    expect(text).toContain('No WETH observation');
+    expect(text).toContain('No USDG observation');
+    expect(split).toBeUndefined();
+    // A device clock that runs behind the server never makes a reading younger than the server says.
+    vi.setSystemTime((observedAt - 60) * 1000);
+    expect(render({ ...old, asOf: BUILD_EPOCH }).text.match(/2h ago/g)).toHaveLength(2);
+  });
+
+  it('dates a reading once exact when the connection is down, and not while it is up', () => {
+    vi.setSystemTime((BUILD_EPOCH + 9000) * 1000);
+    expect(render(detail, null, 'disconnected').text.match(/2h ago/g)).toHaveLength(2);
+    expect(render(detail, null, 'live').text).not.toContain('ago');
   });
 
   it('does not fall back to the detail or the chart price when the live USD price is missing', () => {
