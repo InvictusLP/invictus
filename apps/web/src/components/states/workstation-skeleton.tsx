@@ -92,11 +92,11 @@ function SectionTabs({ labels, mobile = false, pool = false }: { labels: string[
   );
 }
 
-/** A group of rows of the pool card, under its title, as `StatGroup` draws it. */
-function GroupPlaceholder({ title, children }: { title: string; children: ReactNode }) {
+/** A group of rows of the pool card, under its title when it shows one, as `StatGroup` draws it. */
+function GroupPlaceholder({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col">
-      <h3 className="px-4 pt-4 pb-1 font-medium text-fg-dim text-meta">{title}</h3>
+    <div className={cn('flex flex-col', !title && 'mt-2 border-line-soft border-t')}>
+      {title ? <h3 className="px-4 pt-4 pb-1 font-medium text-fg-dim text-meta">{title}</h3> : null}
       {children}
     </div>
   );
@@ -107,7 +107,6 @@ function OverviewPlaceholder() {
   return (
     <div className="flex min-h-0 flex-col overflow-hidden pb-3">
       <div className="flex flex-col gap-1 px-4 pt-4">
-        <TextLine size="text-meta" width="w-28" />
         <TextLine size="text-title" width="w-28" />
         <TextLine size="text-meta" width="w-36" />
         <TextLine size="text-meta" width="w-28" />
@@ -132,7 +131,7 @@ function OverviewPlaceholder() {
           </div>
         </div>
       </GroupPlaceholder>
-      <GroupPlaceholder title="Contracts">
+      <GroupPlaceholder>
         <div className="flex flex-col divide-y divide-line-soft">
           {['pool', 'base', 'quote'].map((row) => (
             <div key={row} className="flex min-h-10 items-center justify-between gap-3 px-4 py-1.5">
@@ -142,8 +141,7 @@ function OverviewPlaceholder() {
           ))}
         </div>
       </GroupPlaceholder>
-      <div className="flex flex-col gap-2 px-4 pt-4">
-        <h3 className="font-medium text-fg-dim text-meta">Quick links</h3>
+      <div className="px-4 pt-4">
         <div className="grid grid-cols-2 gap-2">
           {QUICK_LINKS.map((name) => (
             <span

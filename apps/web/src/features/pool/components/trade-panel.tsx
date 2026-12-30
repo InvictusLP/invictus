@@ -71,6 +71,8 @@ const FULL_SPLIT = (price: number): PriceRange => ({ low: price * 1e-6, high: pr
 /** What a native coin keeps back for the next transaction when the setting asks for it, in US dollars. */
 const GAS_RESERVE_USD = 2;
 const CHIPS = [25, 50, 75, 100] as const;
+/** The API's words for an action this deployment does not offer: an operator's, which the closed button says for the user. */
+const OPERATOR_REASONS = ['turned off for this deployment', 'not turned on for this deployment yet'];
 /** Zap pays from one coin, swapped into the two tokens; Deposit pays each token as typed. */
 const MODES = [
   { value: 'zap', label: 'Zap' },
@@ -401,7 +403,9 @@ export function TradePanel({
   const amountIssue = amountsProblem(amounts, worth);
   const rangeIssue = rangeProblem(grid.kind, bins, range === 'full');
   const gate = detail.actions.deposit;
-  const depositIssue = gate.enabled ? null : gate.reason;
+  const depositIssue = gate.enabled ? null : 'Deposits are closed';
+  // Any other reason is about the pool, so it stays in sight.
+  const closedReason = gate.enabled || OPERATOR_REASONS.includes(gate.reason) ? null : gate.reason;
   const shapeIssue =
     shaped && !shaped.weights.some((weight) => weight > 0) ? 'Paint at least one bin of the shape.' : null;
   // The live price can leave a bin pool's range after it was set; a position always holds the active bin.
@@ -524,7 +528,7 @@ export function TradePanel({
     : confirming
       ? { label: 'Getting the latest quote', run: () => {}, disabled: true, busy: true }
       : depositIssue
-        ? { label: 'Deposits are closed', run: () => {}, disabled: true }
+        ? { label: depositIssue, run: () => {}, disabled: true }
         : auth.status === 'signed-out'
           ? { label: 'Sign in to create a position', run: onSignIn ?? auth.signIn, disabled: false }
           : auth.status === 'loading'
@@ -567,12 +571,12 @@ export function TradePanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-4">
-        {depositIssue ? (
+        {closedReason ? (
           <p
             role="alert"
             className="rounded-control bg-neg/8 px-4 py-3 text-meta text-neg inset-ring inset-ring-neg/30"
           >
-            {depositIssue}
+            {closedReason}
           </p>
         ) : null}
 
