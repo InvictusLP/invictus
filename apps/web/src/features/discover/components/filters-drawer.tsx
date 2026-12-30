@@ -16,7 +16,7 @@ export function FiltersDrawer(props: FiltersDrawerProps) {
   const active = activeFilters(props.value);
   return (
     <Drawer open={open === true} onOpenChange={setOpen}>
-      <Tooltip content="Filter pools">
+      <Tooltip content="Filters">
         <DrawerTrigger asChild>
           <Button
             variant="icon"

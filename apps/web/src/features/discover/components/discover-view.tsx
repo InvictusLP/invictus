@@ -13,7 +13,6 @@ import { DataTable, type SortingState } from '@/components/table/data-table';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Tooltip } from '@/components/ui/tooltip';
 import { CreatePool } from '@/features/pool/components/create-trigger';
 import { useQuickZap } from '@/features/pool/hooks/use-quick-zap';
 import { PageBody, SubBar } from '@/features/shell/components/frame';
@@ -29,9 +28,8 @@ import { ColumnsMenu, TimeframeMenu } from './list-tools';
 import { POOL_COLUMN_CLASS, POOL_COLUMN_CLASS_ULTRA, type PoolRow, poolColumnHints, poolColumns } from './pool-columns';
 import { ZapAmount } from './zap-amount';
 
-// Only `all` in 0.1; a tab the contract adds gets its label and hint here.
+// Only `all` in 0.1; a tab the contract adds gets its label here.
 const TAB_LABEL: Record<PoolTab, string> = { all: 'All' };
-const TAB_HINT: Record<PoolTab, string> = { all: 'All pools' };
 const NO_ROWS: PoolRow[] = [];
 const NO_CURSORS: string[] = [];
 
@@ -122,9 +120,9 @@ export function DiscoverView() {
           <div className="h-12 shrink-0 md:max-lg:w-75 lg:h-13">
             <TabsList aria-label="Pool list">
               {POOL_TABS.map((value) => (
-                <Tooltip key={value} content={TAB_HINT[value]} side="bottom">
-                  <TabsTrigger value={value}>{TAB_LABEL[value]}</TabsTrigger>
-                </Tooltip>
+                <TabsTrigger key={value} value={value}>
+                  {TAB_LABEL[value]}
+                </TabsTrigger>
               ))}
             </TabsList>
           </div>
@@ -220,7 +218,6 @@ export function DiscoverView() {
             <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-line border-t px-3 text-fg-soft md:px-5">
               <span className="flex min-w-0 items-center gap-3 text-meta">
                 <span className="num min-w-0 truncate whitespace-nowrap">
-                  <span className="hidden md:inline">Showing </span>
                   <strong className="font-semibold text-white">
                     {first.toLocaleString('en-US')}–{(first + rows.length - 1).toLocaleString('en-US')}
                   </strong>
@@ -228,7 +225,7 @@ export function DiscoverView() {
                   {typeof total === 'number' ? (
                     <>
                       {' '}
-                      of <strong className="font-semibold text-white">{total.toLocaleString('en-US')}</strong> pools
+                      of <strong className="font-semibold text-white">{total.toLocaleString('en-US')}</strong>
                     </>
                   ) : null}
                 </span>
