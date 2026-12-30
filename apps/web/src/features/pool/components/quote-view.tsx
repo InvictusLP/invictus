@@ -1,12 +1,11 @@
 'use client';
 
 import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@invictus/schemas';
-import { ChevronDown, RefreshCw, TriangleAlert } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { ApiError, errorCase } from '@/api';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { Button } from '@/components/ui/button';
-import { PanelLabel } from '@/components/ui/panel';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
@@ -34,45 +33,39 @@ export const CATEGORY_WORD: Record<TokenCategory, string> = {
   fresh: 'fresh',
 };
 
-/**
- * The slippage a quote was made at, in words: the user's own, or the default of the token's category,
- * which may be raised by how far the token stepped in the last minute.
- */
-export const slippageWords = (percent: string, auto: boolean, category: TokenCategory) =>
-  auto ? `${percent}% slippage, the default for a ${CATEGORY_WORD[category]} token` : `${percent}% slippage, your own`;
-
-/** A row of figures: a name, with a hint on hover when it needs one, and its value at the right. */
-/**
- * How many bins the deposit spans, under what it receives: plain while one position holds them,
- * amber past `BIN_WARNING.caution` and red past `BIN_WARNING.danger`, as a deposit over many bins is sent in several
- * transactions, any of which may fail. The warning says so on hover and what to do about it.
- */
-function BinCount({ bins }: { bins: number }) {
-  const level = bins > BIN_WARNING.danger ? 'danger' : bins > BIN_WARNING.caution ? 'caution' : null;
-  const value = <span className="num">{bins}</span>;
+/** The slippage a quote was made at: the user's own, or marked as the default of the token's category. */
+export function SlippageLine({ percent, auto, category }: { percent: string; auto: boolean; category: TokenCategory }) {
   return (
-    <Line label="Bins">
-      {level ? (
-        <Tooltip
-          content={`${bins} bins is ${level === 'danger' ? 'far ' : ''}more than one position holds, so the deposit goes out in several transactions. It may not finish, and need to be tried again. Consider moving or narrowing the price range to use fewer bins.`}
-        >
-          <span
-            className={cn(
-              'inline-flex cursor-help items-center gap-1.5',
-              level === 'danger' ? 'text-neg' : 'text-caution',
-            )}
-          >
-            <TriangleAlert aria-hidden className="size-3.5" />
-            {value}
-          </span>
-        </Tooltip>
-      ) : (
-        value
-      )}
+    <Line label="Slippage" {...(auto ? { hint: `The default for a ${CATEGORY_WORD[category]} token` } : {})}>
+      {percent}%{auto ? <span className="font-sans text-fg-dim"> auto</span> : null}
     </Line>
   );
 }
 
+/**
+ * How many bins the deposit spans: plain while one position holds them, amber past `BIN_WARNING.caution` and red past
+ * `BIN_WARNING.danger`, as a deposit over many bins is sent in several transactions, any of which may fail.
+ */
+function BinCount({ bins }: { bins: number }) {
+  const tone = bins > BIN_WARNING.danger ? 'text-neg' : bins > BIN_WARNING.caution ? 'text-caution' : null;
+  return (
+    <>
+      <Line label="Bins">
+        <span className={cn('inline-flex items-center gap-1.5', tone)}>
+          {tone ? <TriangleAlert aria-hidden className="size-3.5" /> : null}
+          {bins}
+        </span>
+      </Line>
+      {tone ? (
+        <p className={cn('pb-1.5 text-meta', tone)}>
+          Sent in several transactions, and may not finish. A narrower range uses fewer bins.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** A row of figures: a name, with a hint on hover when it needs one, and its value at the right. */
 export function Line({
   label,
   hint,
@@ -98,6 +91,15 @@ export function Line({
       <span className={cn('num text-right', strong ? 'font-semibold text-white' : 'text-fg')}>{children}</span>
     </div>
   );
+}
+
+/** The two tokens of a deposit, a line each. One too long for its row wraps, and is never cut. */
+function Amounts({ of }: { of: readonly string[] }) {
+  return of.map((text) => (
+    <span key={text} className="wrap-anywhere block">
+      {text}
+    </span>
+  ));
 }
 
 /**
@@ -132,7 +134,7 @@ export function Freshness({
     return (
       <span role="status" className={cn(pill, 'bg-fill-2 text-fg-soft')}>
         <RefreshCw aria-hidden className="size-3 animate-spin" />
-        Updating
+        <span className="sr-only">Updating</span>
       </span>
     );
   if (paused || expired || refreshAt === null)
@@ -182,71 +184,8 @@ export function UpdatingBar({ active }: { active: boolean }) {
   return <div aria-hidden className={cn('h-px shrink-0', active ? 'bar-run bg-fill-2' : 'bg-transparent')} />;
 }
 
-/**
- * A summary that opens to its details in place (the figures of a quote in two levels, what most
- * users read first and the rest one press away). The chevron turns as it opens.
- */
-export function Disclosure({
-  summary,
-  aside,
-  label,
-  children,
-}: {
-  summary: ReactNode;
-  /** What sits at the right of the summary and is pressed on its own, such as the quote's refresh. */
-  aside?: ReactNode;
-  /** What the button does, for a screen reader: "the details of the swap". */
-  label: string;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return (
-    <div className="flex flex-col">
-      <div className="flex min-h-11 items-center gap-2 pr-2 transition-colors duration-200 ease-ui hover:bg-fill-1">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          aria-label={`${open ? 'Hide' : 'Show'} ${label}`}
-          onClick={() => setOpen(!open)}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 pl-3 text-left"
-        >
-          <span className="flex min-w-0 flex-1 items-center justify-between gap-3">{summary}</span>
-          {aside ? null : (
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                'size-4 shrink-0 text-fg-dim transition-transform duration-300 ease-ui',
-                open && 'rotate-180',
-              )}
-            />
-          )}
-        </button>
-        {aside}
-        {aside ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden
-            onClick={() => setOpen(!open)}
-            className="flex size-7 items-center justify-center text-fg-dim"
-          >
-            <ChevronDown className={cn('size-4 transition-transform duration-300 ease-ui', open && 'rotate-180')} />
-          </button>
-        ) : null}
-      </div>
-      <div id={id} data-open={open || undefined} className="reveal">
-        <div>
-          <div className="flex flex-col border-line-soft border-t px-3 py-1.5">{children}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** Where a quote will show while the first one is asked: the shape of the summary, and the route card searching. */
-export function QuoteSkeleton({ note }: { note: string }) {
+export function QuoteSkeleton() {
   return (
     <div aria-busy="true" className="skeleton-surface flex flex-col gap-3">
       <span role="status" className="sr-only">
@@ -254,13 +193,13 @@ export function QuoteSkeleton({ note }: { note: string }) {
       </span>
       <div className="trade-well flex flex-col overflow-hidden rounded-panel">
         <UpdatingBar active />
-        <div className="flex flex-col gap-2 p-3">
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-7 w-36" />
+        <div className="flex flex-col gap-4 p-3">
+          <Skeleton className="h-6 w-36" />
+          <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-full" />
         </div>
       </div>
-      <RouteCard route={null} savedUsd={null} note={note} scanning fee={null} />
+      <RouteCard route={null} savedUsd={null} scanning />
     </div>
   );
 }
@@ -281,10 +220,9 @@ type QuoteViewProps = {
 };
 
 /**
- * What a deposit would do, read from the quote: the total, what reaches the position
- * and the least it may receive; when a swap balances it, that Invictus took the best of the routes it compared and
- * what that saved, with the route and the sources it was compared with; and what opening the position costs, nothing
- * for its close and no estimate of earnings. The cost to open is the sum of the three figures shown under it, for
+ * What a deposit would do, read from the quote, with nothing to open: the total, what reaches the position, the least
+ * it may receive, the slippage and price impact, and what opening it costs, nothing for its close and no estimate of
+ * earnings; when a swap balances it, the best of the routes Invictus compared and what that saved. The cost to open is the sum of the three figures shown under it, for
  * display only.
  */
 export function QuoteView({
@@ -305,7 +243,7 @@ export function QuoteView({
     const found = errorCase(error);
     return (
       <div role="alert" className="flex flex-col items-start gap-2 border-line-soft border-t pt-4">
-        <span className="font-medium text-white">The quote could not be made</span>
+        <span className="font-medium text-white">No quote</span>
         <span className="text-fg-soft text-meta">{reason ?? found.message}</span>
         {found.step === 'retry' ? (
           <Button variant="chip" size="sm" onClick={onRetry}>
@@ -315,90 +253,71 @@ export function QuoteView({
       </div>
     );
   }
-  if (pending || !quote) return <QuoteSkeleton note="Asking every route for this deposit" />;
+  if (pending || !quote) return <QuoteSkeleton />;
 
   const { fees, swap } = quote;
   const total = sumOf(quote.pays.map((paid) => shownValue(paid.valueUsd)));
   const opening = sumOf([shownValue(fees.networkUsd), shownValue(fees.platformOpenUsd)]);
   const discounted = (shownNumber(fees.platformDiscountUsd) ?? 0) > 0;
-  const impact = swap ? shownNumber(swap.priceImpactPercent) : null;
   return (
     <div className="content-enter flex flex-col gap-3">
       <section aria-label="Deposit" className="trade-well flex flex-col overflow-hidden rounded-panel">
         <UpdatingBar active={updating} />
-        <div className="flex flex-col gap-0.5 px-3 pt-3 pb-2">
-          <div className="flex items-center justify-between gap-3">
-            <PanelLabel>Total deposit</PanelLabel>
-            <Freshness
-              refreshAt={refreshAt}
-              expired={expired}
-              updating={updating}
-              paused={paused}
-              onRefresh={onRefresh}
-            />
-          </div>
-          <span
-            key={total ?? 'unpriced'}
-            className={cn(
-              'num animate-roll-up font-semibold text-title text-white transition-opacity duration-200',
-              (updating || paused || expired) && 'opacity-50',
-            )}
-          >
-            {total === null ? '—' : cents(total)}
+        <div className="flex min-h-11 items-center justify-between gap-3 px-3">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span
+              key={total ?? 'unpriced'}
+              className={cn(
+                'num animate-roll-up font-semibold text-pair text-white transition-opacity duration-200',
+                (updating || paused || expired) && 'opacity-50',
+              )}
+            >
+              {total === null ? '—' : cents(total)}
+            </span>
+            <span className="text-fg-dim text-meta">total</span>
           </span>
+          <Freshness
+            refreshAt={refreshAt}
+            expired={expired}
+            updating={updating}
+            paused={paused}
+            onRefresh={onRefresh}
+          />
         </div>
         <div className="flex flex-col border-line-soft border-t px-3 py-1.5">
           <Line label="Into the position">
-            {tokenAmountText(quote.deposit.base)} + {tokenAmountText(quote.deposit.quote)}
+            <Amounts of={[tokenAmountText(quote.deposit.base), tokenAmountText(quote.deposit.quote)]} />
           </Line>
-          <Line
-            label="Least received"
-            hint={`Below this, at ${slippageWords(quote.slippagePercent, quote.slippageAuto, quote.category)}, the deposit stops`}
-          >
-            {tokensText(quote.minimum.base, quote.deposit.base.token)} +{' '}
-            {tokensText(quote.minimum.quote, quote.deposit.quote.token)}
+          <Line label="Least received" hint="Below this, the deposit stops">
+            <Amounts
+              of={[
+                tokensText(quote.minimum.base, quote.deposit.base.token),
+                tokensText(quote.minimum.quote, quote.deposit.quote.token),
+              ]}
+            />
           </Line>
+          <SlippageLine percent={quote.slippagePercent} auto={quote.slippageAuto} category={quote.category} />
+          {swap ? (
+            <>
+              <Line label="Balancing swap">
+                <Amounts of={[tokenAmountText(swap.from)]} />
+              </Line>
+              <Line label="Price impact">
+                <MeasuredValue value={swap.priceImpactPercent} format={(text) => `${text}%`} asOf={quote.asOf} />
+              </Line>
+            </>
+          ) : null}
           {quote.bins !== null ? <BinCount bins={quote.bins} /> : null}
         </div>
-      </section>
-
-      {swap ? (
-        <RouteCard
-          route={swap.route}
-          savedUsd={shownValue(swap.savedUsd)}
-          scanning={updating}
-          fee={{ kind: 'zap', platformPercent: fees.platformFeePercent }}
-          note={`Balances ${tokenAmountText(swap.from)}${
-            impact === null
-              ? ', its price impact not measured'
-              : impact >= 0.01
-                ? `, moving the price ${impact.toFixed(2)}%`
-                : ''
-          }`}
-        />
-      ) : null}
-
-      <section aria-label="Costs" className="trade-well overflow-hidden rounded-panel">
-        <Disclosure
-          label="the costs to open"
-          summary={
-            <>
-              <span className="text-fg-soft">Cost to open</span>
-              <span className="num font-medium text-white">{opening === null ? '—' : cents(opening)}</span>
-            </>
-          }
-        >
-          <Line
-            label={`Network, ${fees.transactions} ${fees.transactions === 1 ? 'transaction' : 'transactions'}`}
-            hint="Paid to the chain to open the position"
-          >
+        <div className="flex flex-col border-line-soft border-t px-3 py-1.5">
+          <div className="flex min-h-8 items-baseline justify-between gap-3 py-1.5">
+            <span className="text-fg">Cost to open</span>
+            <span className="num font-medium text-white">{opening === null ? '—' : cents(opening)}</span>
+          </div>
+          <Line label={`Network fee, ${fees.transactions} ${fees.transactions === 1 ? 'transaction' : 'transactions'}`}>
             <MeasuredValue value={fees.networkUsd} format={cents} asOf={quote.asOf} />
           </Line>
-          {swap ? (
-            <Line label="Swap fee" hint="A zap's own swap pays no swap fee">
-              None
-            </Line>
-          ) : null}
+          {swap ? <Line label="Swap fee">None</Line> : null}
           <Line
             label={`Platform fee, ${Number(fees.platformFeePercent).toFixed(2)}%`}
             hint={`Of the position's value when it opens, at least $0.10. ${fees.takenBy === 'swap' ? 'Taken from the swap' : 'Paid by a fee step of its own'}`}
@@ -424,8 +343,10 @@ export function QuoteView({
               <span className="text-pos">−{usdText(fees.platformDiscountUsd)}</span>
             </Line>
           ) : null}
-        </Disclosure>
+        </div>
       </section>
+
+      {swap ? <RouteCard route={swap.route} savedUsd={shownValue(swap.savedUsd)} scanning={updating} /> : null}
 
       {quote.warnings.length ? (
         <ul className="flex flex-col gap-1.5">
