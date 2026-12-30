@@ -58,6 +58,8 @@ describe('the last trade', () => {
   it('does not count a swap sent twice', () => {
     const state = snapshot([latest]);
     expect(foldDeltas(state, [delta(2, [latest])]).swaps).toHaveLength(1);
+    const next = swap('next', AT + 1);
+    expect(foldDeltas(state, [delta(2, [next, next])]).swaps.map(({ id }) => id)).toEqual(['next', latest.id]);
     expect(foldDeltas(state, [delta(1, [swap('replayed', AT + 5)])])).toBe(state);
   });
 

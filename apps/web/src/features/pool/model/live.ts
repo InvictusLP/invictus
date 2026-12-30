@@ -19,7 +19,8 @@ type Swap = PoolLive['swaps'][number];
  */
 const withSwaps = (held: Swap[], added: readonly Swap[]) => {
   const ids = new Set(held.map(({ id }) => id));
-  return [...added.filter(({ id }) => !ids.has(id)), ...held].sort((a, b) => b.time - a.time).slice(0, SWAP_LIMIT);
+  const fresh = added.filter(({ id }) => !ids.has(id) && ids.add(id));
+  return [...fresh, ...held].sort((a, b) => b.time - a.time).slice(0, SWAP_LIMIT);
 };
 
 export const isTrade = ({ side }: Swap) => side === 'buy' || side === 'sell';

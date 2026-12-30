@@ -1,6 +1,6 @@
 import { type CandlePage, candlePageSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
-import { historyOf } from './coverage';
+import { historyOf, rangeText } from './coverage';
 
 const START = 1798628400;
 const quiet = (index: number) => ({ time: START + index * 900, kind: 'no_trades', coverage: 'complete' });
@@ -39,6 +39,7 @@ describe('historyOf', () => {
     ['missing buckets', [missing(0), missing(1)]],
     ['one hole between covered buckets', [quiet(0), missing(1), quiet(2)]],
     ['only the open bucket', [missing(2)]],
+    ['covered buckets with one left out between them', [quiet(0), quiet(2)]],
   ])('does not call %s a range without trades', (_, items) => {
     expect(historyOf(page(items))).toEqual({ kind: 'unknown', usd: false });
   });
@@ -67,5 +68,12 @@ describe('historyOf', () => {
   it('says that only the USD price is missing', () => {
     const items = [missing(0, 'no-usd-price'), missing(1)];
     expect(historyOf(page(items, { unit: 'usd', usdCoverage: 'none' }))).toEqual({ kind: 'unknown', usd: true });
+  });
+});
+
+describe('rangeText', () => {
+  it('names seconds only when a bound is not a whole minute', () => {
+    expect(rangeText(START, START + 1800)).toBe('2026-12-30 11:00 UTC – 2026-12-30 11:30 UTC');
+    expect(rangeText(START + 10, START + 20)).toBe('2026-12-30 11:00:10 UTC – 2026-12-30 11:00:20 UTC');
   });
 });

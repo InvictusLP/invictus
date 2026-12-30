@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
-import { formatMoment } from '@/lib/format';
 import { exactValue, hasValue } from '@/lib/measured';
+import { rangeText } from '../model/coverage';
 import type { PriceRange } from '../model/deposit';
 import { isTrade, lastTradeOf, type PoolLive } from '../model/live';
 import type { OrderMark, PositionMark } from './chart-marks';
@@ -104,10 +104,7 @@ export function ChartPanel({
           <EmptyState action={last}>
             {state.kind === 'quiet' && quiet ? (
               <>
-                No trades{' '}
-                <span className="num block text-fg-dim text-meta">
-                  {formatMoment(state.from)} – {formatMoment(state.until)}
-                </span>
+                No trades <span className="num block text-fg-dim text-meta">{rangeText(state.from, state.until)}</span>
               </>
             ) : (
               unknown
