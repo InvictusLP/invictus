@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { toEventSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import type { Call, Hex } from '../decode/call.ts';
 import { APPROVAL, APPROVAL_FOR_ALL, ethSimulatePort, type SimulateRpc } from './eth-simulate.ts';
 import { verifySimulation } from './verify.ts';
 
-const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daafcb7c0b9fed2e0b5ec0eec6ee8bb53b6';
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const WALLET: Hex = `0x${'aa'.repeat(20)}`;
 const OTHER = `0x${'bb'.repeat(20)}`;
 const TOKEN = `0x${'cc'.repeat(20)}`;
@@ -70,6 +71,23 @@ describe('ethSimulatePort', () => {
       changes: [
         { asset: TOKEN, delta: -70n },
         { asset: 'native', delta: -3n },
+      ],
+    });
+  });
+
+  it('reads the payouts of a recorded position close from its own logs', async () => {
+    const file = new URL('../../rust/tests/fixtures/ethereum-position-close.json', import.meta.url);
+    const recorded = JSON.parse(readFileSync(file, 'utf8'));
+    const result = await ethSimulatePort(rpcAnswering([ok(recorded.logs, recorded.gasUsed)])).simulate({
+      chain: recorded.chain,
+      from: recorded.from,
+      calls,
+    });
+    expect(result).toMatchObject({
+      grants: [],
+      changes: [
+        { asset: '0x77e06c9eccf2e797fd462a92b6d7642ef85b0a44', delta: 19_188_991_746n },
+        { asset: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', delta: 52_116_745n },
       ],
     });
   });

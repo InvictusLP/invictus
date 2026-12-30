@@ -122,8 +122,24 @@ pub enum Act {
     Swap,
     Liquidity,
 }
+/// A confirmed Meteora DLMM add: where the active bin may stand, the bins it fills and how.
+#[derive(Clone, Copy)]
+pub struct DlmmDeposit {
+    pub active_bin: i32,
+    pub max_slippage: u32,
+    pub min_bin: i32,
+    pub max_bin: i32,
+    pub strategy: u8,
+}
 pub struct Confirmation<'a> {
     pub bound: &'a V,
+    pub pool: &'a str,
+    /// The exact input of a swap, in base units. None for a liquidity act.
+    pub amount_in: Option<&'a str>,
+    /// The mint a swap pays out. None for a liquidity act.
+    pub output_mint: Option<&'a str>,
+    /// None for any act but a Meteora DLMM add.
+    pub deposit: Option<DlmmDeposit>,
     /// The base fee for the whole message, including all required signatures.
     pub base_lamports: u64,
     pub confirmed_lamports: u64,
@@ -142,6 +158,13 @@ pub enum ReviewError {
     DuplicatePrice,
     MissingLimit,
     ReferralMismatch,
+    PoolMismatch,
+    AmountInMismatch,
+    OutputMintMismatch,
+    UnsyncedFunding,
+    FundingMismatch,
+    ActiveBinOutsideBound,
+    DepositMismatch,
     AboveCap { lamports: u128 },
     FeeChanged { lamports: u64 },
 }
@@ -198,6 +221,52 @@ fn fee(leaves: &[V], confirmation: &Confirmation<'_>) -> Review<u64> {
     Ok(lamports)
 }
 
+// SOL sent to the swap's input account is part of the input only once a later sync wraps it.
+fn synced(leaves: &[V]) -> bool {
+    let last = leaves
+        .iter()
+        .rposition(|ix| ix["program"] == SYSTEM && ix["name"] == "transfer");
+    last.is_none_or(|i| {
+        leaves[i..]
+            .iter()
+            .any(|ix| ix["program"] == TOKEN && ix["name"] == "syncNative")
+    })
+}
+
+// Every active bin the instruction accepts must lie inside the confirmed range, and the bins it fills, those of a
+// position it opens and the strategy must be the confirmed ones.
+fn deposit(leaves: &[V], confirmed: Option<DlmmDeposit>) -> Review<()> {
+    let args = |name: &str| {
+        let ix = leaves
+            .iter()
+            .find(|ix| ix["program"] == DLMM && ix["name"] == name);
+        ix.map(|ix| &ix["args"])
+    };
+    let (a, want) = match (args("addLiquidityByStrategy2"), confirmed) {
+        (None, None) => return Ok(()),
+        (Some(a), Some(want)) => (a, want),
+        _ => return Err(ReviewError::DepositMismatch),
+    };
+    let int = |v: &V| v.as_i32().ok_or(BAD);
+    let slippage = int(&a["maxActiveBinSlippage"])?;
+    let drift = int(&a["activeId"])?.abs_diff(want.active_bin);
+    if slippage < 0 || i64::from(drift) + i64::from(slippage) > i64::from(want.max_slippage) {
+        return Err(ReviewError::ActiveBinOutsideBound);
+    }
+    let width = i64::from(want.max_bin) - i64::from(want.min_bin) + 1;
+    let opened = args("initializePosition2");
+    if int(&a["minBinId"])? != want.min_bin
+        || int(&a["maxBinId"])? != want.max_bin
+        || a["strategyType"].as_u8() != Some(want.strategy)
+        || opened.is_some_and(|p| {
+            p["lowerBinId"].as_i32() != Some(want.min_bin) || p["width"].as_i64() != Some(width)
+        })
+    {
+        return Err(ReviewError::DepositMismatch);
+    }
+    Ok(())
+}
+
 /// Registry and wallet come from the caller's trusted review context.
 pub fn review(
     act: Act,
@@ -228,15 +297,42 @@ pub fn review(
     if referral != confirmation.referral {
         return Err(ReviewError::ReferralMismatch);
     }
+    if read[field]["pool"] != confirmation.pool {
+        return Err(ReviewError::PoolMismatch);
+    }
+    let swap = &read["swap"];
+    if swap["amountIn"].as_str() != confirmation.amount_in {
+        return Err(ReviewError::AmountInMismatch);
+    }
+    if !synced(leaves) {
+        return Err(ReviewError::UnsyncedFunding);
+    }
+    // Every lamport sent to be wrapped is part of the confirmed input, and all of it is sent.
+    if swap["funded"] != "0" && swap["funded"] != swap["amountIn"] {
+        return Err(ReviewError::FundingMismatch);
+    }
+    deposit(leaves, confirmation.deposit)?;
     let lamports = fee(leaves, &confirmation)?;
+    let mut paid = None;
     let mut result = verify(
         act,
         &hex::encode(wire),
         &read[field],
         confirmation.bound,
-        simulate,
+        |request| {
+            let run = simulate(request)?;
+            paid = swap["outputAccount"]
+                .as_str()
+                .and_then(|out| run["accounts"][out]["after"]["mint"].as_str())
+                .map(str::to_owned);
+            Ok(run)
+        },
     )
     .map_err(ReviewError::Simulation)?;
+    // With the pool confirmed, the output token settles the input token too.
+    if paid.as_deref() != confirmation.output_mint {
+        return Err(ReviewError::OutputMintMismatch);
+    }
     result["feeLamports"] = lamports.to_string().into();
     result[name] = read[field].clone();
     result["digest"] = wire_digest(wire).into();

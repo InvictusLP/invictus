@@ -416,6 +416,13 @@ pub enum Operation<'a> {
     Positions { minimums: &'a [[U256; 2]] },
 }
 
+/// What the caller reads of a position at the latest block, from its manager.
+#[derive(Clone)]
+pub struct Position {
+    pub owner: String,
+    pub tokens: [String; 2],
+}
+
 #[derive(Debug, PartialEq)]
 pub enum ReviewError {
     Changed,
@@ -428,6 +435,7 @@ pub enum ReviewError {
     Simulation(V),
     MissingNftOutflows,
     UnconfirmedNft(V),
+    ForeignPosition(V),
     BoundCount,
     MissingBalances,
     InvalidSlippage,
@@ -435,9 +443,11 @@ pub enum ReviewError {
     ZeroMinimum(usize),
     ZeroConfirmedMinimum(usize),
     UnlimitedInput(usize),
+    PriceLimit(usize),
     LooseMinimum(usize),
     LooseMaximum(usize),
     LoosePositionMinimum { step: usize, side: usize },
+    LooseCollect { step: usize, side: usize },
     ConfirmedBalances(V),
 }
 
@@ -483,6 +493,10 @@ fn protect(operation: &Operation<'_>, steps: &[V], balances: &[V]) -> Review<()>
                         return Err(LooseMinimum(i));
                     }
                 } else {
+                    // The router enforces the exact output only without a price limit.
+                    if step["sqrtPriceLimitX96"] != "0" {
+                        return Err(PriceLimit(i));
+                    }
                     if step["bound"] == U256::MAX.to_string() {
                         return Err(UnlimitedInput(i));
                     }
@@ -515,6 +529,10 @@ fn protect(operation: &Operation<'_>, steps: &[V], balances: &[V]) -> Review<()>
                     if min < pair[side] {
                         return Err(LoosePositionMinimum { step: i, side });
                     }
+                    let cap = &step[["amount0Max", "amount1Max"][side]];
+                    if !cap.is_null() && text(cap)?.parse::<U256>().map_err(|_| BAD)? < pair[side] {
+                        return Err(LooseCollect { step: i, side });
+                    }
                 }
             }
             if pairs.next().is_some() {
@@ -524,6 +542,38 @@ fn protect(operation: &Operation<'_>, steps: &[V], balances: &[V]) -> Review<()>
     }
     Ok(())
 }
+/// The most each position call may take and the least it must pay, per pool token. A call whose pool
+/// tokens are unknown cannot be measured and refuses. O(leaves), after `positions` accepted them.
+fn position_changes(leaves: &[V], pools: &V) -> Result<Vec<V>> {
+    let mut changes = vec![];
+    for (i, leaf) in leaves.iter().enumerate() {
+        let a = &leaf["args"];
+        let name = text(&a["name"])?;
+        let tokens = match name {
+            "mint" => [&a["token0"], &a["token1"]],
+            "increaseLiquidity" | "decreaseLiquidity" | "collect" if pools[i].len() == 2 => {
+                [&pools[i][0], &pools[i][1]]
+            }
+            "increaseLiquidity" | "decreaseLiquidity" | "collect" => {
+                return Err("unknown-pool-tokens");
+            }
+            _ => continue,
+        };
+        for (token, [desired, min, max]) in tokens.into_iter().zip([
+            ["amount0Desired", "amount0Min", "amount0Max"],
+            ["amount1Desired", "amount1Min", "amount1Max"],
+        ]) {
+            let delta = match name {
+                "mint" | "increaseLiquidity" => -natural(&a[desired])?,
+                // The collect that follows caps what the decrease pays.
+                "decreaseLiquidity" => natural(&a[min])?.min(natural(&leaves[i + 1]["args"][max])?),
+                _ => 0.into(),
+            };
+            changes.push(object! {asset:text(token)?.to_ascii_lowercase(),delta:delta.to_string()});
+        }
+    }
+    Ok(changes)
+}
 /// Compare against the trusted review snapshot before invoking the simulation port.
 /// The snapshot includes chain, from, calls (including value), bounds and allowances.
 pub fn verify_confirmed(
@@ -532,7 +582,7 @@ pub fn verify_confirmed(
     window: Window,
     confirmed: &V,
     request: &V,
-    pool_tokens: impl Fn(&str, &str, &str) -> Option<[String; 2]>,
+    position: impl Fn(&str, &str, &str) -> Option<Position>,
     simulate: impl FnOnce(V) -> Result<V>,
 ) -> Review<V> {
     if confirmed != request {
@@ -566,15 +616,28 @@ pub fn verify_confirmed(
                 _ => return Err("unrecognised".into()),
             },
         );
-        pools.push(if l["name"] == "increaseLiquidity" {
-            pool_tokens(chain, to, text(&l["args"]["tokenId"])?).map(Vec::from)
-        } else {
-            None
-        });
+        pools.push(
+            if matches!(
+                text(&l["name"])?,
+                "increaseLiquidity" | "decreaseLiquidity" | "collect"
+            ) {
+                let id = &l["args"]["tokenId"];
+                let found = position(chain, to, text(id)?);
+                if let Some(p) = &found
+                    && !p.owner.eq_ignore_ascii_case(text(wallet)?)
+                {
+                    return Err(ReviewError::ForeignPosition(id.clone()));
+                }
+                found.map(|p| Vec::from(p.tokens))
+            } else {
+                None
+            },
+        );
     }
+    let pools: V = pools.into();
     let intent = match operation {
         Operation::Swaps { .. } => swaps(leaves, wallet, &roles.into()),
-        Operation::Positions { .. } => positions(leaves, wallet, &roles.into(), &pools.into()),
+        Operation::Positions { .. } => positions(leaves, wallet, &roles.into(), &pools),
     };
     if intent["ok"] != true {
         return Err(ReviewError::Intent(intent));
@@ -595,12 +658,31 @@ pub fn verify_confirmed(
             return Err(ReviewError::DeadlineAfterExpiry(i));
         }
     }
-    protect(
-        &operation,
-        steps,
-        list(&request["bounds"]).map_err(|_| ReviewError::MissingBalances)?,
-    )?;
-    let result = crate::simulate::verify(request, simulate)?;
+    let balances = list(&request["bounds"]).map_err(|_| ReviewError::MissingBalances)?;
+    protect(&operation, steps, balances)?;
+    let changes = match operation {
+        Operation::Swaps { .. } => crate::simulate::swap_changes(steps)?,
+        Operation::Positions { .. } => {
+            let changes = position_changes(leaves, &pools)?;
+            // Fees raise what a removal pays above its encoded minimum, so only the caps apply here.
+            let mut caps = balances.to_vec();
+            for cap in &mut caps {
+                cap["minIn"] = "0".into();
+            }
+            let refusal = crate::simulate::check_bounds(&caps, &changes)?;
+            if !refusal.is_null() {
+                return Err(ReviewError::ConfirmedBalances(refusal));
+            }
+            changes
+        }
+    };
+    let mut run = request.clone();
+    run["assets"] = changes
+        .iter()
+        .map(|c| c["asset"].clone())
+        .collect::<Vec<_>>()
+        .into();
+    let result = crate::simulate::verify(&run, simulate)?;
     if result["ok"] != true {
         return Err(ReviewError::Simulation(result));
     }

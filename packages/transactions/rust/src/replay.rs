@@ -47,12 +47,50 @@ fn evm_decode(a: &V) -> V {
     result
 }
 fn port(a: &V) -> impl FnOnce(V) -> Result<V> + '_ {
-    move |request| {
+    move |mut request| {
+        // Rust also names what to measure, and refuses an answer that did not measure it.
+        if a[1].has_key("bounds") {
+            assert_eq!(request.remove("bounds"), a[1]["bounds"]);
+            assert!(request.remove("assets").is_null());
+        }
         assert_eq!(a[0]["request"], request);
-        Ok(a[0]["answer"].clone())
+        let mut answer = a[0]["answer"].clone();
+        if a[1].has_key("bounds") && answer.is_object() {
+            answer["balanceMismatch"] = false.into();
+        }
+        Ok(answer)
     }
 }
-fn run(name: &str, a: &V) -> Result<V> {
+// The TypeScript port reads logs only. Answer the added balance reads as an honest chain would:
+// with the changes TypeScript found.
+fn honest(a: &V, mut sent: V, expected: &V) -> V {
+    let calls = sent["params"][0]["blockStateCalls"][0]["calls"].take();
+    let calls = list(&calls).unwrap();
+    let user = a[0]["calls"].len();
+    let reads = (calls.len() - user) / 2;
+    sent["params"][0]["blockStateCalls"][0]["calls"] = calls[reads..reads + user].to_vec().into();
+    assert_eq!(a[1][0][0][0], sent);
+    let mut raw = a[1][0][1].clone();
+    let Ok(answers) = list(&raw[0]["calls"]).map(<[V]>::to_vec) else {
+        return raw;
+    };
+    let read = |call: &V, after: bool| {
+        let native = call["data"].as_str().unwrap().starts_with("0x4d2301cc");
+        let mut n = BigInt::from(1) << 200;
+        for change in expected["changes"].members().filter(|_| after) {
+            if change["asset"] == call["to"] || (native && change["asset"] == "native") {
+                n += amount(&change["delta"]).unwrap()
+            }
+        }
+        object! {status:"0x1",gasUsed:"0x1",logs:[],returnData:format!("0x{n:064x}")}
+    };
+    let mut all: Vec<_> = calls[..reads].iter().map(|c| read(c, false)).collect();
+    all.extend(answers);
+    all.extend(calls[reads + user..].iter().map(|c| read(c, true)));
+    raw[0]["calls"] = all.into();
+    raw
+}
+fn run(name: &str, a: &V, expected: &V) -> Result<V> {
     let x = &a[0];
     let y = &a[1];
     let swap = name.contains("Swap");
@@ -88,16 +126,21 @@ fn run(name: &str, a: &V) -> Result<V> {
         "checkBounds" => check_bounds(list(x)?, list(y)?)?,
         "checkGrants" => check_grants(list(x)?, list(y)?)?,
         "ethSimulatePort" => {
-            let mut result = eth_simulate(x, |req| {
-                assert_eq!(y[0][0][0], req);
-                Ok(y[0][1].clone())
-            })?;
-            // The TypeScript fixtures include an incoming NFT but no wallet outflow.
-            assert_eq!(result.remove("nftOutflows"), V::new_array());
+            let mut result = eth_simulate(x, |sent| Ok(honest(a, sent, expected)))?;
+            assert_eq!(result.remove("balanceMismatch"), false);
+            // TypeScript reports no NFT. Of its fixtures only the recorded Ethereum close burns one of the wallet's.
+            let burned = usize::from(x["chain"] == "eip155:1");
+            assert_eq!(result.remove("nftOutflows").len(), burned);
             result
         }
         "verifySimulation" => {
-            verify(y, port(a)).unwrap_or_else(|reason| object! {ok:false,reason:reason})
+            let mut result =
+                verify(y, port(a)).unwrap_or_else(|reason| object! {ok:false,reason:reason});
+            result["result"].remove("balanceMismatch");
+            if result["result"].is_null() {
+                result.remove("result");
+            }
+            result
         }
         "decodeSolanaTransaction" => solana::decode(
             &hex::decode(text(x)?).unwrap(),
@@ -121,23 +164,32 @@ fn run(name: &str, a: &V) -> Result<V> {
         )?,
         "liquidityIntent" | "solanaSwap" => solana::intent(act, list(x)?, text(y)?)?,
         "reviewSolanaSwap" | "reviewSolanaLiquidity" => {
+            let wire = hex::decode(text(&y["wire"])?).unwrap();
+            let allowed = solana::registry(list(&y["registry"])?)?;
+            let wallet = text(&y["wallet"])?;
+            // TypeScript confirms only the bound: confirm what the act encodes and the simulation pays.
+            let decoded = solana::decode(&wire, &allowed);
+            let read = list(&decoded["leaves"])
+                .and_then(|leaves| solana::intent(act, leaves, wallet))
+                .unwrap_or(V::Null);
             // These TypeScript review fixtures have no priority fee. Check the extra
             // Rust field separately and compare every original field with TypeScript.
             let confirmation = solana::Confirmation {
                 bound,
+                pool: read[if swap { "swap" } else { "intent" }]["pool"]
+                    .as_str()
+                    .unwrap_or_default(),
+                amount_in: read["swap"]["amountIn"].as_str(),
+                output_mint: read["swap"]["outputAccount"]
+                    .as_str()
+                    .and_then(|out| a[0]["answer"]["accounts"][out]["after"]["mint"].as_str()),
+                deposit: None,
                 base_lamports: 5000,
                 confirmed_lamports: 5000,
                 cap_lamports: 5000,
                 referral: None,
             };
-            match solana::review(
-                act,
-                &hex::decode(text(&y["wire"])?).unwrap(),
-                &solana::registry(list(&y["registry"])?)?,
-                text(&y["wallet"])?,
-                confirmation,
-                port(a),
-            ) {
+            match solana::review(act, &wire, &allowed, wallet, confirmation, port(a)) {
                 Ok(mut result) => {
                     assert_eq!(result.remove("feeLamports"), "5000");
                     result
@@ -168,6 +220,7 @@ fn run(name: &str, a: &V) -> Result<V> {
 #[test]
 fn vectors() {
     let mut count = 0;
+    let mut stricter = 0;
     let mut rows = include_str!("../tests/fixtures/vectors.jsonl").lines();
     let strings = jzon::parse(rows.next().unwrap()).unwrap();
     fn expand(v: &mut V, strings: &V) {
@@ -185,7 +238,42 @@ fn vectors() {
     for (i, line) in rows.enumerate() {
         let mut v = jzon::parse(line).unwrap();
         expand(&mut v, &strings);
-        let result = run(v[0].as_str().unwrap(), &v[1]);
+        let name = v[0].to_string();
+        let name = name.as_str();
+        let mut result = run(name, &v[1], &v[2]);
+        // TypeScript compares the encoded limit only with the simulation. Rust refuses one weaker than
+        // the confirmed limit: replay those with the encoded limit confirmed and compare the rest.
+        let (field, encoded, reason) = match name {
+            "verifySwapSimulation" => (
+                "minimumOut",
+                &v[1][1]["swap"]["minimumAmountOut"],
+                "below-minimum-out",
+            ),
+            "reviewSolanaSwap" => (
+                "minimumOut",
+                &v[2]["swap"]["minimumAmountOut"],
+                "below-minimum-out",
+            ),
+            _ => (
+                "confirmed",
+                &v[1][1]["liquidity"]["bounds"],
+                "outside-bounds",
+            ),
+        };
+        if !encoded.is_null()
+            && result
+                .as_ref()
+                .is_ok_and(|r| *r != v[2] && r["reason"] == reason)
+        {
+            stricter += 1;
+            // A removal that encodes no minimum cannot be confirmed at all.
+            if encoded.members().any(V::is_null) {
+                continue;
+            }
+            let encoded = encoded.clone();
+            v[1][1][field] = encoded;
+            result = run(name, &v[1], &v[2]);
+        }
         if result == Err("solana") {
             continue;
         }
@@ -193,5 +281,6 @@ fn vectors() {
         assert_eq!(got, v[2], "{} line {}", v[0], i + 2);
         count += 1;
     }
+    assert_eq!(stricter, 16, "vectors stricter than TypeScript");
     println!("{count} vectors");
 }
