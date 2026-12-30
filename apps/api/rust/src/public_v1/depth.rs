@@ -1,11 +1,11 @@
 //! `GET /v1/pools/{pool}/depth`: the pool's liquidity in price bins around its price, from the indexer's state and
 //! distribution. A pool without them, or of a family without a stored distribution, has none, and the refusal says why.
-use std::collections::HashMap;
+use std::{cell::OnceCell, collections::HashMap};
 
 use axum::{
     extract::{Path, State, rejection::PathRejection},
     http::HeaderMap,
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use invictus_protocols::{
     Int, Ratio,
@@ -24,7 +24,7 @@ use super::{
     card::StoredPrice,
     http::{Policy, Problem},
     measurement::{Freshness, nonnegative_integer},
-    path::{self, StoredPool},
+    path::PoolPath,
     ratio,
     settings::Market,
     store::{Param, Statement, parse},
@@ -45,7 +45,9 @@ SELECT p.family, p.curve, po.slug AS protocol, v.slug AS variant, p.bin_step, ps
        t0.decimals AS decimals0, t1.decimals AS decimals1, pc.base_token_id = p.token0_id AS base_is_token0,
        ps.sqrt_price::text AS sqrt_price, ps.tick, ps.reserve0::text AS reserve0, ps.reserve1::text AS reserve1,
        extract(epoch FROM ps.block_time)::bigint AS state_at,
-       pd.state AS depth_state, pd.reason AS depth_reason, pd.grid, pd.points,
+       p.created_block <= least(ps.block_number, pd.block_number) AS from_creation,
+       p.family = 'tick' AND p.pool_model <> 'account' AS evm_ticks,
+       ps.liquidity::text AS liquidity, pd.state AS depth_state, pd.reason AS depth_reason, pd.grid, pd.points,
        pr.price_usd::text AS quote_price, pr.state AS quote_price_state, pr.reason AS quote_price_reason,
        extract(epoch FROM pr.observed_at)::bigint AS quote_price_at
 FROM market.pools p
@@ -72,6 +74,7 @@ struct Row {
     base_is_token0: Option<bool>,
     sqrt_price: Option<String>,
     tick: Option<i32>,
+    liquidity: Option<String>,
     reserve0: Option<String>,
     reserve1: Option<String>,
     state_at: Option<i64>,
@@ -135,10 +138,14 @@ fn is_kept<T>(
 /// A pool's row of `market.pool_depth`.
 #[derive(Deserialize)]
 pub(super) struct Distribution {
+    evm_ticks: bool,
+    from_creation: Option<bool>,
     depth_state: Option<String>,
     depth_reason: Option<String>,
     grid: Option<String>,
     points: Value,
+    #[serde(skip)]
+    ticks: OnceCell<Result<Vec<(i32, i128)>, ReadError>>,
 }
 
 impl Distribution {
@@ -159,7 +166,14 @@ impl Distribution {
     }
 
     /// The net liquidity of every initialised tick, ascending.
-    pub(super) fn ticks(&self) -> Result<Vec<(i32, i128)>, ReadError> {
+    pub(super) fn ticks(&self) -> Result<&[(i32, i128)], ReadError> {
+        self.ticks
+            .get_or_init(|| self.parse_ticks())
+            .as_deref()
+            .map_err(Clone::clone)
+    }
+
+    fn parse_ticks(&self) -> Result<Vec<(i32, i128)>, ReadError> {
         let points: Vec<TickPoint> = self.points("ticks")?;
         let kept = is_kept(&points, |point| point.tick, |point| point.net.len(), 18, 46);
         points
@@ -176,6 +190,31 @@ impl Distribution {
             .collect::<Option<Vec<_>>>()
             .filter(|_| kept)
             .ok_or_else(unreadable)
+    }
+
+    pub(super) fn check(
+        &self,
+        tick: Option<i32>,
+        liquidity: Option<&str>,
+    ) -> Result<(), ReadError> {
+        if !self.evm_ticks || self.depth_state.is_none() {
+            return Ok(());
+        }
+        let ticks = self.ticks()?;
+        if self.from_creation != Some(true) {
+            return Err(none("incomplete-history"));
+        }
+        let (Some(tick), Some(liquidity)) = (tick, liquidity) else {
+            return Err(none("The pool state is not stored yet"));
+        };
+        let active = ticks
+            .iter()
+            .take_while(|(at, _)| *at <= tick)
+            .try_fold(0u128, |sum, &(_, net)| sum.checked_add_signed(net));
+        if active.is_none_or(|sum| Some(sum) != liquidity.parse().ok()) {
+            return Err(none("liquidity-mismatch"));
+        }
+        Ok(())
     }
 }
 
@@ -219,7 +258,7 @@ fn tick_book(row: &Row) -> Result<Book, ReadError> {
     Ok(Book {
         root: ratio::integer(root)?,
         tick,
-        nets: nets.into_iter().map(|(at, net)| (at, net.into())).collect(),
+        nets: nets.iter().map(|&(at, net)| (at, net.into())).collect(),
         spot: None,
     })
 }
@@ -384,6 +423,7 @@ fn answer(row: &Row, market: &Market, now: i64) -> Result<Value, ReadError> {
     if !matches!(row.family.as_str(), "tick" | "reserve" | "bin") {
         return Err(unserved());
     }
+    row.depth.check(row.tick, row.liquidity.as_deref())?;
     let (Some(decimals0), Some(decimals1), Some(base_is_token0)) =
         (row.decimals0, row.decimals1, row.base_is_token0)
     else {
@@ -457,8 +497,8 @@ fn answer(row: &Row, market: &Market, now: i64) -> Result<Value, ReadError> {
     }))
 }
 
-async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError> {
-    let params = vec![Param::Integer(pool.pool_id)];
+async fn read(state: &super::State, pool_id: i64) -> Result<Value, ReadError> {
+    let params = vec![Param::Integer(pool_id)];
     let [rows] = state.store.read([Statement::new(READ, params)]).await?;
     let row = parse::<Row>(&rows)?
         .pop()
@@ -471,7 +511,14 @@ pub(super) async fn handle(
     path: Result<Path<HashMap<String, String>>, PathRejection>,
     headers: HeaderMap,
 ) -> Response {
-    path::answer(state, path, &headers, POLICY, read).await
+    let (path, input) = match PoolPath::parse(path) {
+        Ok(parsed) => parsed,
+        Err(problem) => return problem.into_response(),
+    };
+    path.market(&state, &headers, POLICY, &json!({"path":input}), |id| {
+        read(&state, id)
+    })
+    .await
 }
 
 #[cfg(test)]

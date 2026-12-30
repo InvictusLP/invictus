@@ -1,7 +1,7 @@
 //! `GET /v1/pools/{pool}/swap-quote`: what a swap of the pool's own two tokens would do now, from the stored state and
 //! the pool's own math in process. A swap this cannot vouch for is refused, 400 for the request and 503 for the stored
 //! data, never a guess. A figure without a stored source is `unavailable` with the reason.
-use std::{borrow::Cow, collections::HashMap, sync::Arc};
+use std::{borrow::Cow, collections::HashMap};
 
 use axum::{
     extract::{Path, RawQuery, State, rejection::PathRejection},
@@ -19,14 +19,13 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::{
-    REQUEST_LIMIT, ReadError,
+    ReadError,
     card::{StoredPrice, StoredToken, price},
     depth::Distribution,
-    http::{Policy, Problem, cached_as},
+    http::{Policy, Problem},
     input::Input,
     measurement::{Freshness, Measured, nonnegative_integer, unavailable},
-    path::{self, StoredPool},
-    ratio,
+    path, ratio,
     settings::Values,
     store::{Param, Statement, parse},
     unix_seconds,
@@ -45,6 +44,8 @@ SELECT p.family, p.curve, ch.caip2, pr.slug AS protocol, v.slug AS variant,
        ps.fee_ppb, ps.sqrt_price::text AS sqrt_price, ps.tick, ps.liquidity::text AS liquidity,
        ps.reserve0::text AS reserve0, ps.reserve1::text AS reserve1, ps.extra, ps.block_number AS state_block,
        extract(epoch FROM ps.block_time)::bigint AS state_at, c.base_token_id = p.token0_id AS base_is_token0,
+       p.created_block <= least(ps.block_number, pd.block_number) AS from_creation,
+       p.family = 'tick' AND p.pool_model <> 'account' AS evm_ticks,
        pd.state AS depth_state, pd.reason AS depth_reason, pd.grid, pd.points,
        encode(bt.address, 'hex') AS base_address, bt.symbol AS base_symbol, bt.name AS base_name,
        bt.logo_url AS base_logo, bt.decimals AS base_decimals, bt.trust_tier AS base_trust,
@@ -59,9 +60,9 @@ FROM market.pools p
 JOIN network.chains ch ON ch.chain_no = p.chain_no
 JOIN dex.variants v ON v.variant_id = p.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-JOIN market.pool_cards c ON c.pool_id = p.pool_id
-JOIN asset.tokens bt ON bt.token_id = c.base_token_id
-JOIN asset.tokens qt ON qt.token_id = c.quote_token_id
+LEFT JOIN market.pool_cards c ON c.pool_id = p.pool_id
+LEFT JOIN asset.tokens bt ON bt.token_id = c.base_token_id
+LEFT JOIN asset.tokens qt ON qt.token_id = c.quote_token_id
 LEFT JOIN market.pool_state ps ON ps.pool_id = p.pool_id
 LEFT JOIN market.pool_depth pd ON pd.pool_id = p.pool_id
 LEFT JOIN asset.prices bp ON bp.token_id = c.base_token_id
@@ -86,7 +87,7 @@ struct Row {
     /// The slot of the stored state.
     state_block: Option<u64>,
     state_at: Option<i64>,
-    base_is_token0: bool,
+    base_is_token0: Option<bool>,
     #[serde(flatten)]
     depth: Distribution,
     base_address: Option<String>,
@@ -94,7 +95,7 @@ struct Row {
     base_name: Option<String>,
     base_logo: Option<String>,
     base_decimals: Option<u8>,
-    base_trust: String,
+    base_trust: Option<String>,
     category: Option<String>,
     base_price: Option<String>,
     base_price_state: Option<String>,
@@ -105,7 +106,7 @@ struct Row {
     quote_name: Option<String>,
     quote_logo: Option<String>,
     quote_decimals: Option<u8>,
-    quote_trust: String,
+    quote_trust: Option<String>,
     #[serde(flatten)]
     quote: StoredPrice,
 }
@@ -234,7 +235,7 @@ fn tick_swap(row: &Row, down: bool, amount: &Int, fee_ppb: u32) -> Result<Swappe
             .map_err(|_| no_data("The stored pool state cannot be swapped against"))?,
     };
     let fee = fee_ppb / PPB_PER_PIP;
-    let quote = quote_swap(state, &ticks, fee, down, amount.clone(), limit)
+    let quote = quote_swap(state, ticks, fee, down, amount.clone(), limit)
         .map_err(|_| no_data("The stored pool state cannot be swapped against"))?;
     if quote.amount_in < *amount {
         return Err(too_large());
@@ -446,7 +447,7 @@ fn clmm_swap(row: &Row, down: bool, amount: &Int, now: u64) -> Result<Swapped, R
         sqrt_price_x64: u128::try_from(&before).map_err(|_| refused("overflow"))?,
         tick,
         liquidity: liquidity.parse().map_err(|_| refused("overflow"))?,
-        ticks: &ticks,
+        ticks,
     };
     let quote = clmm::quote_exact_input(&curve, amount, down, now).map_err(refused)?;
     if quote.amount_in < *amount {
@@ -465,7 +466,7 @@ fn clmm_swap(row: &Row, down: bool, amount: &Int, now: u64) -> Result<Swapped, R
 /// The swap by the pool's own math. The tick and pair math is Uniswap's: a Solana pool has its own rounding, fees and
 /// ranges, so it is quoted only where its own math is ported, never with these.
 fn swapped(row: &Row, query: &Query, now: u64) -> Result<Swapped, ReadError> {
-    let down = row.base_is_token0 == query.sells_base;
+    let down = row.base_is_token0.ok_or(ReadError::InvalidOutput)? == query.sells_base;
     let amount = &query.amount;
     if row.caip2.starts_with("solana:") {
         return match (row.protocol.as_str(), row.variant.as_str()) {
@@ -521,6 +522,10 @@ fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value
             "Only a swap of the pool's own two tokens is quoted here",
         ));
     }
+    row.depth.check(row.tick, row.liquidity.as_deref())?;
+    let (Some(base_trust), Some(quote_trust)) = (&row.base_trust, &row.quote_trust) else {
+        return Err(Problem::not_found("No such pool").into());
+    };
     quotable(row)?;
     let (Some(state_at), Some(base_decimals), Some(quote_decimals)) =
         (row.state_at, row.base_decimals, row.quote_decimals)
@@ -600,13 +605,8 @@ fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value
             price.map(|text| ratio::read(&text))?,
         ))
     };
-    let base = side(base, &row.base_trust, base_decimals, base_price)?;
-    let quote = side(
-        quote,
-        &row.quote_trust,
-        quote_decimals,
-        row.quote.figure(fresh)?,
-    )?;
+    let base = side(base, base_trust, base_decimals, base_price)?;
+    let quote = side(quote, quote_trust, quote_decimals, row.quote.figure(fresh)?)?;
     let (sold, bought) = if query.sells_base {
         (base, quote)
     } else {
@@ -662,8 +662,8 @@ fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value
     }))
 }
 
-async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Value, ReadError> {
-    let params = vec![Param::Integer(pool.pool_id)];
+async fn read(state: &super::State, pool_id: i64, query: Query) -> Result<Value, ReadError> {
+    let params = vec![Param::Integer(pool_id)];
     let [rows] = state.store.read([Statement::new(READ, params)]).await?;
     let row = parse::<Row>(&rows)?
         .pop()
@@ -682,20 +682,8 @@ pub(super) async fn handle(
         Ok(parsed) => parsed,
         Err(problem) => return problem.into_response(),
     };
-    let version = async {
-        let revision = path.quote_version(&state.store).await?;
-        let epoch = unix_seconds()?.unsigned_abs() / POLICY.max_age;
-        Ok::<_, ReadError>(format!("{revision}.{epoch}"))
-    };
-    let version = match tokio::time::timeout(REQUEST_LIMIT, version).await {
-        Ok(Ok(version)) => version,
-        Ok(Err(error)) => return Problem::from(error).into_response(),
-        Err(_) => return Problem::from(ReadError::Unavailable).into_response(),
-    };
-    let cache = Arc::clone(&state.cache);
-    let build = async {
-        let pool = path.find(&state.store).await?;
-        read(state, pool, query).await
-    };
-    cached_as(&cache, &headers, POLICY, &input, &version, build).await
+    path.market(&state, &headers, POLICY, &input, |id| {
+        read(&state, id, query)
+    })
+    .await
 }
