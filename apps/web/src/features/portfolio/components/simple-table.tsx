@@ -24,7 +24,11 @@ type SimpleTableProps<T> = {
   rowClassName?: (row: T) => string | undefined;
 };
 
-const cell = (index: number) => (index === 0 ? 'min-w-56 pl-5 text-left' : 'w-36 pl-5 text-right last:w-18 last:pr-4');
+// A last column with no name holds only a button, and is as narrow as it. A table of three columns fits a phone.
+const cellOf = (columns: readonly { label: string }[]) => (index: number) => {
+  if (index === 0) return cn('pl-5 text-left', columns.length > 3 && 'min-w-56');
+  return cn('w-36 pl-5 text-right', columns[index]?.label === '' ? 'last:w-18 last:pr-4' : 'last:pr-5');
+};
 
 /**
  * A short table with the measures of the pool list (DESIGN.md 7, Tables): a 40px header in small capitals, rows of
@@ -34,9 +38,10 @@ const cell = (index: number) => (index === 0 ? 'min-w-56 pl-5 text-left' : 'w-36
  */
 export function SimpleTable<T>({ columns, rows, rowKey, total = false, rowClassName, ...props }: SimpleTableProps<T>) {
   const { density } = usePreferences();
+  const cell = cellOf(columns);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-180 border-collapse" {...props}>
+      <table className={cn('w-full border-collapse', columns.length > 3 && 'min-w-180')} {...props}>
         <thead>
           <tr className="h-10 border-line border-b">
             {columns.map((column, index) => (

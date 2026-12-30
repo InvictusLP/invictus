@@ -1,7 +1,7 @@
 'use client';
 
 import type { PortfolioCalendar } from '@invictus/schemas';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Layers } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatMonth, formatResult, formatUsd } from '@/lib/format';
 import { isExact, shownText } from '@/lib/measured';
 import { usePortfolioCalendar } from '../hooks/use-portfolio';
+import { useReturnFocus } from '../hooks/use-return-focus';
 import { closedOn, dayCard } from '../model/cards';
 import { placesOf } from './calendar-grid.ts';
 import { Subject } from './card';
@@ -64,6 +65,7 @@ type DayTileProps = { day: string; entry: Entry | undefined; today: boolean; hea
  */
 function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
   const money = useMoney();
+  const { hidden } = useHidden();
   const result = isExact(entry?.result) ? entry.result.value : null;
   const active = result !== null && result.closed > 0;
   const head = (
@@ -90,12 +92,14 @@ function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
       tile
     );
   }
-  const loss = formatResult(result.realizedUsd, money)?.startsWith('-') ?? false;
+  const amount = formatResult(result.realizedUsd, money);
+  const loss = amount?.startsWith('-') ?? false;
+  const closed = `${result.closed} ${result.closed === 1 ? 'position' : 'positions'}`;
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Open ${longDay(day)}`}
+      aria-label={`Open ${[longDay(day), ...(hidden || !amount ? [] : [amount]), closed].join(', ')}`}
       className={cn(
         TILE,
         'cursor-pointer transition duration-200 ease-ui hover:brightness-125',
@@ -106,8 +110,9 @@ function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
       {/* The result shrinks with its tile, so the longest amount, ten signs such as `-Rp10,3 jt`, still fits a
           narrow one; it never grows past the size of a pair. */}
       <Result value={result.realizedUsd} className="block truncate text-pair-fit" />
-      <span className="num truncate text-caps text-fg-soft">
-        {result.closed} {result.closed === 1 ? 'position' : 'positions'}
+      <span className="num flex items-center gap-1 text-caps text-fg-soft">
+        <Layers aria-hidden className="size-3" />
+        {result.closed}
       </span>
     </button>
   );
@@ -214,6 +219,7 @@ function DayBreakdown({ data, day, onClose }: { data: PortfolioCalendar; day: st
 
 function Month({ data, onMonth }: { data: PortfolioCalendar; onMonth: (month: string | null) => void }) {
   const [open, setOpen] = useState<string | null>(null);
+  useReturnFocus(open !== null);
   const byDay = new Map(data.days.map((entry) => [entry.day, entry]));
   const current = data.today.slice(0, 7);
   const { totals } = data;
@@ -232,8 +238,10 @@ function Month({ data, onMonth }: { data: PortfolioCalendar; onMonth: (month: st
             <MeasuredResult value={totals.realizedUsd} asOf={data.asOf} />
             <span className="num text-fg-muted text-meta">
               <span className="font-semibold text-bull">{totals.profitDays}</span>
+              <span className="sr-only"> gain</span>
               <span className="px-1.5 text-fg-faint">/</span>
-              <span className="font-semibold text-bear">{totals.lossDays}</span> days
+              <span className="font-semibold text-bear">{totals.lossDays}</span>
+              <span className="sr-only"> loss</span> days
             </span>
           </div>
           <div className="flex items-center gap-1.5">

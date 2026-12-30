@@ -25,7 +25,9 @@ export function WalletChainSwitch() {
           value={item.id}
           className="flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 font-medium text-fg-soft text-meta transition-colors duration-200 ease-ui hover:text-white data-[state=on]:bg-fill-5 data-[state=on]:text-white"
         >
-          <Logo name={item.name} src={item.logo} size={16} shape="square" />
+          <span aria-hidden className="flex">
+            <Logo name={item.name} src={item.logo} size={16} shape="square" />
+          </span>
           {item.name}
         </ToggleGroup.Item>
       ))}

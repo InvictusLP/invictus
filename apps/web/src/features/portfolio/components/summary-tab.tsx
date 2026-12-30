@@ -5,9 +5,7 @@ import { useMemo, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { chainOf, protocolOf } from '@/components/identity/registry';
 import { Change } from '@/components/states/change';
-import { Roll } from '@/components/states/roll';
 import { Button } from '@/components/ui/button';
-import { PANEL } from '@/components/ui/panel';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec } from '@/features/actions/components/action-dialog';
 import { useMoney } from '@/hooks';
@@ -17,6 +15,7 @@ import { hasValue, isExact, shownNumber } from '@/lib/measured';
 import { speedOf } from '@/lib/preference-values';
 import { usePreferences } from '@/providers/preferences';
 import { type Period, usePortfolioSummary } from '../hooks/use-portfolio';
+import { useReturnFocus } from '../hooks/use-return-focus';
 import { Card, Figure, Figures, Meter, Region, ResultBar, ShareBar } from './card';
 import { ReadoutDay } from './chart';
 import { Heatmap } from './heatmap';
@@ -42,6 +41,7 @@ function Top({ data }: { data: PortfolioSummary }) {
   const money = useMoney();
   const preferences = usePreferences();
   const [claiming, setClaiming] = useState(false);
+  useReturnFocus(claiming);
   const { mask } = useHidden();
   const { positions } = data.unclaimed;
   const fees = isExact(data.unclaimedFeesUsd) ? (formatUsd(data.unclaimedFeesUsd.value, money) ?? '') : '';
@@ -72,10 +72,10 @@ function Top({ data }: { data: PortfolioSummary }) {
   return (
     <>
       <Figures columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        {/* Written in full, it is too wide for half a phone in rupiah: there it takes the whole row. */}
+        {/* Written in full, it is too wide for half a phone in rupiah. Two columns wide, it also leaves no hole in the rows. */}
         <Figure
           label="Portfolio value"
-          className="col-span-2 md:col-span-1"
+          className="col-span-2 xl:col-span-1"
           under={
             <>
               {isExact(data.portfolioChangePercent) ? <Change percent={data.portfolioChangePercent.value} /> : null}
@@ -95,7 +95,7 @@ function Top({ data }: { data: PortfolioSummary }) {
         <Figure label="Liquidity" under={plural(data.activeRanges, 'range')}>
           <Usd value={data.activeLiquidityUsd} asOf={data.asOf} />
         </Figure>
-        <Figure label="Wallets" under={plural(data.wallets, 'wallet')}>
+        <Figure label="Wallets" count={data.wallets}>
           <Usd value={data.walletBalanceUsd} asOf={data.asOf} />
         </Figure>
         <Figure
@@ -103,7 +103,7 @@ function Top({ data }: { data: PortfolioSummary }) {
           under={plural(positions, 'position')}
           aside={
             // Red, as every claim of the terminal is; its preview still confirms what is claimed.
-            // On a phone it moves to a card of its own, the sixth, so it never crowds the name of this one.
+            // On a phone it moves under the figures, so it never crowds the name of this one.
             <span className="hidden md:inline-flex">
               <Button
                 variant="commit"
@@ -118,19 +118,17 @@ function Top({ data }: { data: PortfolioSummary }) {
         >
           <Usd value={data.unclaimedFeesUsd} asOf={data.asOf} />
         </Figure>
-        {/* On a phone the claim is a row of its own under the figures. */}
-        <div className={cn('col-span-2 flex min-w-0 items-center justify-between gap-3 px-4 py-4 md:hidden', PANEL)}>
-          <span className="text-fg-soft">Claim fees</span>
-          <Button
-            variant="commit"
-            size="md"
-            disabled={positions === 0 || fees === ''}
-            onClick={() => setClaiming(true)}
-          >
-            Claim
-          </Button>
-        </div>
       </Figures>
+      {/* On a phone the claim is a button of its own under the figures. */}
+      <Button
+        variant="commit"
+        size="touchFull"
+        className="md:hidden"
+        disabled={positions === 0 || fees === ''}
+        onClick={() => setClaiming(true)}
+      >
+        Claim fees
+      </Button>
       <div className="grid gap-4 lg:grid-cols-3">
         <Card label="Daily PnL" className="px-5 py-5 lg:col-span-2">
           <Heatmap
@@ -157,8 +155,10 @@ function Top({ data }: { data: PortfolioSummary }) {
                   </span>
                   <span className="num text-fg-muted">
                     <span className="font-semibold text-bull">{gains}</span>
+                    <span className="sr-only"> gain</span>
                     <span className="px-1.5 text-fg-faint">/</span>
-                    <span className="font-semibold text-bear">{losses}</span> days
+                    <span className="font-semibold text-bear">{losses}</span>
+                    <span className="sr-only"> loss</span> days
                   </span>
                 </>
               );
@@ -172,7 +172,7 @@ function Top({ data }: { data: PortfolioSummary }) {
   );
 }
 
-/** The state of the ranges: the share of the liquidity in range, and a row for each state. */
+/** The state of the ranges: a row for each state. */
 /** A share in percent as text, or null when there is no whole to take it of. */
 const shareText = (percent: string | null) => (percent === null ? null : formatApr(percent));
 /** A share as the width of its bar: an unknown share draws no bar. */
@@ -185,12 +185,8 @@ function Health({ data }: { data: PortfolioSummary }) {
     { state: 'out-of-range', ...data.health.outOfRange },
   ] as const;
   return (
-    <Region
-      title="Range health"
-      lead={<span className="num font-medium text-white">{shareText(data.health.inRange.percent) ?? '—'}</span>}
-      caption="In range"
-    >
-      <ul className="flex flex-col gap-4">
+    <Region title="Range health">
+      <ul className="flex flex-1 flex-col justify-around gap-4">
         {buckets.map((bucket) => (
           <Meter
             key={bucket.state}
@@ -230,22 +226,16 @@ const partOf = (by: AllocationBy, slice: AllocationSlice) => {
 /** The bars of the allocation, largest first: white, a step fainter for each smaller part; red is kept for actions. */
 const ALLOCATION_FILL = ['bg-white', 'bg-white/70', 'bg-white/45', 'bg-white/28'] as const;
 
-/** Where the liquidity is: the largest part, and a row for each of the largest four. */
+/** Where the liquidity is: a row for each of the largest four parts. */
 function Allocation({ data }: { data: PortfolioSummary }) {
   const [by, setBy] = useState<AllocationBy>('chain');
   const slices = data.allocation[by];
-  const [largest] = slices;
   return (
     <Region
       title="Allocation"
       control={<Segmented aria-label="Allocation by" value={by} onValueChange={setBy} options={ALLOCATIONS} />}
-      lead={
-        <span className="num font-medium text-white">
-          {largest?.percent ? <Roll text={formatApr(largest.percent) ?? '—'} amount={largest.percent} /> : '—'}
-        </span>
-      }
-      caption={largest ? partOf(by, largest).name : 'No liquidity'}
     >
+      {slices.length === 0 ? <p className="text-fg-dim text-meta">No liquidity</p> : null}
       <ul className="flex flex-col gap-4">
         {slices.slice(0, ROWS).map((slice, rank) => {
           const part = partOf(by, slice);
@@ -253,7 +243,11 @@ function Allocation({ data }: { data: PortfolioSummary }) {
             <Meter
               // biome-ignore lint/suspicious/noArrayIndexKey: a row is its rank, so another cut slides its bar to the new share.
               key={rank}
-              mark={<Logo name={part.name} src={part.logo} shape={part.square ? 'square' : 'circle'} size={16} />}
+              mark={
+                <span aria-hidden className="flex">
+                  <Logo name={part.name} src={part.logo} shape={part.square ? 'square' : 'circle'} size={16} />
+                </span>
+              }
               name={part.name}
               value={<Usd value={slice.valueUsd} asOf={data.asOf} />}
               share={shareText(slice.percent)}
@@ -267,21 +261,13 @@ function Allocation({ data }: { data: PortfolioSummary }) {
   );
 }
 
-/** The pools the result of the period came from: the best of them, and a row for each of the largest four. */
+/** The pools the result of the period came from: a row for each of the largest four. */
 function Pools({ data }: { data: PortfolioSummary }) {
   const pools = data.pools.slice(0, ROWS);
   const largest = Math.max(...pools.map((item) => Math.abs(shownNumber(item.netUsd) ?? 0)), 0);
-  // The best of the pools whose result is known; one that is not known is never ranked.
-  const best = data.pools.reduce<(typeof data.pools)[number] | null>((top, item) => {
-    const net = shownNumber(item.netUsd);
-    return net !== null && (top === null || net > (shownNumber(top.netUsd) ?? Number.NEGATIVE_INFINITY)) ? item : top;
-  }, null);
   return (
-    <Region
-      title="PnL by pool"
-      lead={best ? <MeasuredResult value={best.netUsd} asOf={data.asOf} /> : <span className="text-fg-dim">—</span>}
-      caption={best ? `${best.pool.base.symbol} / ${best.pool.quote.symbol}` : 'No close'}
-    >
+    <Region title="PnL by pool">
+      {pools.length === 0 ? <p className="text-fg-dim text-meta">No close</p> : null}
       <ul className="flex flex-col gap-4">
         {pools.map((item) => {
           const { identity } = item.pool;

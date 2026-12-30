@@ -8,7 +8,6 @@ import { DotField } from '@/components/ui/dot-field';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -46,7 +45,15 @@ export function Card({ className, children, label }: { className?: string; child
   );
 }
 
-type FigureProps = { label: string; children: ReactNode; under?: ReactNode; aside?: ReactNode; className?: string };
+type FigureProps = {
+  label: string;
+  /** How many of what the label names, beside it. */
+  count?: number;
+  children: ReactNode;
+  under?: ReactNode;
+  aside?: ReactNode;
+  className?: string;
+};
 
 /**
  * One figure as a small card: its name in plain words, the figure, and under it a count or a date when it has one.
@@ -54,7 +61,7 @@ type FigureProps = { label: string; children: ReactNode; under?: ReactNode; asid
  *. Pointed at, the dots light up around the pointer and the card's hairline brightens over
  * 0.4s, the landing site's hover of a card.
  */
-export function Figure({ label, children, under, aside, className }: FigureProps) {
+export function Figure({ label, count, children, under, aside, className }: FigureProps) {
   return (
     <div
       className={cn(
@@ -67,7 +74,10 @@ export function Figure({ label, children, under, aside, className }: FigureProps
       {/* A control of the figure stands at the end of its name, and takes no height of the row: the figure stays
           level with the ones beside it, and on a narrow card the control never lies over the name. */}
       <div className="relative flex h-6 items-center justify-between gap-2">
-        <dt className="truncate text-fg-soft">{label}</dt>
+        <dt className="flex min-w-0 items-center gap-2 text-fg-soft">
+          <span className="truncate">{label}</span>
+          {count === undefined ? null : <Tag>{count}</Tag>}
+        </dt>
         {aside ? <div className="-my-2 shrink-0">{aside}</div> : null}
       </div>
       <dd className="relative text-title">{children}</dd>
@@ -87,7 +97,7 @@ const PERIOD_NAME: Record<Period, string> = { '7d': '7 days', '14d': '14 days', 
 export function PeriodMenu({ value, onChange }: { value: Period; onChange: (period: Period) => void }) {
   return (
     <DropdownMenu>
-      <Tooltip content="Period of the results">
+      <Tooltip content="Period">
         <DropdownMenuTrigger asChild>
           <Button variant="chip" size="lg" aria-label={`Period: ${PERIOD_NAME[value]}`}>
             <span className="num">{value.toUpperCase()}</span>
@@ -100,7 +110,6 @@ export function PeriodMenu({ value, onChange }: { value: Period; onChange: (peri
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Period</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next as Period)}>
           {PORTFOLIO_PERIODS.map((period) => (
             <DropdownMenuRadioItem key={period} value={period}>
@@ -169,25 +178,27 @@ type RegionProps = {
   title: string;
   /** The control of the region, at the right of its head. */
   control?: ReactNode;
-  /** The one figure the region leads with, and the few words that say what it is. */
-  lead: ReactNode;
-  caption: string;
+  /** The one figure the region leads with, when its rows do not already say it, and the few words that say what it is. */
+  lead?: ReactNode;
+  caption?: string;
   children: ReactNode;
 };
 
 /**
- * A region that stands beside others of the same kind, and reads the same as each of them: its name, one figure it
- * leads with, and under that its rows. Side by side on a wide screen, one under the other on a narrow one.
+ * A region that stands beside others of the same kind, and reads the same as each of them: its name, the figure it
+ * leads with when it has one, and its rows. Side by side on a wide screen, one under the other on a narrow one.
  */
 export function Region({ title, control, lead, caption, children }: RegionProps) {
   return (
     <Card label={title}>
       <CardHead title={title}>{control}</CardHead>
       <div className="flex flex-1 flex-col gap-5 px-5 pt-1 pb-5">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-title">{lead}</span>
-          <span className="truncate text-fg-dim text-meta">{caption}</span>
-        </div>
+        {lead === undefined ? null : (
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-title">{lead}</span>
+            <span className="truncate text-fg-dim text-meta">{caption}</span>
+          </div>
+        )}
         {children}
       </div>
     </Card>
@@ -203,8 +214,8 @@ type MeterProps = {
   value: ReactNode;
   /** The share it is of the whole, as text. */
   share?: string | null;
-  /** The bar under the row. */
-  children: ReactNode;
+  /** The bar under the row, when it is a share of something. */
+  children?: ReactNode;
   /** A row that stands for nothing at the moment is still there, quietly. */
   quiet?: boolean;
 };
