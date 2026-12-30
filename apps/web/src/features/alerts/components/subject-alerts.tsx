@@ -4,8 +4,9 @@ import type { AlertRule, Subject } from '@invictus/schemas';
 import { Bell, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError } from '@/api';
+import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
-import { SignInState } from '@/components/states/sign-in-state.tsx';
+import { StaleBar } from '@/components/states/stale-notice.tsx';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
-import { useAuth } from '@/providers/auth';
+import { preloadSignIn, useAuth } from '@/providers/auth';
 import { useAlertRules, useRuleChanges } from '../hooks/use-alert-rules';
 import {
   BLANK,
@@ -78,12 +79,34 @@ export function SubjectAlerts({ type, id, name }: { type: keyof typeof SUBJECT_K
       </Tooltip>
       <DialogContent title="Alerts" description={`The alert rules of ${name}.`} className="h-auto max-w-md">
         {auth.status === 'signed-out' ? (
-          <SignInState context="alerts" compact />
+          <EmptyState
+            icon={Bell}
+            action={
+              <Button
+                variant="quiet"
+                size="lg"
+                onFocus={preloadSignIn}
+                onPointerEnter={preloadSignIn}
+                onClick={() => {
+                  // The vendor's own dialog opens outside this one, which must let go of the focus first.
+                  setOpen(false);
+                  requestAnimationFrame(auth.signIn);
+                }}
+              >
+                Sign in
+              </Button>
+            }
+          >
+            Your alerts
+          </EmptyState>
         ) : rules.isError && !rules.data ? (
           <ErrorState title="Alerts could not be loaded" error={rules.error} onRetry={() => void rules.refetch()} />
         ) : (
           <div className="flex flex-col gap-4 p-5">
             <p className="truncate text-fg-soft">{name}</p>
+            {rules.isError ? (
+              <StaleBar error={rules.error} at={rules.dataUpdatedAt} onRetry={() => void rules.refetch()} />
+            ) : null}
             <ul className="flex flex-col gap-2">
               {mine.map((rule) => (
                 <li

@@ -29,3 +29,28 @@ for (const width of [375, 1280]) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+test('signed out, the alert dialog of a pool lets go of the focus before sign-in opens', async ({ page, baseURL }) => {
+  // The sign-in vendor is never reached: only what this app does before it opens is under test.
+  await page.route(
+    (url) => url.origin !== baseURL,
+    (route) => route.abort(),
+  );
+  await page.route('**/v1/**', (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    const { status, body } = runtime.request(pathname + search);
+    return route.fulfill({ status, json: body });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.locator('main a[href*="/pool/"]').first().click();
+  await page
+    .getByRole('button', { name: /^Alerts, / })
+    .first()
+    .press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Alerts' });
+  await expect(dialog).toContainText('Your alerts');
+  await expect(dialog.getByRole('button', { name: /^(Price|Add)/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Sign in' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+});
