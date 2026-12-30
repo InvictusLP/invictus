@@ -1801,7 +1801,9 @@ async fn handback() {
         write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
     }
     windows::refresh(&mut db, 7).await.unwrap();
-    if step == "repaired" {
-        assert_eq!(oracle(&mut db, 1).await, (0, 6));
+    if step.starts_with("repaired") {
+        // The minute whose swaps expired is kept.
+        let expired = i64::from(step == "repaired after expiry");
+        assert_eq!(oracle(&mut db, 1).await, (expired, 6));
     }
 }

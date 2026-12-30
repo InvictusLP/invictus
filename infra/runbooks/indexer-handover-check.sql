@@ -3,6 +3,7 @@
 --   unavailable  the frame states no count, so nothing wrong is shown
 --   pending      the pool still owes a rebuild or a refresh
 --   missing      the pool has swaps and no such frame
+--   expired      the frame reads further back than raw swaps are kept, so it cannot be compared
 --   differs      the frame is wrong
 WITH frames(timeframe,width) AS (
  VALUES ('5m',interval '5 minutes'),('15m',interval '15 minutes'),('30m',interval '30 minutes'),
@@ -76,6 +77,8 @@ WITH frames(timeframe,width) AS (
        div((c.quote*o.base-o.quote*c.base)*1e20,o.quote*c.base)*1e-18
      THEN 'match'
    WHEN f.due THEN 'pending'
+   WHEN f.previous<(SELECT min(range_start) FROM timescaledb_information.chunks
+     WHERE hypertable_schema='market' AND hypertable_name='swaps') THEN 'expired'
    ELSE 'differs' END AS status
  FROM stored f LEFT JOIN sums t USING(pool_id,timeframe)
  LEFT JOIN raw c ON c.pool_id=f.pool_id AND c.as_of=f.as_of AND c.seq=t.closing

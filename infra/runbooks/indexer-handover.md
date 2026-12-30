@@ -49,7 +49,7 @@ Where the chain's head is followed, such a figure can stay `exact` for a day, an
 
    | Result | Do |
    | --- | --- |
-   | Only `match` and `unavailable` | Go on. `unavailable` frames state no count |
+   | Only `match`, `unavailable` and `expired` | Go on. `unavailable` frames state no count. See Limits for `expired` |
    | `pending` | Wait and run it again |
    | `differs` or `missing` | **Hold.** Do not serve. Repeat from step 1 once. If it stays, keep the API out of traffic and find the cause |
    | No rows | **Hold.** The chain number is wrong or the chain has no pools |
@@ -64,6 +64,8 @@ Where the chain's head is followed, such a figure can stay `exact` for a day, an
 
 - Prices are kept three days. A rebuilt minute without its price has its swaps but no volume, and the frame says so. If
   a price expires between the rebuild and the check, the frame `differs` once: repeat from step 1.
+- Raw swaps are kept 30 days. A frame that ends at a trade about that old can read further back than the swaps do. The
+  check calls it `expired` when it cannot be confirmed. The API shows such a frame as `stale`, never as `exact`.
 - The check does not cover TVL, APR or volatility.
 - It values two days of swaps of every pool on the chain. Its time on production data has not been measured.
 - `node apps/indexer/rust/tests/postgres.mjs` runs both scripts on a Postgres of its own, with the real TypeScript writer

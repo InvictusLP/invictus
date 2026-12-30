@@ -629,7 +629,7 @@ async function runbook(url, name) {
   }
 }
 /** Rust, then TypeScript, then Rust again on one database. Each case leaves the newest minute as Rust did not store it. */
-async function handback(name, { undo, at, next }) {
+async function handback(name, { undoFrom, at, next, expire = false }) {
   const t = 1_800_000_030;
   const db = await createTestDatabase(container.url, [Buffer.alloc(20, 1)]);
   const rust = (step) => runRust('handback', db.url, undefined, { HANDBACK: step });
@@ -643,14 +643,19 @@ async function handback(name, { undo, at, next }) {
   try {
     rust('first');
     expected(await frames(), { match: 6 }, 'after the first Rust run');
+    if (expire) await sql`SELECT drop_chunks('market.swaps', to_timestamp(${t - 86_400}))`.execute(db.owner);
     const base = {
       db: db.indexer,
       chainNo: CHAIN_NO,
       directory: new Map([[POOLS[0], { poolId: '1', decimals0: 18, decimals1: 6 }]]),
     };
     let { revision } = await takeCheckpoint(db.indexer, { chainNo: CHAIN_NO, dataset: 'swaps', scope: '' });
-    if (undo) {
-      await rollback({ ...base, expect: revision, to: { block: BigInt(t / 2 - 1), hash: Buffer.alloc(32, 8) } });
+    if (undoFrom !== undefined) {
+      await rollback({
+        ...base,
+        expect: revision,
+        to: { block: BigInt((t + undoFrom) / 2 - 1), hash: Buffer.alloc(32, 8) },
+      });
       revision += 1n;
     }
     const swap = swapAt(POOLS[0], t + at, 60, 1n << 96n, 90000n);
@@ -661,7 +666,7 @@ async function handback(name, { undo, at, next }) {
     if (!(wrong.differs > 0)) throw new Error(`${name} needs no repair: ${JSON.stringify(wrong)}`);
     await runbook(db.url, 'indexer-handover-repair.sql');
     expected(await frames(), { pending: 6 }, 'before the rebuild');
-    rust('repaired');
+    rust(expire ? 'repaired after expiry' : 'repaired');
     expected(await frames(), { match: 6 }, 'after the rebuild');
     console.log('Handover repaired', name, wrong);
   } finally {
@@ -685,9 +690,10 @@ try {
   for (const test of ['quiet', 'rebuild', 'fork', 'shorter', 'compressed', 'handover', 'closing_tvl'])
     await windows(test);
   await windows('observed', [1, 2, 3]);
-  await handback('a second swap at the last counted instant', { undo: false, at: 0, next: false });
-  await handback('a last block replaced by another of the same instant', { undo: true, at: 0, next: true });
-  await handback('a last block replaced by one in the next minute', { undo: true, at: 60, next: true });
+  await handback('a second swap at the last counted instant', { at: 0, next: false });
+  await handback('a last block replaced by another of the same instant', { undoFrom: 0, at: 0, next: true });
+  await handback('a last block replaced by one in the next minute', { undoFrom: 0, at: 60, next: true });
+  await handback('every kept swap replaced by a later one', { undoFrom: -120, at: 60, next: true, expire: true });
   await discovery();
   const stream = await migrated(container.url);
   try {
