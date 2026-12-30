@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   latest: vi.fn(),
   preferences: {} as typeof DEFAULT_PREFERENCES,
   quote: null as unknown,
+  error: null as unknown,
   query: null as unknown,
   button: null as ComponentProps<typeof Button> | null,
 }));
@@ -41,7 +42,7 @@ vi.mock('../hooks/use-token-list', () => ({ useTokenList: () => ({ data: { token
 vi.mock('../hooks/use-swap-quote', () => ({
   useSwapQuote: (_identity: unknown, query: unknown) => {
     state.query = query;
-    return { data: state.quote, latest: state.latest, refreshAt: null };
+    return { data: state.quote, error: state.error, latest: state.latest, refreshAt: null };
   },
 }));
 vi.mock('@/components/ui/button', async (original) => {
@@ -100,6 +101,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.preferences = { ...DEFAULT_PREFERENCES, confirmTransactions: false };
   state.quote = withFee(exactFee('1'));
+  state.error = null;
   state.button = null;
   state.query = null;
 });
@@ -114,7 +116,7 @@ describe('unsendable swap amounts', () => {
     expect(state.query).toBeNull();
     expect(state.button?.children).toContain('Enter an amount');
     expect(state.button?.disabled).toBe(true);
-    expect(html).not.toContain('Asking every route');
+    expect(html).not.toContain('aria-label="Best route"');
     if (amount) expect(html).toContain('<span class="text-neg">Enter an amount</span>');
     else expect(html).not.toContain('<span class="text-neg">Enter an amount</span>');
   });
@@ -190,6 +192,55 @@ describe('USD totals', () => {
     );
     expect(html).toContain('$9,007,199,254,740,992.03');
     expect(html).toContain('<span class="num font-medium text-white">$0.45</span>');
+  });
+});
+
+describe('terms of a quote', () => {
+  const terms = ['Least received', 'Slippage', 'Price impact', 'Swap fee', 'Network fee'];
+
+  it('shows every term of a swap with nothing to open', () => {
+    state.quote = { ...withFee(exactFee('1')), slippagePercent: '0.5', slippageAuto: true };
+    const html = showSwap();
+    for (const term of terms) expect(html).toContain(term);
+    expect(html).toMatch(/0\.5%<span[^>]*> auto</);
+    expect(html).not.toContain('aria-expanded');
+  });
+
+  it('says that a quote failed, on the button too, and offers another try', () => {
+    state.quote = undefined;
+    state.error = new Error('down');
+    const html = showSwap();
+    expect(state.button?.children).toContain('No quote');
+    expect(state.button?.disabled).toBe(true);
+    expect(html).toMatch(/role="alert"/);
+  });
+
+  it('keeps an unmeasured price impact and a missing fee apart from zero in a deposit', () => {
+    const base = { from: deposit.deposit.quote, to: [deposit.deposit.base], routes: 1, savedUsd: exactFee('0') };
+    const quote = {
+      ...deposit,
+      swap: { ...base, route: swap.route, priceImpactPercent: nonExact[3] },
+      fees: { ...deposit.fees, networkUsd: nonExact[3] },
+    } as typeof deposit;
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <QuoteView
+          quote={quote}
+          pending={false}
+          updating={false}
+          paused={false}
+          expired={false}
+          refreshAt={null}
+          error={null}
+          problem={null}
+          onRetry={() => {}}
+          onRefresh={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    for (const term of [...terms, 'Platform fee', 'Cost to open']) expect(html).toContain(term);
+    expect(html.match(/Unavailable: Not read/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain('<span class="num font-medium text-white">—</span>');
   });
 });
 

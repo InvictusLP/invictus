@@ -1,9 +1,10 @@
 'use client';
 
 import type { DepositFund, PoolDetail } from '@invictus/schemas';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, LoaderCircle } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 import { Logo } from '@/components/identity/logo';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
 import { logoSrc } from '@/lib/logos';
@@ -125,7 +126,7 @@ export function TokenBadge({
 export function FieldFoot({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-2 text-meta">
-      <span className="min-w-0 truncate text-fg-dim">{children}</span>
+      <span className="wrap-anywhere min-w-0 text-fg-dim">{children}</span>
       {aside}
     </div>
   );
@@ -221,5 +222,40 @@ export function AmountRow({
         </FieldFoot>
       </div>
     </div>
+  );
+}
+
+export type TradeAction = {
+  label: string;
+  run: () => void;
+  disabled: boolean;
+  /** Work under way: `named` keeps the words beside the ring, `quiet` leaves them to a screen reader. */
+  busy?: 'named' | 'quiet';
+};
+
+/** The foot of the trade panel: why the settings stop it, in full, over the one button. */
+export function TradeFooter({ action, blocked = null }: { action: TradeAction; blocked?: string | null }) {
+  return (
+    <footer className="flex shrink-0 flex-col gap-2 border-line border-t p-4">
+      {blocked ? (
+        <p role="alert" className="text-center text-meta text-neg">
+          {blocked}
+        </p>
+      ) : null}
+      <Button
+        variant="commit"
+        size="full"
+        // A button at work keeps the focus, which a disabled one loses: a review that closes returns to it.
+        disabled={action.disabled && !action.busy}
+        aria-disabled={action.busy ? true : undefined}
+        aria-busy={Boolean(action.busy)}
+        aria-label={action.busy === 'quiet' ? action.label : undefined}
+        className={action.busy ? 'pointer-events-none bg-fill-3 bg-none text-fg-dim shadow-none' : undefined}
+        onClick={action.run}
+      >
+        {action.busy ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
+        {action.busy === 'quiet' ? null : action.label}
+      </Button>
+    </footer>
   );
 }
