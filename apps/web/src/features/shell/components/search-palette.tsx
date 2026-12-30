@@ -49,23 +49,28 @@ const rowId = (pool: Pick<SearchHit, 'identity'>) =>
   [pool.identity.chain, pool.identity.protocol, pool.identity.variant, pool.identity.poolKey.value].join('/');
 
 /** The columns of figures, the same in the heading and in every row, so they stand under each other. */
-const FIGURE = 'num w-20 shrink-0 text-right';
+const FIGURE = 'num w-14 shrink-0 text-right md:w-20';
 // On a narrow screen only the first figure has room.
 const FIGURES = `${FIGURE} hidden md:block`;
 // Wide enough for the price of a small token, such as `$0.0000004012`.
 const PRICE = 'num hidden w-28 shrink-0 text-right md:block';
 // The zap at the end of a row, as in the pool list; it opens to the left to show its amount.
-const ZAP = 'flex w-12 shrink-0 justify-end';
+const ZAP = 'flex w-10 shrink-0 justify-end md:w-12';
 // A large or ultra zap shows its amount at rest, in a column as wide as the pool list's (a setting).
 const ZAP_WIDE = 'flex w-28 shrink-0 justify-end';
+
+// As tall as its labels need. On a phone its parts stand closer, which leaves the pool more room.
+const ROW = 'h-auto min-h-14 py-1.5 max-md:gap-2';
 
 /** The pool cell of a row, display only: the row itself is the control. */
 function Identity({ pool, badges }: { pool: RecentPool | SearchHit; badges?: ReactNode }) {
   const fee = shownValue(pool.feePercent);
   return (
-    <span className="min-w-0 flex-1">
+    <span className="min-w-0 flex-1 [&>div]:flex-nowrap">
       <PoolCell
         plain
+        // Labels that do not fit go under each other and the row grows, so none is cut.
+        wrap
         base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
         quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
         chain={pool.identity.chain}
@@ -248,7 +253,7 @@ export default function SearchPalette({ open, onOpenChange, onGo }: SearchPalett
   };
 
   const heading = (aside: ReactNode) => (
-    <span className="flex items-center gap-3">
+    <span className="flex items-center gap-2 md:gap-3">
       <span className="flex-1">Pool</span>
       {aside}
       <span className={zapSize === 'large' || zapSize === 'ultra' ? ZAP_WIDE : ZAP}>
@@ -290,6 +295,7 @@ export default function SearchPalette({ open, onOpenChange, onGo }: SearchPalett
                   key={rowId(pool)}
                   value={`recent ${rowId(pool)}`}
                   size="row"
+                  className={ROW}
                   onSelect={() => {
                     rememberPoolView(pool);
                     go(poolRoute(pool.identity));
@@ -361,6 +367,7 @@ export default function SearchPalette({ open, onOpenChange, onGo }: SearchPalett
                   go(poolRoute(pool.identity));
                 }}
                 size="row"
+                className={ROW}
                 // The rows of the text before are dimmed while the next answer is on its way.
                 data-stale={stale}
               >

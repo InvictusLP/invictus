@@ -89,3 +89,28 @@ test('choices that could not be read are said once, with one way to ask again', 
   // A count that is not known is left out, never written as zero.
   await expect(drawer).not.toContainText('0 pools');
 });
+
+for (const width of [375, 1280]) {
+  test(`at ${width}px a search cuts no name, badge or version of a pool`, async ({ page }) => {
+    await openDiscover(page, width);
+    await page.keyboard.press('/');
+    const dialog = page.getByRole('dialog');
+    const hit = runtime.market.find((pool) => pool.identity.variant === 'v4' && pool.spacing);
+    await dialog.getByRole('combobox', { name: 'Search' }).fill(hit?.base.address ?? '');
+    await expect(dialog.getByText('Token address').first()).toBeVisible();
+    const cut = await dialog.getByRole('option').evaluateAll((rows) =>
+      rows.flatMap((row) =>
+        [...row.querySelectorAll('bdi, .uppercase')].flatMap((label) => {
+          const { right, bottom } = label.getBoundingClientRect();
+          for (let box = label.parentElement; box && row.contains(box); box = box.parentElement) {
+            const edge = box.getBoundingClientRect();
+            const clips = box === row || getComputedStyle(box).overflowX !== 'visible';
+            if (clips && (right > edge.right + 0.5 || bottom > edge.bottom + 0.5)) return [label.textContent];
+          }
+          return [];
+        }),
+      ),
+    );
+    expect(cut).toEqual([]);
+  });
+}
