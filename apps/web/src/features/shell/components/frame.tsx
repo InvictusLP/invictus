@@ -36,7 +36,6 @@ function MobileShell({
 }) {
   return (
     <div className="mobile-shell relative isolate flex h-dvh flex-col overflow-hidden bg-app">
-      {/* Notices float above the list, clear of the navigation and page controls. */}
       {notice}
       <div className="relative isolate shrink-0">
         {/* Decoration only: faint dots behind the top bar, fading out to the right and before the bar ends. */}
