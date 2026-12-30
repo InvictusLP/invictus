@@ -16,7 +16,6 @@ pub struct Overview {
     active_banners: i64,
 }
 
-/// Read candidate only. Callers must first verify Console transport, allowlist and rate policy.
 pub async fn read_overview(
     client: &mut Client,
     headers: &SessionHeaders,
@@ -36,6 +35,14 @@ pub async fn read_overview(
         tx.rollback().await.map_err(|_| SessionUnavailable)?;
         return Ok(None);
     }
+    let result = counts(&tx).await?;
+    tx.commit().await.map_err(|_| SessionUnavailable)?;
+    Ok(Some(result))
+}
+
+pub(crate) async fn counts(
+    tx: &tokio_postgres::Transaction<'_>,
+) -> Result<Overview, SessionUnavailable> {
     let row = tx
         .query_one(QUERY, &[])
         .await
@@ -59,6 +66,5 @@ pub async fn read_overview(
         active_bans: count("active_bans")?,
         active_banners: count("active_banners")?,
     };
-    tx.commit().await.map_err(|_| SessionUnavailable)?;
-    Ok(Some(result))
+    Ok(result)
 }

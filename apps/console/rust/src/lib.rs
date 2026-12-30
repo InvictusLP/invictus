@@ -1,8 +1,11 @@
-//! Console maintainer session admission. Not mounted on the probe listener.
-//! The eventual Console caller must apply its trusted edge and address/rate checks first.
-
-mod peer;
-pub use peer::{DirectPeerGate, PeerRefusal};
+//! Read-only maintainer console. Sessions are checked on every request.
+mod access;
+mod pages;
+mod reads;
+mod server;
+mod settings;
+pub use access::{AddressGate, AddressRefusal};
+pub use server::{protected_headers, router};
 
 use axum::http::{HeaderMap, header};
 use serde::Serialize;
@@ -88,6 +91,8 @@ impl SessionLimits {
 
 #[derive(Serialize)]
 pub struct Maintainer {
+    #[serde(skip)]
+    id: String,
     name: String,
     login: String,
     role: Role,
@@ -143,6 +148,7 @@ async fn touch_on(
             _ => return Err(SessionUnavailable),
         };
         Ok(Maintainer {
+            id: field("maintainer_id")?,
             name: field("name")?,
             login: field("login")?,
             role,

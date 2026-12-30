@@ -310,6 +310,9 @@ jobs:
       - name: Rust API parity
         if: steps.rust_meta.outputs.has_crates == 'true'
         run: pnpm --filter @invictus/api run test:parity
+      - name: Rust console parity
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        run: pnpm --filter @invictus/console run test:parity
       # The seed, discovery, storage and rollback of the Rust indexer against migrated databases.
       - name: Rust indexer on Postgres
         if: steps.rust_meta.outputs.has_crates == 'true'
