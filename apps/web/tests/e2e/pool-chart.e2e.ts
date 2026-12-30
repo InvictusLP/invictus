@@ -99,12 +99,12 @@ async function openPool(
   width: number,
   candles: (interval: CandleInterval) => Candle[] | null,
   swaps: unknown[] = [swap],
-  { shown = detail, now = NOW, socket = true, candle = missing(open('15m')) as unknown } = {},
+  { shown = detail, now = NOW, socket = true, candle = missing(open('15m')) as unknown, clock = now } = {},
 ) {
   const sockets: WebSocketRoute[] = [];
   const state = { swaps, sockets, online: socket, now, shown: shown as typeof detail | null, reads: 0, candle };
   await page.setViewportSize({ width, height: width < 1024 ? 840 : 920 });
-  await page.clock.install({ time: now * 1000 });
+  await page.clock.install({ time: clock * 1000 });
   await page.route('**/v1/**', (route) => {
     const { pathname, search, searchParams } = new URL(route.request().url());
     if (pathname === poolPath(identity)) {
@@ -182,6 +182,7 @@ test('simulated reconnection keeps the age of the trade, and a rollback replaces
   await expect(trade).toContainText(/5[2-6]s ago/);
   await page.clock.fastForward(120_000);
   await expect(trade).toContainText('2m ago');
+  state.now = NOW + 120;
   await state.sockets.at(-1)?.close();
   await page.clock.runFor(2_000);
   await expect.poll(() => state.sockets.length).toBe(2);
@@ -193,16 +194,16 @@ test('simulated reconnection keeps the age of the trade, and a rollback replaces
     type: 'delta',
     topic: poolTopic(identity),
     revision: 3,
-    asOf: NOW,
+    asOf: state.now,
     swaps: [{ ...swap, id: 'late', time: AT - 60, price: '1' }],
   });
-  send(socket, { ...snapshot([{ ...swap, id: 'other', price: '2' }], NOW, 9), topic: `${poolTopic(identity)}0` });
+  send(socket, { ...snapshot([{ ...swap, id: 'other', price: '2' }], state.now, 9), topic: `${poolTopic(identity)}0` });
   await page.clock.runFor(100);
   await expect(trade).toContainText('1,584.84 USDG/WETH');
-  send(socket, snapshot([{ ...swap, id: 'fork', side: 'buy', time: AT - 60, price: '1583.5' }], NOW, 4));
+  send(socket, snapshot([{ ...swap, id: 'fork', side: 'buy', time: AT - 60, price: '1583.5' }], state.now, 4));
   await expect(trade).toContainText('Buy 1,583.50 USDG/WETH');
   await expect(trade).toContainText('3m ago');
-  send(socket, snapshot([], NOW, 5));
+  send(socket, snapshot([], state.now, 5));
   await expect(trade).toHaveCount(0);
   await expect(page.getByText('History unavailable')).toBeVisible();
 });
@@ -362,7 +363,7 @@ const setHidden = (page: Page, hidden: boolean) =>
   }, hidden);
 
 for (const gap of ['a hidden tab', 'a lost connection']) {
-  test(`simulated reserves after ${gap} are read again, and old until a read succeeds`, async ({ page }) => {
+  test(`simulated reserves after ${gap} are read again, and keep their age until a read succeeds`, async ({ page }) => {
     const shown = fresh(AT);
     const state = await openPool(page, 1280, () => [], [swap], { shown });
     const row = page.getByRole('region', { name: 'Reserves' }).locator('summary').nth(1);
@@ -383,8 +384,7 @@ for (const gap of ['a hidden tab', 'a lost connection']) {
       await expect(status).toHaveText('Connected');
     };
     await expect(row).toContainText('10K');
-    await expect(row).toContainText('$');
-    await expect(row).not.toContainText('ago');
+    await expect(row).toContainText(/5\ds ago/);
 
     await leave();
     await page.clock.fastForward(300_000);
@@ -392,7 +392,6 @@ for (const gap of ['a hidden tab', 'a lost connection']) {
     let reads = state.reads;
     await back(null);
     await expect(row).toContainText('5m ago');
-    await expect(row).not.toContainText('$');
     const tried = state.reads - reads;
     expect(tried).toBeLessThanOrEqual(3);
     await page.clock.runFor(120_000);
@@ -404,8 +403,7 @@ for (const gap of ['a hidden tab', 'a lost connection']) {
     state.now = NOW + 730;
     reads = state.reads;
     await back(fresh(state.now));
-    await expect(row).not.toContainText('ago');
-    await expect(row).toContainText('$');
+    await expect(row).toContainText(/\D\ds ago/);
     expect(state.reads - reads).toBeGreaterThan(0);
   });
 }
@@ -442,3 +440,69 @@ test('simulated rollback whose read fails keeps the retry', async ({ page }) => 
   await expect(page.getByText(/^No trades/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('simulated repeated snapshots do not repeat a failing detail read each time', async ({ page }) => {
+  const state = await openPool(page, 1280, () => [], [swap], { shown: fresh(AT) });
+  state.shown = null;
+  await setHidden(page, true);
+  await setHidden(page, false);
+  const reads = state.reads;
+  for (let second = 0; second < 60; second += 1) {
+    const socket = state.sockets.at(-1);
+    if (!socket) throw new Error('Expected a socket');
+    send(socket, snapshot([swap], NOW + second, 10 + second));
+    await page.clock.runFor(1_000);
+  }
+  expect(state.reads - reads).toBeLessThanOrEqual(12);
+  const row = page.getByRole('region', { name: 'Reserves' }).locator('summary').nth(1);
+  await expect(row).toContainText(/1m ago/);
+  state.shown = fresh(NOW + 60);
+  await page.clock.runFor(60_000);
+  const socket = state.sockets.at(-1);
+  if (!socket) throw new Error('Expected a socket');
+  send(socket, snapshot([swap], NOW + 121, 90));
+  await page.clock.runFor(1_000);
+  await expect(row).toContainText('1m ago');
+});
+
+for (const [name, skew] of [
+  ['fast', 10_800],
+  ['slow', -10_800],
+] as const) {
+  test(`simulated ${name} device clock does not change the age of a reserve once the server has spoken`, async ({
+    page,
+  }) => {
+    await openPool(page, 1280, () => [], [swap], { shown: fresh(AT), clock: NOW + skew });
+    const row = page.getByRole('region', { name: 'Reserves' }).locator('summary').nth(1);
+    await expect(row).toContainText(/5\ds ago/);
+    await expect(lastTrade(page)).toContainText(/5\ds ago/);
+    await page.clock.fastForward(840_000);
+    await expect(row).toContainText('14m ago');
+    await expect(lastTrade(page)).toContainText('14m ago');
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`simulated pool at ${width}px says nothing of market hours, connected or not`, async ({ page }) => {
+    const state = await openPool(page, width, () => []);
+    const market = page.locator('.vela-sl-market');
+    await expect(page.locator('.vela-sl-symbol')).toBeVisible();
+    await expect(market).toBeHidden();
+    state.online = false;
+    await state.sockets.at(-1)?.close();
+    await expect(page.locator('main header').first().getByRole('status')).toHaveText('Offline');
+    await expect(market).toBeHidden();
+  });
+
+  test(`simulated reserves at ${width}px fit their age and worth in the row`, async ({ page }) => {
+    const shown = fresh(NOW);
+    const older = { ...shown, quotePriceUsd: { status: 'exact' as const, value: '1', observedAt: NOW - 7200 } };
+    await openPool(page, width, () => [], [swap], { shown: older });
+    if (width < 1024) await page.getByRole('tab', { name: 'Overview' }).click();
+    await page.clock.fastForward(1_700_000);
+    const row = page.getByRole('region', { name: 'Reserves' }).locator('summary').nth(1);
+    await expect(row).toContainText('28m ago');
+    await expect(row).toContainText(/\$10\.0K.*2h ago/);
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+}

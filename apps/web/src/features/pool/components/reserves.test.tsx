@@ -31,10 +31,10 @@ const detail = {
   reserves: { base: exact('4387650000000000000019'), quote: exact('1276508752148') },
 };
 
-function render(input: PoolDetail, live: PoolLive | null = null, status: LiveStatus = 'live', readAt = Date.now()) {
+function render(input: PoolDetail, live: PoolLive | null = null, status: LiveStatus = 'live') {
   const data = poolDetailSchema.parse(input);
   const client = new QueryClient();
-  client.setQueryData(queryKeys.pool(poolKeyOf(data.pool.identity)), data, { updatedAt: readAt });
+  client.setQueryData(queryKeys.pool(poolKeyOf(data.pool.identity)), data);
   const html = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -128,15 +128,43 @@ describe('pool reserves', () => {
     expect(render({ ...old, asOf: BUILD_EPOCH }).text.match(/2h ago/g)).toHaveLength(2);
   });
 
-  it('dates a reading once exact when the connection is down, and not while it is up', () => {
-    vi.setSystemTime((BUILD_EPOCH + 9000) * 1000);
-    expect(render(detail, null, 'disconnected').text.match(/2h ago/g)).toHaveLength(2);
-    expect(render(detail, null, 'live').text).not.toContain('ago');
-    // A connection that stays up does not carry the reserves: hours after their read they have an age and no worth.
-    const { text, split } = render(detail, null, 'live', BUILD_EPOCH * 1000);
-    expect(text.match(/2h ago/g)).toHaveLength(2);
-    expect(text).not.toMatch(/[$%]/);
-    expect(split).toBeUndefined();
+  it.each(['live', 'disconnected'] as const)(
+    'says the age of an exact reading from its observation while %s',
+    (status) => {
+      // One the server still called exact, whatever its limit is, and one that was minutes old when it was read.
+      for (const [seconds, age] of [
+        [0, '0s ago'],
+        [61, '1m ago'],
+        [1680, '28m ago'],
+        [9000, '2h ago'],
+      ] as const) {
+        vi.setSystemTime((BUILD_EPOCH + seconds) * 1000);
+        const { text } = render(detail, null, status);
+        expect(text.split(age)).toHaveLength(3);
+        expect(text).not.toContain('Stale ·');
+      }
+    },
+  );
+
+  it('leaves the word stale to the server', () => {
+    const base = { ...exact('1'), status: 'stale' as const };
+    const { text } = render({ ...detail, reserves: { ...detail.reserves, base } });
+    expect(text.match(/Stale ·/g)).toHaveLength(1);
+    expect(text.match(/0s ago/g)).toHaveLength(2);
+  });
+
+  it('dates a worth by its older price, and never makes it look newer than the amount', () => {
+    const at = (value: string, age: number) => ({ ...exact(value), observedAt: BUILD_EPOCH - age });
+    const worth = (amountAge: number, priceAge: number) =>
+      render({
+        ...detail,
+        reserves: { base: unavailable('Not measured'), quote: at('1276508752148', amountAge) },
+        quotePriceUsd: at('0.97', priceAge),
+      }).text;
+    expect(worth(60, 7200)).toMatch(/1m ago.*\$1\.2M.*2h ago.*USD ·/s);
+    // A newer price does not freshen the amount: the row keeps the age of the amount alone.
+    expect(worth(7200, 60)).toMatch(/2h ago.*\$1\.2M/s);
+    expect(worth(7200, 60)).not.toMatch(/1m ago|USD ·/);
   });
 
   it('does not fall back to the detail or the chart price when the live USD price is missing', () => {

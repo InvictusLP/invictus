@@ -26,6 +26,7 @@ import { useCopied, useLastTab } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import {
+  formatAge,
   formatApr,
   formatFee,
   formatMoment,
@@ -40,7 +41,7 @@ import { hasValue, isExact, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { useNow } from '../hooks/use-now';
-import { useDetailOld, usePoolStats } from '../hooks/use-pool';
+import { usePoolStats } from '../hooks/use-pool';
 import { poolKeyOf } from '../model/listed';
 import { isStale, type PoolLive } from '../model/live';
 import { invertDecimal } from '../model/prices';
@@ -147,7 +148,7 @@ function priceIssue(price: Measured<string>) {
   return isExact(price) ? 'Invalid USD price' : `USD price ${price.status}`;
 }
 
-function ReserveDetail({ token, amount, price, worth }: ReserveFigures) {
+function ReserveDetail({ token, amount, price, worth, worthAt }: ReserveFigures) {
   if (amount.status === 'unavailable') return amount.reason;
   if (amount.status === 'disputed') {
     return amount.values.map(({ value, source }) => (
@@ -161,16 +162,24 @@ function ReserveDetail({ token, amount, price, worth }: ReserveFigures) {
       <span className="num text-white">
         {amount.value} {token.symbol}
       </span>
-      {amount.status === 'stale' ? <span>Stale · {formatMoment(amount.observedAt)}</span> : null}
+      <span>
+        {amount.status === 'stale' ? 'Stale · ' : null}
+        {formatMoment(amount.observedAt)}
+      </span>
       {amount.status === 'provisional' ? <span>From {amount.source} only</span> : null}
       {worth !== null ? <span className="num">{formatUsdExact(worth)}</span> : null}
+      {worthAt !== null && worthAt < amount.observedAt ? <span>USD · {formatMoment(worthAt)}</span> : null}
       {worth === null && (isExact(amount) || !isExact(price)) ? <span>{priceIssue(price)}</span> : null}
     </>
   );
 }
 
 function Reserve({ reserve, share, asOf }: { reserve: ReserveFigures; share: string | undefined; asOf: number }) {
-  const { token, amount, price, worth } = reserve;
+  const { token, amount, price, worth, worthAt } = reserve;
+  // The detail is not read again while the page stays connected, so a reading always says its age, exact or not. A
+  // stale one says it itself. The worth says its own only when an older price makes it older than the amount beside it.
+  const age = amount.status === 'unavailable' ? null : formatAge(asOf - amount.observedAt);
+  const worthAge = worthAt === null ? null : formatAge(asOf - worthAt);
   const missingWorth = isExact(amount) && price.status === 'stale' ? 'Stale' : '—';
   return (
     <details className="group/reserve mx-3 rounded-control open:bg-fill-1">
@@ -185,6 +194,9 @@ function Reserve({ reserve, share, asOf }: { reserve: ReserveFigures; share: str
               format={amount.status === 'disputed' ? (text) => text : formatTokenAmount}
               asOf={asOf}
             />
+            {age !== null && amount.status !== 'stale' ? (
+              <span className="ml-1.5 text-fg-dim text-meta">{age} ago</span>
+            ) : null}
           </span>
           <span className="flex items-center gap-1 text-fg-dim text-meta">
             <bdi className="truncate">{token.symbol}</bdi>
@@ -193,6 +205,9 @@ function Reserve({ reserve, share, asOf }: { reserve: ReserveFigures; share: str
         </span>
         <span className="num flex max-w-[40%] flex-col items-end wrap-anywhere text-right text-meta">
           <span className="text-fg-soft">{worth === null ? missingWorth : compactWorth(worth)}</span>
+          {worthAt !== null && amount.status !== 'unavailable' && worthAt < amount.observedAt && worthAge !== age ? (
+            <span className="text-fg-dim">{worthAge} ago</span>
+          ) : null}
           <span className="text-fg-dim">{share ?? '—'}</span>
         </span>
       </summary>
@@ -519,21 +534,19 @@ function Overview({ identity, detail, live, status }: Pick<PoolPanelProps, 'iden
   const { pool } = detail;
   const { explorers } = usePreferences();
   const asOf = live?.asOf ?? detail.asOf;
-  const now = useNow(Math.max(asOf, detail.asOf));
+  const now = useNow(identity, live, detail.asOf);
   // While the stream is down, a figure last sent more than a minute ago is shown as stale, with its age.
   const old = status !== 'live' && isStale(asOf, now, 30);
-  // The figures of the detail do not come with the stream: a live connection does not make them current.
-  const unread = useDetailOld(identity) || old;
-  const aged = <T extends PoolDetail['poolPrice']>(value: T, past: boolean) =>
-    past && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
-  const price = live ? aged(live.price, old) : aged(detail.poolPrice, unread);
-  const priceUsd = live ? aged(live.priceUsd, old) : aged(pool.priceUsd, unread);
+  const aged = <T extends PoolDetail['poolPrice']>(value: T) =>
+    old && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
+  const price = aged(live?.price ?? detail.poolPrice);
+  const priceUsd = aged(live?.priceUsd ?? pool.priceUsd);
   const inverse = hasValue(price) ? invertDecimal(price.value) : null;
 
   const chain = chainOf(pool.identity.chain);
   const explorer = chain ? explorerOf(chain.id, explorers[chain.id]) : undefined;
-  const base = reserveOf(pool.base, aged(detail.reserves.base, unread), priceUsd);
-  const quote = reserveOf(pool.quote, aged(detail.reserves.quote, unread), aged(detail.quotePriceUsd, unread));
+  const base = reserveOf(pool.base, detail.reserves.base, priceUsd);
+  const quote = reserveOf(pool.quote, detail.reserves.quote, aged(detail.quotePriceUsd));
   const split = reserveSplit(base.worth, quote.worth);
 
   return (

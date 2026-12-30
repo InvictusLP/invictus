@@ -363,7 +363,7 @@ export function PriceChart({
         const prefs = workspace.active.statusPrefs();
         workspace.active.applyStatusPrefs({
           ...prefs,
-          parts: { logo: false, name: true, market: true, ohlc: true, change: false },
+          parts: { logo: false, name: true, market: false, ohlc: true, change: false },
         });
         scale.current = workspace.chart.addNativeIndicator(RANGE_SCALE, { inputs: scaleInputs([]) });
         setChart(workspace.chart);

@@ -21,6 +21,7 @@ import {
 } from '@/api';
 import { poolKeyOf, poolPath, poolTopic } from '../model/listed';
 import { foldDeltas, fromSnapshot, type PoolLive } from '../model/live';
+import { createReadAgain } from '../model/read-again';
 
 /** The newest candles a chart opens with; older ones are read as it scrolls back (docs/web-api.md). */
 const FIRST_CANDLES = 1000;
@@ -41,21 +42,6 @@ const detailOptions = (identity: PoolPathIdentity) =>
   });
 
 export const usePoolDetail = (identity: PoolPathIdentity) => useQuery(detailOptions(identity));
-
-/** How long after a read its exact figures pass for current: the API's own default for calling one stale. */
-const DETAIL_CURRENT_MS = 900_000;
-
-/**
- * True when the figures of the detail cannot pass for current: they were read too long ago, or the page came back from
- * a gap (`usePoolLive`) and no read has succeeded since. It only watches the read and never starts one.
- */
-export const useDetailOld = (identity: PoolPathIdentity) =>
-  useQuery({
-    ...detailOptions(identity),
-    staleTime: DETAIL_CURRENT_MS,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-  }).isStale;
 
 /** A page of candles of one interval, the newest `FIRST_CANDLES` or those before `before`. */
 export const candlesOf = (
@@ -124,12 +110,12 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
       gap ||= down;
       setStatus(down ? 'disconnected' : 'connecting');
     };
-    // The stream does not carry the detail's figures. After a gap they are read again, once, and are old until then.
+    // The stream does not carry the detail's figures. After a gap they are read again; their own age shows until then.
     const detailKey = queryKeys.pool(poolKey);
-    const readAgain = () => {
-      gap = false;
-      void client.invalidateQueries({ queryKey: detailKey, exact: true });
-    };
+    const again = createReadAgain(async () => {
+      await client.invalidateQueries({ queryKey: detailKey, exact: true });
+      return !client.getQueryState(detailKey)?.isInvalidated;
+    });
     const offStatus = live.onStatus(pending);
     const batch = createFrameBatch<Parameters<typeof foldDeltas>[1][number]>((deltas) =>
       client.setQueryData<PoolLive>(key, (state) => (state ? foldDeltas(state, deltas) : state)),
@@ -141,7 +127,9 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
     };
     const shown = () => {
       visibility();
-      if (!document.hidden) readAgain();
+      if (document.hidden) return;
+      gap = false;
+      again.now();
     };
     visibility();
     document.addEventListener('visibilitychange', shown);
@@ -158,7 +146,8 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
           setStatus('live');
           batch.clear();
           const read = client.getQueryState(detailKey);
-          if (gap || (read?.isInvalidated && read.fetchStatus === 'idle')) readAgain();
+          if (gap || (read?.isInvalidated && read.fetchStatus === 'idle')) again.ask();
+          gap = false;
           client.setQueryData<PoolLive>(key, fromSnapshot(message));
         },
         onDelta: (message) => batch.push(message),
@@ -166,6 +155,7 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
     );
     return () => {
       batch.clear();
+      again.stop();
       off();
       offStatus();
       document.removeEventListener('visibilitychange', shown);

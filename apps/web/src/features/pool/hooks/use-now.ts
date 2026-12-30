@@ -1,14 +1,23 @@
+import type { PoolPathIdentity } from '@invictus/schemas';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { queryKeys } from '@/api';
+import { poolKeyOf } from '../model/listed';
+import type { PoolLive } from '../model/live';
 
 /**
- * The time now in whole seconds, moving on by itself, for the age of a reading. It is the device's clock, held to be no
- * earlier than `known`, the latest time the server gave: an answer's own time stands still while its reading ages.
+ * The time now in whole seconds, moving on by itself, for the age of a reading. The stream says the server's time, so
+ * from there it only counts what passed on the device since: a device clock that is wrong does not change an age.
+ * Before that it is the device's clock, held to be no earlier than `known`, the time of the last answer.
  */
-export function useNow(known = 0) {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+export function useNow(identity: PoolPathIdentity, live: PoolLive | null, known: number) {
+  const client = useQueryClient();
+  const [device, setDevice] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    const timer = window.setInterval(() => setDevice(Math.floor(Date.now() / 1000)), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  return Math.max(now, known);
+  const received = client.getQueryState(queryKeys.poolLive(poolKeyOf(identity)))?.dataUpdatedAt;
+  if (live && received) return live.asOf + Math.max(0, device - Math.floor(received / 1000));
+  return Math.max(device, live?.asOf ?? known);
 }

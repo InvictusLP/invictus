@@ -1,6 +1,6 @@
 'use client';
 
-import type { PoolDetail } from '@invictus/schemas';
+import type { PoolDetail, PoolPathIdentity } from '@invictus/schemas';
 import { cn } from '@/lib/cn';
 import { formatAge, formatPrice, shortAddress } from '@/lib/format';
 import { unitsText } from '@/lib/units';
@@ -10,8 +10,9 @@ import type { PoolLive } from '../model/live';
 type LastTradeProps = {
   /** Opens the full reading upwards, where there is no room under it. */
   up: boolean;
-  /** When the state that holds the trade was sent. */
-  asOf: number;
+  identity: PoolPathIdentity;
+  /** The state that holds the trade. */
+  live: PoolLive;
   trade: PoolLive['swaps'][number];
   pool: Pick<PoolDetail['pool'], 'base' | 'quote'>;
 };
@@ -27,8 +28,8 @@ const amountOf = (units: string, token: { decimals: number; symbol: string }) =>
  * pool's own quote token, and its age by the time of its block. It is a past trade, so nothing in it acts, moves or
  * takes the colours of the market. Focus or a pointer shows it in full.
  */
-export function LastTrade({ up, asOf, trade, pool: { base, quote } }: LastTradeProps) {
-  const now = useNow(asOf);
+export function LastTrade({ up, identity, live, trade, pool: { base, quote } }: LastTradeProps) {
+  const now = useNow(identity, live, live.asOf);
   const unit = `${quote.symbol}/${base.symbol}`;
   const side = trade.side === 'buy' ? 'Buy' : 'Sell';
   const sold = amountOf(trade.base, base);
