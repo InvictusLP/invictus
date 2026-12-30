@@ -1381,3 +1381,185 @@ async fn rebuild() {
     refresh_now(&mut db, &mut owner).await;
     assert_eq!(oracle(&mut db, 1).await, (0, 6));
 }
+
+/// A fork that takes back the newest trade also moves the frames that end at it, past what a rebuild folded.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn fork() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(&mut owner, PRICED).await;
+    let start = 1_800_000_000u64;
+    let to = Block {
+        height: (start - 100) / 2,
+        hash: hash((start - 100) / 2),
+    };
+    // Trades from 60 hours to 11 hours before the one the fork takes back.
+    let mut events = vec![swap(start - 500_000, 1)];
+    events.extend((0..60u32).map(|n| swap(start - 216_000 + u64::from(n) * 3000, n + 2)));
+    let mut cursor = Cursor::take(&mut db, 7).await.unwrap();
+    cursor = write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
+    for head in [false, true] {
+        cursor = write(
+            &mut db,
+            cursor,
+            &one_pool(),
+            "pool",
+            vec![swap(start, 99)],
+            0,
+        )
+        .await;
+        execute(
+            &mut owner,
+            "DELETE FROM network.heads WHERE chain_no=7;
+             DELETE FROM market.swap_minutes;
+             UPDATE market.pool_due SET rebuild_from_at='-infinity',revalue='{}'",
+        )
+        .await;
+        if head {
+            execute(
+                &mut owner,
+                "INSERT INTO network.heads(chain_no,latest_block,safe_block,finalized_block,latest_time,updated_at)
+                 VALUES (7,1,1,1,to_timestamp(1800000000),now())",
+            )
+            .await;
+        }
+        refresh_now(&mut db, &mut owner).await;
+        assert_eq!(oracle(&mut db, 1).await.1, 6, "head {head}, rebuilt");
+        cursor = rollback(&mut db, cursor, to, &one_pool()).await.unwrap().0;
+        refresh_now(&mut db, &mut owner).await;
+        assert_eq!(oracle(&mut db, 1).await.1, 6, "head {head}, forked");
+    }
+}
+
+/// Late prices that hold for a shorter time than the price they replace leave none of its trades behind.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn shorter() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(
+        &mut owner,
+        "SET ROLE NONE;
+         UPDATE asset.tokens SET decimals=CASE token_id WHEN 1 THEN 18 ELSE 6 END WHERE chain_no=7;
+         INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool)
+         VALUES (1,to_timestamp(1799000000),to_timestamp(1809000000),2200,'routes',NULL),
+                (2,to_timestamp(1799999900),to_timestamp(1800003600),5,'routes',NULL)",
+    )
+    .await;
+    // The first trade only starts the coverage, before anything a frame reads.
+    let mut trades = vec![swap(1_800_000_000 - 180_000, 99)];
+    trades.extend((0..30u32).map(|n| swap(1_800_000_000 + u64::from(n) * 60, n + 1)));
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    write(&mut db, cursor, &one_pool(), "pool", trades, 0).await;
+    refresh_now(&mut db, &mut owner).await;
+    assert_eq!(oracle(&mut db, 1).await, (0, 6));
+    // Both stored before either is paged, then two more, paged newest first.
+    for (late, page) in [
+        (
+            "INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source) VALUES
+             (2,to_timestamp(1800000100),to_timestamp(1800000160),7,'routes'),
+             (2,to_timestamp(1800000400),to_timestamp(1800000460),8,'routes')",
+            "UPDATE asset.usd_observations SET after_pool=NULL WHERE after_pool IS NOT NULL",
+        ),
+        (
+            "INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source) VALUES
+             (2,to_timestamp(1799999950),to_timestamp(1799999960),9,'routes'),
+             (2,to_timestamp(1799999990),to_timestamp(1800000090),6,'routes')",
+            "UPDATE asset.usd_observations SET after_pool=NULL WHERE observed_at=to_timestamp(1799999990);
+             UPDATE asset.usd_observations SET after_pool=NULL WHERE after_pool IS NOT NULL",
+        ),
+    ] {
+        execute(&mut owner, late).await;
+        execute(&mut owner, page).await;
+        refresh_now(&mut db, &mut owner).await;
+        assert_eq!(oracle(&mut db, 1).await, (0, 6), "{late}");
+    }
+}
+
+/// Days the policy has compressed still take late prices and forks, for more busy pools than one statement may unpack
+/// by default.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn compressed() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(&mut owner, PRICED).await;
+    let start = 1_800_000_000u64;
+    let mut events = vec![swap(start - 600_000, 1)];
+    events.extend((0..40u32).map(|n| swap(start - 400_000 + u64::from(n) * 600, n + 2)));
+    events.push(swap(start, 99));
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    let cursor = write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
+    // 150 busy pools share the old day; each has one trade in the minute that is priced again.
+    execute(
+        &mut owner,
+        "INSERT INTO market.pools(chain_no,variant_id,family,pool_model,deployment_id,pool_ref,pair_id,
+           token0_id,token1_id,fee_kind,fee_ppb,tick_spacing)
+         SELECT chain_no,variant_id,family,pool_model,deployment_id,decode(lpad(to_hex(n),40,'0'),'hex'),
+           pair_id,token0_id,token1_id,fee_kind,fee_ppb,tick_spacing
+         FROM market.pools CROSS JOIN generate_series(1,150) n WHERE pool_id=1;
+         INSERT INTO market.swaps SELECT (jsonb_populate_record(s,jsonb_build_object('pool_id',p.pool_id,
+           'tx_hash','\\x'||lpad(to_hex(1000000+p.pool_id),64,'0')))).*
+         FROM market.swaps s CROSS JOIN market.pools p
+         WHERE s.pool_id=1 AND p.pool_id>1 AND s.block_time=to_timestamp(1799600000);
+         INSERT INTO market.swap_minutes SELECT p.pool_id,t,t+interval '20 seconds',t+interval '20 seconds',block_number,
+           swaps,buys,missing_volume,missing_fees,volume_usd,fees_usd,first_quote,first_base,last_quote,last_base
+         FROM market.swap_minutes m CROSS JOIN market.pools p
+         CROSS JOIN generate_series('2027-01-10 00:00Z'::timestamptz,'2027-01-10 23:59Z',interval '1 minute') t
+         WHERE m.pool_id=1 AND p.pool_id>1 AND m.first_at=to_timestamp(1799600000);
+         INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool)
+         VALUES (2,to_timestamp(1799600030),to_timestamp(1809000000),0.999,'routes',NULL);
+         UPDATE market.pool_due SET rebuild_from_at=NULL,revalue='{}';
+         SELECT compress_chunk(c) FROM show_chunks('market.swaps',older_than=>to_timestamp(1800000000)-interval '2 days') c;
+         SELECT compress_chunk(c) FROM show_chunks('market.swap_minutes',older_than=>to_timestamp(1800000000)-interval '2 days') c",
+    )
+    .await;
+    refresh_now(&mut db, &mut owner).await;
+    execute(
+        &mut owner,
+        "INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source)
+         VALUES (2,to_timestamp(1799600000),to_timestamp(1799600030),7,'routes');
+         UPDATE asset.usd_observations SET after_pool=NULL WHERE after_pool IS NOT NULL",
+    )
+    .await;
+    refresh_now(&mut db, &mut owner).await;
+    assert_eq!(oracle(&mut db, 1).await, (0, 6), "late price");
+    let stale: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM market.swap_minutes m WHERE starts_at=date_trunc('minute',to_timestamp(1799600000))
+         AND volume_usd<>(SELECT volume_usd FROM market.swap_minutes WHERE pool_id=1 AND starts_at=m.starts_at)",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(stale, 0);
+
+    // First only the newest, uncompressed trade is taken back, then half of the compressed day.
+    let mut directory = one_pool();
+    let scale = directory["pool"].scale;
+    let others: Vec<i64> = sqlx::query_scalar("SELECT pool_id FROM market.pools WHERE pool_id>1")
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+    directory.extend(
+        others
+            .into_iter()
+            .map(|id| (id.to_string(), Pool { id, scale })),
+    );
+    let mut cursor = cursor;
+    for time in [start - 100, start - 400_000 + 20 * 600] {
+        let to = Block {
+            height: time / 2,
+            hash: hash(time / 2),
+        };
+        cursor = rollback(&mut db, cursor, to, &directory).await.unwrap().0;
+        refresh_now(&mut db, &mut owner).await;
+        assert_eq!(oracle(&mut db, 1).await, (0, 6), "fork to {time}");
+    }
+}

@@ -9,6 +9,8 @@ SELECT q.pool_id,extract(epoch FROM k.starts_at)::bigint,k.rebuilding
 FROM owed q CROSS JOIN LATERAL (
  SELECT m.starts_at,false AS rebuilding FROM market.swap_minutes m
  WHERE m.pool_id=q.pool_id AND q.revalue && tstzrange(m.first_at,m.last_at,'[]')
+   AND m.starts_at>coalesce(lower(q.revalue),'-infinity')-interval '1 minute'
+   AND m.starts_at<coalesce(upper(q.revalue),'infinity')
    AND (q.rebuild_from_at IS NULL OR m.starts_at<q.rebuild_from_at)
  UNION ALL
  SELECT t.starts_at,true FROM (

@@ -292,6 +292,14 @@ describe('migrations', () => {
       { name: 'market.swap_minutes', drop_after: '35 days' },
       { name: 'market.swaps', drop_after: '30 days' },
     ]);
+    const compression = await pool.query<{ name: string; after: string }>(
+      `SELECT hypertable_schema || '.' || hypertable_name AS name, config ->> 'compress_after' AS after
+       FROM timescaledb_information.jobs WHERE proc_name = 'policy_compression' AND hypertable_name LIKE 'swap%' ORDER BY 1`,
+    );
+    expect(compression.rows).toEqual([
+      { name: 'market.swap_minutes', after: '2 days' },
+      { name: 'market.swaps', after: '2 days' },
+    ]);
   });
 
   it(
@@ -616,11 +624,13 @@ describe('migrations', () => {
           "INSERT INTO asset.prices (token_id, price_usd, state, observed_at) VALUES (4, 1, 'exact', now())",
         );
         const up = migrator.migrateToLatest();
-        const waiting = "SELECT pid FROM pg_locks WHERE relation = 'asset.prices'::regclass AND NOT granted";
-        await expect.poll(async () => (await pool.query(waiting)).rowCount, { timeout: 9000 }).toBe(1);
-        const held = await pool.query(`SELECT DISTINCT l.mode FROM pg_locks l JOIN (${waiting}) m USING (pid)
-          WHERE l.granted AND l.relation IN ('asset.prices'::regclass, 'asset.tokens'::regclass)`);
-        expect(held.rows).toEqual([{ mode: 'AccessShareLock' }]);
+        // The migration lets go of everything between two tries, so look only while it waits.
+        const held = `SELECT DISTINCT l.mode FROM pg_locks l WHERE l.granted
+          AND l.relation IN ('asset.prices'::regclass, 'asset.tokens'::regclass)
+          AND pid IN (SELECT pid FROM pg_locks WHERE NOT granted AND relation IS NOT NULL)`;
+        await expect
+          .poll(async () => (await pool.query(held)).rows, { timeout: 9000, interval: 10 })
+          .toEqual([{ mode: 'AccessShareLock' }]);
         await reader.query("SET lock_timeout = '1s'");
         expect((await reader.query('SELECT state FROM asset.prices WHERE token_id = 1')).rows).toEqual([
           { state: 'exact' },
@@ -634,6 +644,38 @@ describe('migrations', () => {
       } finally {
         writer.release(true);
         reader.release(true);
+        await sessions.end();
+      }
+    },
+    SLOW,
+  );
+
+  it.each([
+    ['market.pool_due', 'asset.prices'],
+    ['asset.prices', 'market.pool_due'],
+    ['asset.tokens', 'asset.prices'],
+  ])(
+    'waits for a writer that locks %s before %s, both up and down',
+    async (first, second) => {
+      const sessions = new pg.Pool({ connectionString: url, max: 1 });
+      const writer = await sessions.connect();
+      try {
+        expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
+        for (const run of [() => migrator.migrateToLatest(), () => migrator.migrateDown()]) {
+          await writer.query('BEGIN');
+          await writer.query(`LOCK TABLE ${first} IN ROW EXCLUSIVE MODE`);
+          const done = run();
+          const blocked = 'SELECT 1 FROM pg_locks WHERE NOT granted AND relation = $1::regclass';
+          await expect
+            .poll(async () => (await pool.query(blocked, [first])).rowCount, { timeout: 9000, interval: 10 })
+            .toBe(1);
+          await writer.query(`LOCK TABLE ${second} IN ROW EXCLUSIVE MODE`);
+          await writer.query('COMMIT');
+          expect((await done).error).toBeUndefined();
+        }
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      } finally {
+        writer.release(true);
         await sessions.end();
       }
     },

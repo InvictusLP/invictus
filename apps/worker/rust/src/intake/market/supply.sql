@@ -4,10 +4,10 @@ WITH sampled AS (
    valid_until=now()+$4::int*interval '1 second',next_at=now()+$3::int*interval '1 second'
  FROM jsonb_to_recordset($1::jsonb) j(id bigint,revision bigint,amount numeric,method text)
  WHERE q.token_id=j.id AND q.revision=j.revision AND (q.block_number IS NULL OR q.block_number<=$2)
- RETURNING q.token_id,q.observed_at,q.block_number,j.amount,j.method
+ RETURNING q.token_id,q.observed_at,q.valid_until,q.block_number,j.amount,j.method
 ), snapshots AS (
- INSERT INTO asset.supply_snapshots(token_id,observed_at,block_number,total_supply,method)
- SELECT token_id,observed_at,block_number,amount,method FROM sampled
+ INSERT INTO asset.supply_snapshots(token_id,observed_at,valid_until,block_number,total_supply,method)
+ SELECT token_id,observed_at,valid_until,block_number,amount,method FROM sampled
 )
 UPDATE asset.prices p SET total_supply=s.amount,supply_source=s.method,
   review_id=NULL,circulating_supply=NULL

@@ -2,6 +2,26 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
+// The indexer and the worker lock pool_due before prices in one transaction and after them in another, so no order is
+// safe. Take every table in use at once, and let go of all of them when one is busy.
+const LOCK = `
+DO $$
+BEGIN
+  FOR attempt IN 1..100 LOOP
+    BEGIN
+      PERFORM set_config('lock_timeout','100ms',true);
+      LOCK TABLE market.pool_due,asset.usd_observations IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE asset.prices,asset.tokens,market.pairs IN SHARE ROW EXCLUSIVE MODE;
+      PERFORM set_config('lock_timeout','10s',true);
+      RETURN;
+    EXCEPTION WHEN lock_not_available THEN
+      PERFORM pg_sleep(0.1);
+    END;
+  END LOOP;
+  RAISE lock_not_available USING MESSAGE='the market tables stayed busy';
+END $$;
+`;
+
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -61,11 +81,13 @@ SELECT create_hypertable('market.swap_minutes',by_range('starts_at',interval '1 
   create_default_indexes => false);
 ALTER TABLE market.swap_minutes SET (timescaledb.compress,timescaledb.compress_segmentby='pool_id',
   timescaledb.compress_orderby='starts_at DESC');
+SELECT add_compression_policy('market.swap_minutes',interval '2 days');
 SELECT add_retention_policy('market.swap_minutes',interval '35 days');
 GRANT SELECT,INSERT,UPDATE,DELETE ON market.swap_minutes TO indexer;
 
 -- From here on locks are held until the commit, so only the key check and the catch-up below read a whole table.
--- Replacing the trigger in place holds back writers of prices, never their readers.
+-- Writers of prices and tokens wait, their readers do not.
+${LOCK}
 CREATE OR REPLACE TRIGGER market_dirty AFTER INSERT OR UPDATE OF price_usd,state,reason,routes,observed_at ON asset.prices
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
 ALTER TABLE asset.supply_due ADD FOREIGN KEY (token_id) REFERENCES asset.tokens;
@@ -94,11 +116,13 @@ CREATE FUNCTION market.quote_page() RETURNS trigger LANGUAGE plpgsql SECURITY DE
   SET search_path=pg_catalog,pg_temp AS $$
 DECLARE until_at timestamptz;
 BEGIN
+  -- Any earlier price, not only the one just before, can have valued the trades from here on: the one before can be as
+  -- new as this one, and hold for a shorter time.
   SELECT least(
     (SELECT observed_at FROM asset.usd_observations WHERE token_id=NEW.token_id
        AND observed_at>NEW.observed_at ORDER BY observed_at LIMIT 1),
-    greatest(NEW.valid_until,NEW.previous_until,(SELECT valid_until FROM asset.usd_observations WHERE token_id=NEW.token_id
-       AND observed_at<NEW.observed_at ORDER BY observed_at DESC LIMIT 1)))
+    greatest(NEW.valid_until,NEW.previous_until,(SELECT max(greatest(valid_until,previous_until))
+       FROM asset.usd_observations WHERE token_id=NEW.token_id AND observed_at<NEW.observed_at)))
   INTO until_at;
   UPDATE market.pool_due SET price_at=now(),window_at=now(),
     revalue=(revalue+tstzmultirange(tstzrange(NEW.observed_at,until_at,'[)')))
@@ -142,6 +166,9 @@ CREATE TRIGGER revise_units AFTER UPDATE OF decimals,equivalent_id ON asset.toke
   EXECUTE FUNCTION market.revise_units();
 CREATE TRIGGER revise_units AFTER UPDATE OF quote_token_id ON market.pairs FOR EACH ROW
   WHEN (NEW.quote_token_id IS DISTINCT FROM OLD.quote_token_id) EXECUTE FUNCTION market.revise_units();
+
+-- How long a sample speaks for the supply, as the worker that took it decided.
+ALTER TABLE asset.supply_snapshots ADD COLUMN valid_until timestamptz;
 `,
   );
 }
@@ -150,6 +177,8 @@ async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
+${LOCK}
+ALTER TABLE asset.supply_snapshots DROP COLUMN valid_until;
 DROP TRIGGER revise_units ON asset.tokens;
 DROP TRIGGER revise_units ON market.pairs;
 DROP FUNCTION market.revise_units();

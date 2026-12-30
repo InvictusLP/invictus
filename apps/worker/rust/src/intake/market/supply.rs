@@ -213,7 +213,8 @@ pub(super) async fn check_card(queue: &Intake) {
     let verified:bool=sqlx::query_scalar("SELECT fdv_usd=12345678.901234 AND market_cap_usd IS NULL
         AND circulating_pct IS NULL AND gaps?'market_cap_usd'
         AND EXISTS (SELECT FROM asset.supply_snapshots WHERE token_id=3 AND total_supply=12345678901234
-            AND block_number=91 AND circulating IS NULL)
+            AND block_number=91 AND circulating IS NULL
+            AND (observed_at,valid_until)=(SELECT observed_at,valid_until FROM asset.supply_due WHERE token_id=3))
         FROM market.pool_cards WHERE pool_id=5").fetch_one(&queue.pool).await.unwrap();
     assert!(verified);
 }

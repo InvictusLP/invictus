@@ -625,8 +625,7 @@ async function rollup() {
 }
 try {
   await rollup();
-  await windows('quiet');
-  await windows('rebuild');
+  for (const test of ['quiet', 'rebuild', 'fork', 'shorter', 'compressed']) await windows(test);
   await discovery();
   const stream = await migrated(container.url);
   try {

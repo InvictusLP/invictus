@@ -53,8 +53,8 @@ const READ: &str = "
        qp.price_usd::text AS quote_price, qp.state AS quote_price_state, qp.reason AS quote_price_reason,
        extract(epoch FROM qp.observed_at)::bigint AS quote_price_at,
        bp.total_supply::text AS total_supply, bp.circulating_supply::text AS circulating_supply,
-       (SELECT extract(epoch FROM n.observed_at)::bigint FROM asset.supply_snapshots n
-         WHERE n.token_id = c.base_token_id ORDER BY n.observed_at DESC LIMIT 1) AS supply_at,
+       extract(epoch FROM n.observed_at)::bigint AS supply_at,
+       floor(extract(epoch FROM n.valid_until))::bigint AS supply_until,
        lk.source AS locked_source, lk.locked_liquidity_pct::text AS locked_pct,
        extract(epoch FROM coalesce(lk.observed_at,
          CASE WHEN NOT (lk.findings @> '{\"transient\": true}') THEN lk.checked_at END))::bigint AS locked_at,
@@ -68,6 +68,8 @@ JOIN market.pairs pa ON pa.pair_id = p.pair_id
 LEFT JOIN market.pool_state ps ON ps.pool_id = c.pool_id
 LEFT JOIN asset.prices qp ON qp.token_id = c.quote_token_id
 LEFT JOIN asset.prices bp ON bp.token_id = c.base_token_id
+LEFT JOIN LATERAL (SELECT observed_at, valid_until FROM asset.supply_snapshots
+  WHERE token_id = c.base_token_id ORDER BY observed_at DESC LIMIT 1) n ON true
 LEFT JOIN market.pool_risks lk ON lk.pool_id = c.pool_id
 WHERE c.pool_id = $1::bigint";
 const READ_SIBLINGS: &str = "
@@ -98,6 +100,7 @@ struct Row {
     total_supply: Option<String>,
     circulating_supply: Option<String>,
     supply_at: Option<i64>,
+    supply_until: Option<i64>,
     locked_source: Option<String>,
     locked_pct: Option<String>,
     locked_at: Option<i64>,
@@ -256,8 +259,16 @@ fn page(
         let reason = "the pool state is not stored yet";
         held(value.as_deref(), row.spot.state_at, reason, fresh)
     };
-    let supply =
-        |value: &Option<String>, reason| held(value.as_deref(), row.supply_at, reason, fresh);
+    // Supply is sampled on its own slow schedule, so its sample says how long it holds, as it does for the FDV.
+    let sampled = Freshness::new(now, u64::MAX)?;
+    let expired = row.supply_until.is_none_or(|until| until <= now);
+    let supply = |value: &Option<String>, reason| match (value, row.supply_at) {
+        (Some(value), Some(at)) => {
+            ratio::units(value)?;
+            sampled.seen(value.clone(), at, expired)
+        }
+        _ => unavailable(reason),
+    };
     // The circulating supply waits for the review of the token's exclusions, as the card's figures do.
     let circulating = if row.card.is_reviewed() {
         &row.circulating_supply

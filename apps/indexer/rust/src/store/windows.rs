@@ -104,11 +104,21 @@ fn derive(rows: &[PgRow], output: &mut Vec<Value>) -> Result<Option<i64>> {
         .and_then(|(end, start)| next_boundary(end, start, spans.iter().map(|s| s.ms))))
 }
 
+/// Lets this transaction change minutes of any number of pools in compressed days. The default limit counts every row
+/// of each touched segment, and one page of busy pools exceeds it.
+pub(super) async fn unpack(db: &mut PgConnection) -> Result<()> {
+    sqlx::query("SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction=0")
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 pub(super) async fn replace_minutes(
     db: &mut PgConnection,
     ids: &[i64],
     seconds: &[i64],
 ) -> Result<()> {
+    unpack(db).await?;
     sqlx::query(include_str!("minutes.sql"))
         .bind(ids)
         .bind(seconds)
