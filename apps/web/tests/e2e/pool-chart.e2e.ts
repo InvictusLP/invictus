@@ -66,7 +66,18 @@ const quiet = (interval: CandleInterval): Candle[] => {
     missing(time),
   ];
 };
-const snapshot = (swaps: unknown[], asOf = NOW, revision = 1) => ({
+const bar = (close = PRICE) => ({
+  time: open('15m'),
+  kind: 'traded',
+  coverage: 'partial',
+  basis: 'swap',
+  open: '1584',
+  high: '1586',
+  low: '1583',
+  close,
+  volumeUsd: none('no USD value stored for this bucket'),
+});
+const snapshot = (swaps: unknown[], asOf = NOW, revision = 1, candle: unknown = missing(open('15m'))) => ({
   type: 'snapshot',
   topic: poolTopic(identity),
   revision,
@@ -75,7 +86,7 @@ const snapshot = (swaps: unknown[], asOf = NOW, revision = 1) => ({
     price: poolPrice,
     priceUsd: none('no USD price'),
     interval: '15m',
-    candle: missing(open('15m')),
+    candle,
     swaps,
     liquidityRevision: 149750402,
   },
@@ -88,15 +99,18 @@ async function openPool(
   width: number,
   candles: (interval: CandleInterval) => Candle[] | null,
   swaps: unknown[] = [swap],
-  { shown = detail, now = NOW, socket = true } = {},
+  { shown = detail, now = NOW, socket = true, candle = missing(open('15m')) as unknown } = {},
 ) {
   const sockets: WebSocketRoute[] = [];
-  const state = { swaps, sockets, online: socket };
+  const state = { swaps, sockets, online: socket, now, shown: shown as typeof detail | null, reads: 0, candle };
   await page.setViewportSize({ width, height: width < 1024 ? 840 : 920 });
   await page.clock.install({ time: now * 1000 });
   await page.route('**/v1/**', (route) => {
     const { pathname, search, searchParams } = new URL(route.request().url());
-    if (pathname === poolPath(identity)) return route.fulfill({ json: shown });
+    if (pathname === poolPath(identity)) {
+      state.reads += 1;
+      return state.shown ? route.fulfill({ json: state.shown }) : route.abort();
+    }
     if (pathname === `${poolPath(identity)}/candles`) {
       const interval = searchParams.get('interval') as CandleInterval;
       const items = candles(interval);
@@ -118,7 +132,7 @@ async function openPool(
     if (!state.online) return void ws.close();
     ws.onMessage((frame) => {
       const { type } = JSON.parse(String(frame));
-      if (type !== 'unsubscribe') send(ws, snapshot(state.swaps, now, sockets.length));
+      if (type !== 'unsubscribe') send(ws, snapshot(state.swaps, state.now, sockets.length, state.candle));
     });
     send(ws, { type: 'hello' });
   });
@@ -221,28 +235,19 @@ for (const width of [375, 1280]) {
   });
 }
 
-test('simulated first bar replaces the readout and keeps what was typed', async ({ page }) => {
+test('simulated first bar replaces the readout, not the word on its history, and keeps what was typed', async ({
+  page,
+}) => {
   const state = await openPool(page, 1280, () => []);
   const amount = page.getByRole('region', { name: 'Trade' }).getByRole('textbox').first();
   await amount.fill('12.5');
   const trade = lastTrade(page);
   await expect(trade).toBeVisible();
-  const candle = {
-    time: open('15m'),
-    kind: 'traded',
-    coverage: 'partial',
-    basis: 'swap',
-    open: '1584',
-    high: '1586',
-    low: '1583',
-    close: PRICE,
-    volumeUsd: none('no USD value stored for this bucket'),
-  };
   const socket = state.sockets.at(-1);
   if (!socket) throw new Error('Expected a socket');
-  send(socket, { type: 'delta', topic: poolTopic(identity), revision: 2, asOf: NOW + 1, candle });
+  send(socket, { type: 'delta', topic: poolTopic(identity), revision: 2, asOf: NOW + 1, candle: bar() });
   await expect(trade).toHaveCount(0);
-  await expect(page.getByText('History unavailable')).toHaveCount(0);
+  await expect(page.getByText('History unavailable')).toBeInViewport({ ratio: 1 });
   await expect(amount).toHaveValue('12.5');
 });
 
@@ -285,3 +290,155 @@ for (const width of [375, 1280]) {
     await expect(reserves.getByText('Stale · 2026-12-30 11:41 UTC')).toHaveCount(2);
   });
 }
+
+for (const first of ['the snapshot', 'a delta']) {
+  test(`simulated bar in ${first} keeps the retry of a failed history`, async ({ page }) => {
+    const state = await openPool(page, 1280, () => null, [swap], first === 'a delta' ? {} : { candle: bar() });
+    await page.clock.runFor(5_000);
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible();
+    const socket = state.sockets.at(-1);
+    if (!socket) throw new Error('Expected a socket');
+    send(socket, { type: 'delta', topic: poolTopic(identity), revision: 2, asOf: NOW + 1, candle: bar('1585') });
+    await page.clock.runFor(1_000);
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await expect(lastTrade(page)).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test('simulated bar on a covered quiet range ends the claim', async ({ page }) => {
+  const state = await openPool(page, 1280, quiet, []);
+  await expect(page.getByText(/^No trades/)).toBeVisible();
+  const socket = state.sockets.at(-1);
+  if (!socket) throw new Error('Expected a socket');
+  send(socket, { type: 'delta', topic: poolTopic(identity), revision: 2, asOf: NOW + 1, candle: bar() });
+  await expect(page.getByText(/^No trades/)).toHaveCount(0);
+  await expect(page.getByText('History unavailable')).toHaveCount(0);
+});
+
+test('simulated rollback of the only trade takes its bar off the chart', async ({ page }) => {
+  let reads = 0;
+  const state = await openPool(
+    page,
+    1280,
+    () => {
+      reads += 1;
+      return quiet('15m');
+    },
+    [],
+  );
+  await expect(page.getByText(/^No trades/)).toBeVisible();
+  const chart = page.getByRole('region', { name: 'Chart' });
+  const close = chart.getByText(/1,?700/).first();
+  const socket = state.sockets.at(-1);
+  if (!socket) throw new Error('Expected a socket');
+  const traded = { ...bar('1700'), high: '1700' };
+  send(socket, { type: 'delta', topic: poolTopic(identity), revision: 2, asOf: NOW + 1, candle: traded });
+  await expect(close).toBeVisible();
+  const before = reads;
+  send(socket, snapshot([], NOW + 2, 3));
+  await expect(page.getByText(/^No trades/)).toBeVisible();
+  await expect(close).toBeHidden();
+  await page.clock.runFor(10_000);
+  expect(reads).toBe(before + 1);
+});
+
+const fresh = (asOf: number) => {
+  const now = (value: string) => ({ status: 'exact', value, observedAt: asOf });
+  return poolDetailSchema.parse({
+    ...detail,
+    asOf,
+    poolPrice: now('1600'),
+    quotePriceUsd: now('1'),
+    pool: { ...detail.pool, priceUsd: now('1600') },
+    reserves: { base: now('9999000000000000000000'), quote: now('9999000000') },
+  });
+};
+const setHidden = (page: Page, hidden: boolean) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { value, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { value: value ? 'hidden' : 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  }, hidden);
+
+for (const gap of ['a hidden tab', 'a lost connection']) {
+  test(`simulated reserves after ${gap} are read again, and old until a read succeeds`, async ({ page }) => {
+    const shown = fresh(AT);
+    const state = await openPool(page, 1280, () => [], [swap], { shown });
+    const row = page.getByRole('region', { name: 'Reserves' }).locator('summary').nth(1);
+    const status = page.locator('main header').first().getByRole('status');
+    const leave = async () => {
+      if (gap === 'a hidden tab') return setHidden(page, true);
+      state.online = false;
+      state.shown = null;
+      await state.sockets.at(-1)?.close();
+      await expect(status).toHaveText('Offline');
+    };
+    const back = async (answer: typeof detail | null) => {
+      state.shown = answer;
+      state.online = true;
+      if (gap === 'a hidden tab') await setHidden(page, false);
+      else await page.getByRole('button', { name: 'Reconnect' }).click();
+      await page.clock.runFor(5_000);
+      await expect(status).toHaveText('Connected');
+    };
+    await expect(row).toContainText('10K');
+    await expect(row).toContainText('$');
+    await expect(row).not.toContainText('ago');
+
+    await leave();
+    await page.clock.fastForward(300_000);
+    state.now = NOW + 300;
+    let reads = state.reads;
+    await back(null);
+    await expect(row).toContainText('5m ago');
+    await expect(row).not.toContainText('$');
+    const tried = state.reads - reads;
+    expect(tried).toBeLessThanOrEqual(3);
+    await page.clock.runFor(120_000);
+    expect(state.reads - reads).toBe(tried);
+    await expect(row).toContainText('7m ago');
+
+    await leave();
+    await page.clock.fastForward(300_000);
+    state.now = NOW + 730;
+    reads = state.reads;
+    await back(fresh(state.now));
+    await expect(row).not.toContainText('ago');
+    await expect(row).toContainText('$');
+    expect(state.reads - reads).toBeGreaterThan(0);
+  });
+}
+
+for (const width of [375, 1024, 1280]) {
+  test(`simulated failed chart at ${width}px fits the exact trade on focus`, async ({ page }) => {
+    await openPool(page, width, () => null);
+    await page.clock.runFor(5_000);
+    const trade = lastTrade(page);
+    await page.keyboard.press('Tab');
+    await trade.focus();
+    for (const text of [`Sell ${PRICE} USDG/WETH`, '2026-12-30 11:41:33 UTC', '0x6c0a…ede8'])
+      await expect(trade.getByText(text)).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test('simulated rollback whose read fails keeps the retry', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  let failed = false;
+  const state = await openPool(page, 1280, (interval) => (failed ? null : quiet(interval)), []);
+  await expect(page.getByText(/^No trades/)).toBeVisible();
+  const socket = state.sockets.at(-1);
+  if (!socket) throw new Error('Expected a socket');
+  send(socket, { type: 'delta', topic: poolTopic(identity), revision: 2, asOf: NOW + 1, candle: bar() });
+  await expect(page.getByText(/^No trades/)).toHaveCount(0);
+  failed = true;
+  send(socket, snapshot([], NOW + 2, 3));
+  await page.clock.runFor(5_000);
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  failed = false;
+  await retry.click();
+  await expect(page.getByText(/^No trades/)).toBeVisible();
+  expect(errors).toEqual([]);
+});

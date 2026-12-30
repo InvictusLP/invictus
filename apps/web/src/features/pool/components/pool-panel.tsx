@@ -40,7 +40,7 @@ import { hasValue, isExact, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { useNow } from '../hooks/use-now';
-import { usePoolStats } from '../hooks/use-pool';
+import { useDetailOld, usePoolStats } from '../hooks/use-pool';
 import { poolKeyOf } from '../model/listed';
 import { isStale, type PoolLive } from '../model/live';
 import { invertDecimal } from '../model/prices';
@@ -496,7 +496,7 @@ export function PoolSection({
   section,
 }: Pick<PoolPanelProps, 'identity' | 'detail' | 'live' | 'status'> & { section: Tab }) {
   return section === 'overview' ? (
-    <Overview detail={detail} live={live} status={status} />
+    <Overview identity={identity} detail={detail} live={live} status={status} />
   ) : (
     <TradingSection identity={identity} detail={detail} section={section} />
   );
@@ -515,23 +515,25 @@ function TradingSection({
   );
 }
 
-function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'live' | 'status'>) {
+function Overview({ identity, detail, live, status }: Pick<PoolPanelProps, 'identity' | 'detail' | 'live' | 'status'>) {
   const { pool } = detail;
   const { explorers } = usePreferences();
   const asOf = live?.asOf ?? detail.asOf;
   const now = useNow(Math.max(asOf, detail.asOf));
   // While the stream is down, a figure last sent more than a minute ago is shown as stale, with its age.
   const old = status !== 'live' && isStale(asOf, now, 30);
-  const aged = <T extends PoolDetail['poolPrice']>(value: T) =>
-    old && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
-  const price = aged(live?.price ?? detail.poolPrice);
-  const priceUsd = aged(live?.priceUsd ?? pool.priceUsd);
+  // The figures of the detail do not come with the stream: a live connection does not make them current.
+  const unread = useDetailOld(identity) || old;
+  const aged = <T extends PoolDetail['poolPrice']>(value: T, past: boolean) =>
+    past && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
+  const price = live ? aged(live.price, old) : aged(detail.poolPrice, unread);
+  const priceUsd = live ? aged(live.priceUsd, old) : aged(pool.priceUsd, unread);
   const inverse = hasValue(price) ? invertDecimal(price.value) : null;
 
   const chain = chainOf(pool.identity.chain);
   const explorer = chain ? explorerOf(chain.id, explorers[chain.id]) : undefined;
-  const base = reserveOf(pool.base, aged(detail.reserves.base), priceUsd);
-  const quote = reserveOf(pool.quote, aged(detail.reserves.quote), aged(detail.quotePriceUsd));
+  const base = reserveOf(pool.base, aged(detail.reserves.base, unread), priceUsd);
+  const quote = reserveOf(pool.quote, aged(detail.reserves.quote, unread), aged(detail.quotePriceUsd, unread));
   const split = reserveSplit(base.worth, quote.worth);
 
   return (

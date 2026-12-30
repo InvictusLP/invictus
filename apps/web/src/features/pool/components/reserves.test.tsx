@@ -1,12 +1,13 @@
 import { type PoolDetail, poolDetailSchema } from '@invictus/schemas';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LiveStatus } from '@/api';
+import { type LiveStatus, queryKeys } from '@/api';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
-import { poolPath } from '../model/listed';
+import { poolKeyOf, poolPath } from '../model/listed';
 import type { PoolLive } from '../model/live';
 import { PoolSection } from './pool-panel';
 
@@ -30,12 +31,16 @@ const detail = {
   reserves: { base: exact('4387650000000000000019'), quote: exact('1276508752148') },
 };
 
-function render(input: PoolDetail, live: PoolLive | null = null, status: LiveStatus = 'live') {
+function render(input: PoolDetail, live: PoolLive | null = null, status: LiveStatus = 'live', readAt = Date.now()) {
   const data = poolDetailSchema.parse(input);
+  const client = new QueryClient();
+  client.setQueryData(queryKeys.pool(poolKeyOf(data.pool.identity)), data, { updatedAt: readAt });
   const html = renderToStaticMarkup(
-    <TooltipProvider>
-      <PoolSection identity={data.pool.identity} detail={data} live={live} status={status} section="overview" />
-    </TooltipProvider>,
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <PoolSection identity={data.pool.identity} detail={data} live={live} status={status} section="overview" />
+      </TooltipProvider>
+    </QueryClientProvider>,
   );
   const section = html.match(/<section aria-label="Reserves"[^>]*>(.*?)<\/section>/s)?.[1];
   if (!section) throw new Error('Missing reserves');
@@ -127,6 +132,11 @@ describe('pool reserves', () => {
     vi.setSystemTime((BUILD_EPOCH + 9000) * 1000);
     expect(render(detail, null, 'disconnected').text.match(/2h ago/g)).toHaveLength(2);
     expect(render(detail, null, 'live').text).not.toContain('ago');
+    // A connection that stays up does not carry the reserves: hours after their read they have an age and no worth.
+    const { text, split } = render(detail, null, 'live', BUILD_EPOCH * 1000);
+    expect(text.match(/2h ago/g)).toHaveLength(2);
+    expect(text).not.toMatch(/[$%]/);
+    expect(split).toBeUndefined();
   });
 
   it('does not fall back to the detail or the chart price when the live USD price is missing', () => {

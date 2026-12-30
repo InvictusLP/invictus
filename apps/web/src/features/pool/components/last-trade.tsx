@@ -1,12 +1,15 @@
 'use client';
 
 import type { PoolDetail } from '@invictus/schemas';
+import { cn } from '@/lib/cn';
 import { formatAge, formatPrice, shortAddress } from '@/lib/format';
 import { unitsText } from '@/lib/units';
 import { useNow } from '../hooks/use-now';
 import type { PoolLive } from '../model/live';
 
 type LastTradeProps = {
+  /** Opens the full reading upwards, where there is no room under it. */
+  up: boolean;
   /** When the state that holds the trade was sent. */
   asOf: number;
   trade: PoolLive['swaps'][number];
@@ -24,7 +27,7 @@ const amountOf = (units: string, token: { decimals: number; symbol: string }) =>
  * pool's own quote token, and its age by the time of its block. It is a past trade, so nothing in it acts, moves or
  * takes the colours of the market. Focus or a pointer shows it in full.
  */
-export function LastTrade({ asOf, trade, pool: { base, quote } }: LastTradeProps) {
+export function LastTrade({ up, asOf, trade, pool: { base, quote } }: LastTradeProps) {
   const now = useNow(asOf);
   const unit = `${quote.symbol}/${base.symbol}`;
   const side = trade.side === 'buy' ? 'Buy' : 'Sell';
@@ -44,7 +47,12 @@ export function LastTrade({ asOf, trade, pool: { base, quote } }: LastTradeProps
       <span className="num text-fg">
         {side} {formatPrice(trade.price) ?? trade.price} {unit}
       </span>
-      <span className="invisible absolute top-0 left-1/2 z-10 flex w-max max-w-80 -translate-x-1/2 flex-col gap-1 wrap-anywhere rounded-control bg-panel p-2 outline-ring group-focus-visible/trade:outline-2 group-hover/trade:visible group-focus/trade:visible">
+      <span
+        className={cn(
+          'pointer-events-none invisible absolute left-1/2 z-10 flex w-max max-w-80 -translate-x-1/2 flex-col gap-1 wrap-anywhere rounded-control bg-panel p-2 outline-ring group-focus-visible/trade:outline-2 group-hover/trade:visible group-focus/trade:visible',
+          up ? 'bottom-1' : 'top-0',
+        )}
+      >
         {heading}
         <span className="num flex flex-col text-fg-soft text-meta">
           <span>

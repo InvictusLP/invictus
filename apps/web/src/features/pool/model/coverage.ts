@@ -6,8 +6,8 @@ export type ChartHistory =
   | { kind: 'ready' }
   /** Every closed bucket from `from` to `until` is covered and had no trades. */
   | { kind: 'quiet'; from: number; until: number }
-  /** The history is not known; `usd` when what is missing is its price in US dollars. */
-  | { kind: 'unknown'; usd: boolean };
+  /** The history is not known; `usd` when what is missing is its price in US dollars, `bar` once a live bar is drawn. */
+  | { kind: 'unknown'; usd: boolean; bar?: true };
 
 export const historyOf = ({ items, interval, asOf }: CandlePage): ChartHistory => {
   if (items.some((item) => item.kind === 'traded')) return { kind: 'ready' };

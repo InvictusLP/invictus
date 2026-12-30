@@ -6,6 +6,7 @@ import type { VelaWorkspace } from '@luxalgo/vela/workspace';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { queryKeys } from '@/api';
 import { cn } from '@/lib/cn';
 import { formatChartPrice } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
@@ -188,11 +189,13 @@ export function PriceChart({
   const client = useQueryClient();
   // The chart's live bar: the timeframe it asked for and where its bars go.
   const stream = useRef<{ timeframe: string; push: (bar: OHLCV) => void } | null>(null);
-  // Whether the chart has a bar, so the first live one ends a state that says it has none.
-  const drawn = useRef(false);
+  // What the page was last told, so the first live bar changes only a state that says there is no bar.
+  const told = useRef<ChartState>({ kind: 'loading' });
+  const formed = useRef<PriceChartProps['live']>(null);
+  const session = useRef<'regular' | 'extended'>('regular');
   const report = useRef(onState);
   report.current = (state) => {
-    drawn.current = state.kind === 'ready';
+    told.current = state;
     onState(state);
   };
   const choose = useRef(onInterval);
@@ -220,6 +223,7 @@ export function PriceChart({
     let disposed = false;
     // The candles asked for last: an answer for another timeframe or unit says nothing about the chart on screen.
     let wanted = '';
+    formed.current = null;
     report.current({ kind: 'loading' });
     void (async () => {
       try {
@@ -279,7 +283,7 @@ export function PriceChart({
             const unit = ticker.endsWith('/USD') ? 'usd' : 'quote';
             choose.current(asked);
             const key = `${asked}/${unit}`;
-            if (key !== wanted && !drawn.current) report.current({ kind: 'loading' });
+            if (key !== wanted && told.current.kind !== 'ready') report.current({ kind: 'loading' });
             wanted = key;
             const tell = (state: ChartState) => {
               if (!disposed && wanted === key) report.current(state);
@@ -441,6 +445,19 @@ export function PriceChart({
     };
   }, [chart]);
 
+  // A forming candle whose trades were all withdrawn: the chart keeps every bar it was given, so it reads them again.
+  // Its session stands for nothing here; a change of it alone reads the bars in place, keeping the view and drawings.
+  useEffect(() => {
+    if (!live) return;
+    const before = formed.current;
+    formed.current = live;
+    if (before?.interval !== live.interval || before.candle.time !== live.candle.time) return;
+    if (before.candle.kind !== 'traded' || live.candle.kind === 'traded') return;
+    client.removeQueries({ queryKey: queryKeys.candles(poolKey, live.interval) });
+    session.current = session.current === 'regular' ? 'extended' : 'regular';
+    void chart?.setMarket({ session: session.current });
+  }, [live, chart, client, poolKey]);
+
   // The forming candle reaches the chart while it is of the timeframe on screen; a bucket without trades adds nothing.
   useEffect(() => {
     const bar = live ? barOf(live.candle) : null;
@@ -453,7 +470,10 @@ export function PriceChart({
         low: bar.low * by,
         close: bar.close * by,
       });
-      if (!drawn.current) report.current({ kind: 'ready' });
+      // One live bar says nothing of the history before it: a failed read keeps its retry, an unknown one its message.
+      const state = told.current;
+      if (state.kind === 'quiet') report.current({ kind: 'ready' });
+      else if (state.kind === 'unknown' && !state.bar) report.current({ ...state, bar: true });
     }
   }, [live]);
 

@@ -42,6 +42,21 @@ const detailOptions = (identity: PoolPathIdentity) =>
 
 export const usePoolDetail = (identity: PoolPathIdentity) => useQuery(detailOptions(identity));
 
+/** How long after a read its exact figures pass for current: the API's own default for calling one stale. */
+const DETAIL_CURRENT_MS = 900_000;
+
+/**
+ * True when the figures of the detail cannot pass for current: they were read too long ago, or the page came back from
+ * a gap (`usePoolLive`) and no read has succeeded since. It only watches the read and never starts one.
+ */
+export const useDetailOld = (identity: PoolPathIdentity) =>
+  useQuery({
+    ...detailOptions(identity),
+    staleTime: DETAIL_CURRENT_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+  }).isStale;
+
 /** A page of candles of one interval, the newest `FIRST_CANDLES` or those before `before`. */
 export const candlesOf = (
   identity: PoolPathIdentity,
@@ -103,7 +118,18 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
     const key = queryKeys.poolLive(poolKey);
     const live = liveClient();
     // An open socket is not proof of current figures. Wait for this topic's snapshot, including after a gap.
-    const pending = () => setStatus(live.status() === 'disconnected' ? 'disconnected' : 'connecting');
+    let gap = false;
+    const pending = () => {
+      const down = live.status() === 'disconnected';
+      gap ||= down;
+      setStatus(down ? 'disconnected' : 'connecting');
+    };
+    // The stream does not carry the detail's figures. After a gap they are read again, once, and are old until then.
+    const detailKey = queryKeys.pool(poolKey);
+    const readAgain = () => {
+      gap = false;
+      void client.invalidateQueries({ queryKey: detailKey, exact: true });
+    };
     const offStatus = live.onStatus(pending);
     const batch = createFrameBatch<Parameters<typeof foldDeltas>[1][number]>((deltas) =>
       client.setQueryData<PoolLive>(key, (state) => (state ? foldDeltas(state, deltas) : state)),
@@ -113,19 +139,26 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
       pending();
       live.setVisible(!document.hidden);
     };
+    const shown = () => {
+      visibility();
+      if (!document.hidden) readAgain();
+    };
     visibility();
-    document.addEventListener('visibilitychange', visibility);
+    document.addEventListener('visibilitychange', shown);
     const off = live.subscribe(
       topic,
       { interval, screen: 'workstation' },
       {
         onPending: () => {
           batch.clear();
+          gap = true;
           setStatus('disconnected');
         },
         onSnapshot: (message) => {
           setStatus('live');
           batch.clear();
+          const read = client.getQueryState(detailKey);
+          if (gap || (read?.isInvalidated && read.fetchStatus === 'idle')) readAgain();
           client.setQueryData<PoolLive>(key, fromSnapshot(message));
         },
         onDelta: (message) => batch.push(message),
@@ -135,7 +168,7 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
       batch.clear();
       off();
       offStatus();
-      document.removeEventListener('visibilitychange', visibility);
+      document.removeEventListener('visibilitychange', shown);
     };
   }, [client, poolKey, topic, interval]);
 

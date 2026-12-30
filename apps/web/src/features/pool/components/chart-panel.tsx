@@ -47,7 +47,9 @@ export function ChartPanel({
   const [attempt, setAttempt] = useState(0);
   const { pool } = detail;
   const trade = lastTradeOf(live);
-  const last = live && trade ? <LastTrade asOf={live.asOf} trade={trade} pool={pool} /> : null;
+  const last =
+    live && trade ? <LastTrade up={state.kind === 'failed'} asOf={live.asOf} trade={trade} pool={pool} /> : null;
+  const unknown = state.kind === 'unknown' && state.usd ? 'USD history unavailable' : 'History unavailable';
   // A swap inside the range says that its candles are behind: the range is not quiet.
   const quiet =
     state.kind === 'quiet' &&
@@ -93,6 +95,8 @@ export function ChartPanel({
           />
           {last}
         </div>
+      ) : state.kind === 'unknown' && state.bar ? (
+        <p className="pointer-events-none absolute inset-x-0 bottom-12 text-center text-fg-soft text-meta">{unknown}</p>
       ) : state.kind !== 'ready' ? (
         <div className="pointer-events-none absolute inset-0 flex">
           <EmptyState action={last}>
@@ -103,10 +107,8 @@ export function ChartPanel({
                   {formatMoment(state.from)} – {formatMoment(state.until)}
                 </span>
               </>
-            ) : state.kind === 'unknown' && state.usd ? (
-              'USD history unavailable'
             ) : (
-              'History unavailable'
+              unknown
             )}
           </EmptyState>
         </div>
