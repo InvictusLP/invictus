@@ -2,7 +2,7 @@
 
 import type { PoolDetail } from '@invictus/schemas';
 import dynamic from 'next/dynamic';
-import { type ReactNode, useState } from 'react';
+import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 const loadForm = () => import('./create-pool');
@@ -15,13 +15,22 @@ export function CreatePool({
   trigger,
 }: {
   detail?: PoolDetail;
-  trigger: (props: { onClick: () => void; onFocus: () => void; onPointerEnter: () => void }) => ReactNode;
+  trigger: (props: {
+    onClick: (event: MouseEvent<HTMLElement>) => void;
+    onFocus: () => void;
+    onPointerEnter: () => void;
+  }) => ReactNode;
 }) {
   const [open, setOpen] = useState<boolean | null>(null);
+  const opener = useRef<HTMLElement>(null);
+  const start = (event: MouseEvent<HTMLElement>) => {
+    opener.current = event.currentTarget;
+    setOpen(true);
+  };
   return (
     <>
-      {trigger({ onClick: () => setOpen(true), onFocus: loadForm, onPointerEnter: loadForm })}
-      {open !== null ? <CreatePoolDialog detail={detail} open={open} setOpen={setOpen} /> : null}
+      {trigger({ onClick: start, onFocus: loadForm, onPointerEnter: loadForm })}
+      {open !== null ? <CreatePoolDialog detail={detail} open={open} setOpen={setOpen} opener={opener} /> : null}
     </>
   );
 }

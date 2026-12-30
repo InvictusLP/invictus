@@ -151,7 +151,7 @@ export function WorkstationPane({
   inset?: boolean;
   minimizeDisabled?: boolean;
   collapseToward?: 'left' | 'right' | 'up' | 'down';
-  controls?: boolean;
+  controls?: boolean | 'inline';
   /** An unused part of the existing toolbar, so the control never covers a value or adds a header. */
   controlPlacement?: string;
   onToggle?: () => void;
@@ -162,7 +162,7 @@ export function WorkstationPane({
       id={pane.id}
       panelRef={pane.panelRef}
       onResize={pane.onResize}
-      collapsible={controls && !minimizeDisabled}
+      collapsible={controls !== false && !minimizeDisabled}
       collapsedSize="0px"
       className={cn('relative flex min-h-0 min-w-0 flex-col', inset && 'px-3', props.className)}
     >
@@ -189,7 +189,7 @@ export function WorkstationPane({
           {children}
         </div>
       )}
-      {controls && !pane.hidden && !minimizeDisabled ? (
+      {controls === true && !pane.hidden && !minimizeDisabled ? (
         <WorkstationPaneToggle
           pane={pane}
           collapseToward={collapseToward}
