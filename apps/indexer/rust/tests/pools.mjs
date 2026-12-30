@@ -40,6 +40,7 @@ try {
     'unanswered_and_node_failure',
     'unanswered_asked_again',
     'many_unanswered',
+    'refusal_halts_before_the_cursor_and_a_restart_recovers',
   ]) {
     const db = await createTestDatabase(container.url);
     try {
@@ -47,7 +48,10 @@ try {
         INVICTUS_ENV: 'local',
         DATABASE_URL: db.url,
       });
-      cargo(['test', ...crate, '--test', 'pools', '--', '--ignored', '--exact', `store::${name}`], {
+      const target = name.startsWith('refusal')
+        ? ['--lib', '--', '--ignored', '--exact', `rpc::transport::limits::${name}`]
+        : ['--test', 'pools', '--', '--ignored', '--exact', `store::${name}`];
+      cargo(['test', ...crate, ...target], {
         INDEXER_TEST_CONTAINER: db.url,
       });
     } catch {

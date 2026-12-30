@@ -210,15 +210,23 @@ pub(super) fn resolve(
         .remove("indexer.evm")
         .map_or_else(|| Ok(serde_json::json!({})), |s| serde_json::from_str(&s))
         .map_err(|_| "invalid indexer.evm")?;
-    let eth = policies
-        .as_object_mut()
-        .ok_or("invalid indexer.evm")?
-        .entry("eip155:1")
-        .or_insert_with(|| serde_json::json!({}))
-        .as_object_mut()
-        .ok_or("invalid Ethereum policy")?;
-    eth.entry("monthlyCalls").or_insert(Value::from(700_000));
-    eth.entry("normalMs").or_insert(Value::from(12_000));
+    // A public Robinhood node may refuse logs of more than 100 blocks. One that
+    // takes more can be given a wider `maxRange`.
+    for (id, name, default) in [
+        ("eip155:1", "monthlyCalls", 700_000),
+        ("eip155:1", "normalMs", 12_000),
+        ("eip155:4663", "maxRange", 100),
+    ] {
+        policies
+            .as_object_mut()
+            .ok_or("invalid indexer.evm")?
+            .entry(id)
+            .or_insert_with(|| serde_json::json!({}))
+            .as_object_mut()
+            .ok_or("invalid indexer.evm policy")?
+            .entry(name)
+            .or_insert(Value::from(default));
+    }
     result.insert("indexer.evm".into(), policies);
     for line in include_str!("bounds.txt").lines() {
         let schema: Schema = serde_json::from_str(line).map_err(|_| "invalid settings registry")?;
@@ -286,6 +294,17 @@ fn partial_ethereum_settings_preserve_cadence_and_validate_free_node_limits() {
     );
     assert!(resolve_one(r#"{"eip155:1":{"batchSize":4}}"#).is_err());
     assert!(resolve_one(r#"{"eip155:1":{"requestMs":2001}}"#).is_err());
+}
+#[test]
+fn robinhood_starts_at_the_range_its_public_nodes_take() {
+    let range = |rows: &[(&str, &str)]| {
+        let rows = rows.iter().map(|(k, v)| ((*k).into(), (*v).into()));
+        let snapshot = resolve(rows.collect(), &mut BTreeSet::new()).unwrap();
+        snapshot.settings.cadence("eip155:4663").max_range
+    };
+    assert_eq!(range(&[]).unwrap().get(), 100);
+    let wider = r#"{"eip155:4663":{"maxRange":200}}"#;
+    assert_eq!(range(&[("indexer.evm", wider)]).unwrap().get(), 200);
 }
 #[test]
 fn six_chain_budget_includes_headers_logs_audit_and_retries() {

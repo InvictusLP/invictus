@@ -10,6 +10,13 @@ use crate::{
 use settings::Settings;
 use std::sync::atomic::AtomicU64;
 type Result<T> = std::result::Result<T, Error>;
+/// Fixed text only. A database error may quote its connection.
+pub(super) fn reason(e: &Error) -> &'static str {
+    match e {
+        Error::Invalid(reason) => reason,
+        _ => "database failed",
+    }
+}
 #[derive(Clone)]
 pub(super) struct Worker {
     pub bucket: Option<budget::Shared>,
@@ -103,6 +110,7 @@ impl Worker {
         let metered =
             |rpc: Rpc| rpc.metered(self.executor.clone(), p, bucket.clone(), self.stop.clone());
         let max = p.max_range.unwrap_or(evm.max);
+        eprintln!("{scope} reads logs of up to {max} blocks at a time");
         let plan = plan(&self.route.chain.id).map_err(|_| "unknown deployment")?;
         let mut live = Source::new(
             vec![metered(self.rpc(
@@ -171,11 +179,23 @@ impl Worker {
                 self.changed(),
                 |status| match status {
                     Status::Started | Status::Standby => self.started(true),
-                    Status::Crash(_, delay) => {
+                    Status::Crash(e, delay) => {
                         self.started(false);
-                        eprintln!("{scope} restarting in {delay} ms")
+                        eprintln!("{scope} restarting in {delay} ms, {}", reason(e))
                     }
-                    Status::Halted(_) => self.started(false),
+                    Status::Halted(e) => {
+                        self.started(false);
+                        eprintln!("{scope} crash loop, {}", reason(e))
+                    }
+                    Status::Limited(limits) => {
+                        for (name, limit) in ["live", "audit"].iter().zip(limits) {
+                            if let Some(n) = limit {
+                                eprintln!(
+                                    "{scope} {name} log range limited to {n} blocks by the node"
+                                )
+                            }
+                        }
+                    }
                     Status::Processed(_, runner::AuditResult::Retry(_)) => {
                         eprintln!("{scope} audit deferred")
                     }

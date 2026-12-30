@@ -78,6 +78,8 @@ pub struct Request {
     pub url: String,
     pub content_types: Vec<String>,
     pub max_bytes: usize,
+    /// Bytes to keep of a 400 answer, whose body may give the reason.
+    pub refusal_bytes: usize,
     pub timeout: Duration,
     pub max_redirects: u8,
     pub headers: Vec<(String, String)>,
@@ -90,6 +92,7 @@ impl Request {
             url: url.into(),
             content_types: types.iter().map(|t| t.to_string()).collect(),
             max_bytes: 5 << 20,
+            refusal_bytes: 0,
             timeout: Duration::from_secs(10),
             max_redirects: 3,
             headers: vec![],
@@ -301,6 +304,13 @@ impl Client {
                         return Err(Error::TooLarge);
                     }
                     out.body.extend_from_slice(&chunk);
+                }
+            } else if status == 400 {
+                while out.body.len() < req.refusal_bytes
+                    && let Ok(Some(chunk)) = res.chunk().await
+                {
+                    let room = req.refusal_bytes - out.body.len();
+                    out.body.extend_from_slice(&chunk[..chunk.len().min(room)]);
                 }
             }
             return Ok(Arc::new(out));

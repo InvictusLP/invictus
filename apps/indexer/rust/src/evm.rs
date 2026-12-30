@@ -16,7 +16,10 @@ use std::{
 pub enum Failure {
     Unavailable,
     Invalid,
+    /// The answer, or the gas it needs, is more than the node gives.
     TooLarge,
+    /// The node answers logs of fewer blocks only.
+    TooWide,
 }
 type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
@@ -66,6 +69,8 @@ pub struct Source<E> {
     /// Emitters not followed for now, and whether they failed to answer.
     rejected: BTreeMap<Address, bool>,
     expiry: VecDeque<(Address, u64)>,
+    /// Pools per field read, once the node gave too little gas for more.
+    group: Option<NonZeroUsize>,
 }
 #[derive(Debug, Clone)]
 pub struct Log {
@@ -141,7 +146,7 @@ fn request<E: Endpoint, T>(
     for e in endpoints {
         match e.checked(method, &params, &parse) {
             Ok(t) => return Ok(t),
-            Err(TooLarge) => return Err(TooLarge),
+            Err(e @ (TooLarge | TooWide)) => return Err(e),
             Err(e) => last = e,
         }
     }
@@ -232,6 +237,7 @@ impl<E: Endpoint> Source<E> {
             ring: BTreeMap::new(),
             rejected: BTreeMap::new(),
             expiry: VecDeque::new(),
+            group: None,
         })
     }
     fn block(&mut self, n: Option<u64>) -> Result<Full> {
@@ -292,6 +298,7 @@ impl<E: Endpoint> Source<E> {
         self.forget_from(0);
         self.last_head = None;
         self.span.reset();
+        self.group = None;
         self.rejected.clear();
         self.expiry.clear();
     }
@@ -312,7 +319,7 @@ impl<E: Endpoint> Source<E> {
             match endpoint.checked_batch(method, params, &parse) {
                 Ok(results) if results.len() == params.len() => return Ok(results),
                 Ok(_) => last = Invalid,
-                Err(TooLarge) => return Err(TooLarge),
+                Err(e @ (TooLarge | TooWide)) => return Err(e),
                 Err(error) => last = error,
             }
         }
@@ -367,6 +374,11 @@ impl<E: Endpoint> Source<E> {
     pub(crate) fn audit_span(&self, limit: NonZeroU64) -> NonZeroU64 {
         NonZeroU64::new(self.span.get()).map_or(limit, |span| span.min(limit))
     }
+    /// The log range the node holds this source to, if it refused a wider one.
+    #[cfg(feature = "live-store")]
+    pub(crate) fn limit(&self) -> Option<u64> {
+        self.span.limit()
+    }
     pub fn head(&mut self) -> Result<Block> {
         Ok(self.block(None)?.header.block)
     }
@@ -399,7 +411,7 @@ impl<E: Endpoint> Source<E> {
                 out.extend(logs);
                 Ok(false)
             }
-            Err(TooLarge) if headers.len() > 1 => {
+            Err(TooLarge | TooWide) if headers.len() > 1 => {
                 let (a, b) = headers.split_at(headers.len().div_ceil(2));
                 self.logs(a, out)?;
                 self.logs(b, out)?;

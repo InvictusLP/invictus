@@ -4,7 +4,7 @@ use crate::{
     adapters::{decode, ramses_pairs},
     audit::{Queue, Range},
     batch::{Batch, Position, transform},
-    evm::{Endpoint, Read, Source},
+    evm::{Endpoint, Failure, Read, Source},
     fork::{Block, Committed},
     runtime::{Halt, Signal, State},
     store::{self, Cursor, Error, Lease, Loaded},
@@ -309,9 +309,13 @@ impl Runner {
         let cp = self.cursor.tip.ok_or("missing checkpoint")?;
         match source
             .read(cp, settings.margin, settings.span_step)
-            .map_err(|_| {
+            .map_err(|e| {
                 source.forget_from(cp.height.saturating_add(1));
-                "range unavailable"
+                match e {
+                    Failure::TooWide => "node refused logs of a single block",
+                    Failure::TooLarge => "log answer too large",
+                    _ => "range unavailable",
+                }
             })? {
             Read::Idle => {
                 store::balances::refresh(db, self.cursor, source, self.verification).await?;

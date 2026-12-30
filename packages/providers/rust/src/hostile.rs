@@ -133,3 +133,22 @@ async fn coalesces_once_and_strips_secrets() {
     assert_eq!(c.err(), Some(Network));
     server.await.unwrap();
 }
+
+#[tokio::test]
+async fn keeps_the_start_of_a_refusal_only_when_asked() {
+    for (status, asked, kept) in [(400, 0, ""), (400, 6, "reason"), (403, 6, "")] {
+        let (client, listener) = peer().await;
+        tokio::spawn(async move {
+            let (mut socket, _) = incoming(&listener).await;
+            let answer = format!("HTTP/1.1 {status} No\r\nContent-Length: 11\r\n\r\nreason long");
+            socket.write_all(answer.as_bytes()).await.unwrap();
+        });
+        let mut req = get("https://good.test/refused");
+        req.refusal_bytes = asked;
+        let answer = client.guarded_fetch(req).await.unwrap();
+        assert_eq!(
+            (answer.status, answer.body.as_slice()),
+            (status, kept.as_bytes())
+        );
+    }
+}

@@ -42,18 +42,23 @@ impl<E: Endpoint> Source<E> {
     fn page(&mut self, r: Range, items: &mut Vec<Value>) -> Result<bool> {
         let filter = self
             .filter(json!({"fromBlock":format!("{:#x}",r.from),"toBlock":format!("{:#x}",r.to)}));
-        let result = request(&mut self.endpoints, "eth_getLogs", filter, |v| {
-            let page = v.as_array().ok_or(Invalid)?;
-            if page.len() >= 10_000 {
-                return Err(TooLarge);
-            }
-            for item in page {
-                if !(r.from..=r.to).contains(&quantity(&item["blockNumber"])?) {
-                    return Err(Invalid);
+        let known = self.span.limit().is_some_and(|n| r.to - r.from >= n);
+        let result = if known {
+            Err(TooWide)
+        } else {
+            request(&mut self.endpoints, "eth_getLogs", filter, |v| {
+                let page = v.as_array().ok_or(Invalid)?;
+                if page.len() >= 10_000 {
+                    return Err(TooLarge);
                 }
-            }
-            Ok(page.clone())
-        });
+                for item in page {
+                    if !(r.from..=r.to).contains(&quantity(&item["blockNumber"])?) {
+                        return Err(Invalid);
+                    }
+                }
+                Ok(page.clone())
+            })
+        };
         match result {
             Ok(page) => {
                 // A split may produce many valid pages. Bound the combined
@@ -64,23 +69,27 @@ impl<E: Endpoint> Source<E> {
                 items.extend(page);
                 Ok(false)
             }
-            Err(TooLarge) if r.from < r.to => {
+            Err(e @ (TooLarge | TooWide)) if r.from < r.to => {
                 let mid = r.from.midpoint(r.to);
-                self.page(
+                let left = self.page(
                     Range {
                         from: r.from,
                         to: mid,
                     },
                     items,
                 )?;
-                self.page(
+                if e == TooWide {
+                    self.span.accepted(mid - r.from + 1);
+                }
+                let right = self.page(
                     Range {
                         from: mid + 1,
                         to: r.to,
                     },
                     items,
                 )?;
-                Ok(true)
+                // A range limit is remembered, so only a large answer shrinks the next range.
+                Ok(e == TooLarge || left || right)
             }
             Err(e) => Err(e),
         }
