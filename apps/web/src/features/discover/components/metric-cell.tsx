@@ -14,8 +14,8 @@ import { shownValue } from '@/lib/measured';
 type MetricCellProps = {
   /** The metric's name, as its card writes it: "TVL". */
   name: string;
-  /** What the metric is, in a sentence. */
-  meaning: string;
+  /** What the metric is, in a few words, when its name does not say it. */
+  meaning?: string;
   value: Measured<string | number>;
   /** The figure as the list writes it, or null when it cannot be written. */
   format: (value: string | number) => string | null;
@@ -68,7 +68,7 @@ const StillFigure = memo(function StillFigure({
  * keep one rhythm, and both end in the slot of the triangle, so the figures of a column line up. A figure that just
  * moved gets no red or green mark: the change under it already says which way the period went by
  * its sign and its colour. Pointing at the cell opens a card with the figure in full, the figure under
- * it by name, what the metric is and when it was read. It sits above the row's link, so it is its own control.
+ * it by name, what the metric is when its name does not say it, and when it was read. It sits above the row's link, so it is its own control.
  */
 export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
   const { name, meaning, value, format, formatExact, underName, change, second, roll = false } = props;
@@ -92,7 +92,7 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
               {change ? percent === null ? none : <Change percent={percent} mark="flat" /> : (second?.exact ?? none)}
             </span>
           </div>
-          <p className="text-fg-soft text-meta">{meaning}</p>
+          {meaning ? <p className="text-fg-soft text-meta">{meaning}</p> : null}
           <ReadAt />
         </div>
       }

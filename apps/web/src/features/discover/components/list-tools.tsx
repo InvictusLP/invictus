@@ -7,7 +7,6 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -27,7 +26,7 @@ const TIMEFRAME_NAME: Record<PoolTimeframe, string> = {
 export function TimeframeMenu({ value, onChange }: { value: PoolTimeframe; onChange: (next: PoolTimeframe) => void }) {
   return (
     <DropdownMenu>
-      <Tooltip content="Timeframe for change, volume, fees and trend">
+      <Tooltip content="Timeframe">
         <DropdownMenuTrigger asChild>
           <Button variant="chip" size="lg" aria-label={`${value}, Timeframe: ${TIMEFRAME_NAME[value]}`}>
             <span className="num">{value}</span>
@@ -40,7 +39,6 @@ export function TimeframeMenu({ value, onChange }: { value: PoolTimeframe; onCha
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Timeframe</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next as PoolTimeframe)}>
           {POOL_TIMEFRAMES.map((timeframe) => (
             <DropdownMenuRadioItem key={timeframe} value={timeframe}>
@@ -76,7 +74,7 @@ type ColumnsMenuProps = { hidden: readonly string[]; onChange: (hidden: string[]
 export function ColumnsMenu({ hidden, onChange }: ColumnsMenuProps) {
   return (
     <DropdownMenu>
-      <Tooltip content="Show or hide columns">
+      <Tooltip content="Columns">
         <DropdownMenuTrigger asChild>
           <Button variant="icon" size="icon" aria-label="Columns">
             <Columns3 aria-hidden />
@@ -84,7 +82,6 @@ export function ColumnsMenu({ hidden, onChange }: ColumnsMenuProps) {
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Columns</DropdownMenuLabel>
         {OPTIONAL_COLUMNS.map((column) => {
           const shown = !hidden.includes(column.id);
           return (
