@@ -1,7 +1,7 @@
 // From the repo root. Pass --build on the first run to build each image in isolation.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { get } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -15,7 +15,7 @@ const compose = [
   ...['compose-base', 'local', 'rust'].flatMap((file) => ['-f', `infra/compose/${file}.yaml`]),
 ];
 const workers = ['worker-dispatch', 'worker-queue', 'worker-history'];
-const apps = ['api', ...workers, 'console', 'telegram'];
+const apps = ['api', ...workers, 'console', 'telegram', 'web'];
 const services = ['postgres', 'cache', 'queue', ...apps];
 // What the seed service writes: each chain and the coin its gas is paid in.
 const coins = {
@@ -43,6 +43,65 @@ function docker(args, { input, expected = 0, stream = false } = {}) {
   return stream ? '' : (expected ? result.stderr + result.stdout : result.stdout).trim();
 }
 const run = (args, options) => docker([...compose, ...args], options);
+
+const live = JSON.parse(run(['-f', 'infra/compose/robinhood.yaml', 'config', '--format', 'json'])).services;
+const writers = Object.keys(live).filter((name) =>
+  live[name].environment?.WORKER_ROLES?.split(',').includes('token-metadata'),
+);
+assert.deepEqual(writers, ['worker-history']);
+assert.equal(live.indexer.environment.INDEXER_CHAINS, 'eip155:4663');
+assert.match(live.indexer.environment.RPC_ROBINHOOD_PRIMARY, /^https:\/\//);
+assert.equal(live['worker-history'].environment.RPC_ROBINHOOD_PRIMARY, live.indexer.environment.RPC_ROBINHOOD_PRIMARY);
+
+function upgrade(origin, from) {
+  return new Promise((resolve, reject) => {
+    const headers = {
+      origin: from,
+      connection: 'Upgrade',
+      upgrade: 'websocket',
+      'sec-websocket-key': randomBytes(16).toString('base64'),
+      'sec-websocket-version': '13',
+    };
+    get(`${origin}/v1/live`, { headers, signal: AbortSignal.timeout(5000) })
+      .on('response', (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      })
+      .on('upgrade', (res, socket) => {
+        socket.destroy();
+        resolve(res.statusCode);
+      })
+      .on('error', reject);
+  });
+}
+
+async function readWeb() {
+  const origin = `http://${run(['port', 'web', '3000'])}`;
+  const read = (path) => fetch(origin + path, { signal: AbortSignal.timeout(5000), redirect: 'error' });
+  for (const path of ['/pool/robinhood/uniswap/v3/main/0xabc', '/token/robinhood/0xabc']) {
+    const res = await read(path);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    await res.body.cancel();
+  }
+  for (const [path, status, code] of [
+    ['/v1/network', 200],
+    ['/v1/announcements', 200],
+    ['/v1/pools?chain=robinhood', 200],
+    ['/v1/me/positions', 401, 'unauthenticated'],
+    ['/v1/no-such-path', 404, 'not_found'],
+  ]) {
+    const res = await read(path);
+    assert.equal(res.status, status);
+    assert.match(res.headers.get('content-type'), code ? /^application\/problem\+json/ : /^application\/json/);
+    const body = await res.json();
+    if (code) assert.equal(body.code, code);
+    if (path.startsWith('/v1/pools')) assert.deepEqual(body.items, []);
+  }
+  assert.equal(await upgrade(origin, 'https://elsewhere.invalid'), 403);
+  assert.equal(await upgrade(origin, origin), 101);
+  console.log('web: static shells, empty directory, API problems and live origin checks passed');
+}
 
 async function readApi() {
   const address = run(['port', 'api', '8080']);
@@ -83,7 +142,7 @@ async function readApi() {
 }
 
 if (process.argv.includes('--build')) {
-  for (const service of ['certify', 'api', 'worker-queue', 'console', 'indexer', 'telegram']) {
+  for (const service of ['certify', 'api', 'worker-queue', 'console', 'indexer', 'telegram', 'web']) {
     run(['build', service], { stream: true });
   }
 }
@@ -116,6 +175,7 @@ try {
     't',
   );
   await readApi();
+  await readWeb();
   const refusal = run(['run', '--no-deps', '--rm', '-T', 'indexer'], { expected: 1 });
   assert.match(refusal, /indexer stopped: missing RPC endpoint/);
   console.log('indexer stopped: missing RPC endpoint (expected exit 1)');

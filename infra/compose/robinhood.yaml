@@ -1,0 +1,13 @@
+# Explicit, short-lived readers for robinhood.sh only, after rust.yaml.
+services:
+  indexer:
+    environment:
+      INDEXER_CHAINS: eip155:4663
+      RPC_ROBINHOOD_PRIMARY: &reader https://rpc.mainnet.chain.robinhood.com
+    command: [timeout, --preserve-status, --kill-after=20s, 90s, invictus-indexer]
+  worker-history:
+    environment:
+      RPC_ROBINHOOD_PRIMARY: *reader
+      WORKER_ROLES: candle-repair,token-prices,token-metadata
+    restart: "no"
+    entrypoint: [timeout, --preserve-status, --kill-after=15s, 135s, invictus-worker]
