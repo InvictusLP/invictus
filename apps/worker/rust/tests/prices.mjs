@@ -146,19 +146,25 @@ export async function compare(urlOfCluster, binary, worker) {
       INSERT INTO asset.tokens (token_id,chain_no,vm,standard,address,decimals) OVERRIDING SYSTEM VALUE
         VALUES (900,9,'svm','spl',decode(repeat('33',32),'hex'),6);
       INSERT INTO asset.prices (token_id,observed_at,price_usd,state) VALUES (900,now(),1,'exact');
-      INSERT INTO asset.supply_due (token_id,chain_no,next_at) VALUES (900,9,now()+interval '7 hours')
+      INSERT INTO asset.supply_due (token_id,chain_no,next_at) VALUES (900,9,now()+interval '7 days')
         ON CONFLICT (token_id) DO UPDATE SET next_at=excluded.next_at`);
-    const slot = async (amount) => {
+    const slot = async (amount, block, time) => {
       const { rows } = await pool.query('SELECT revision FROM asset.supply_due WHERE token_id=900');
       const page = [{ id: 900, revision: rows[0].revision, amount, method: 'spl_mint_supply' }];
-      await writer.query(sample, [JSON.stringify(page), 900, 21600, 43200, at - 10]);
+      await writer.query(sample, [JSON.stringify(page), block, 21600, 43200, time]);
       return (
-        await pool.query(`SELECT p.total_supply::text amount,q.block_number,q.next_at>now()+interval '6.5 hours' later
+        await pool.query(`SELECT p.total_supply::text amount,q.block_number,extract(epoch FROM q.next_at)::int next
           FROM asset.prices p JOIN asset.supply_due q USING(token_id) WHERE token_id=900`)
       ).rows[0];
     };
-    assert.deepEqual(await slot('7'), { amount: '7', block_number: '900', later: true });
-    assert.deepEqual(await slot('8'), { amount: '7', block_number: '900', later: true });
+    // Older than the interval: due again before it expires at `at + 13200`, and not at once.
+    const late = await slot('6', 800, at - 30000);
+    assert.equal(late.amount, '6');
+    assert.ok(late.next > at + 3600 && late.next < at + 13200);
+    // The next sample falls due by its own age, whatever retry the claim had set.
+    const kept = { amount: '7', block_number: '900', next: at - 10 + 21600 };
+    assert.deepEqual(await slot('7', 900, at - 10), kept);
+    assert.deepEqual(await slot('8', 900, at - 5), kept);
     const fresh = await project();
     assert.equal(fresh.market_cap_usd, null);
     assert.equal(fresh.circulating_pct, null);

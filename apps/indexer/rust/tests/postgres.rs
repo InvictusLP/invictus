@@ -1673,7 +1673,7 @@ async fn handover() {
          UPDATE market.pool_due SET rebuild_from_at=NULL,revalue='{}';
          INSERT INTO system.settings(key,value) VALUES ('indexer.windows','{\"pages\":1,\"repair_minutes\":1}')",
     ).await;
-    write(&mut db, cursor, &one_pool(), "pool", vec![swap(t, 4)], 0).await;
+    let cursor = write(&mut db, cursor, &one_pool(), "pool", vec![swap(t, 4)], 0).await;
     for _ in 0..2 {
         windows::refresh(&mut db, 7).await.unwrap();
         let partial: bool = sqlx::query_scalar(
@@ -1688,6 +1688,42 @@ async fn handover() {
          FROM market.pool_windows WHERE pool_id=1 AND timeframe='5m'",
     ).fetch_one(&mut db).await.unwrap();
     assert_eq!(frame, (2, 1, t as i64 - 270));
+
+    // The other writer can also add a swap at the very instant the last counted minute ends with.
+    let cursor = write(
+        &mut db,
+        cursor,
+        &one_pool(),
+        "pool",
+        vec![swap(t + 60, 5), swap(t + 60, 6)],
+        0,
+    )
+    .await;
+    execute(
+        &mut owner,
+        "UPDATE market.swap_minutes SET swaps=1,buys=least(buys,1),missing_volume=least(missing_volume,1),
+           missing_fees=least(missing_fees,1) WHERE swaps=2",
+    )
+    .await;
+    write(
+        &mut db,
+        cursor,
+        &one_pool(),
+        "pool",
+        vec![swap(t + 120, 7)],
+        0,
+    )
+    .await;
+    for _ in 0..8 {
+        windows::refresh(&mut db, 7).await.unwrap();
+    }
+    let swaps: i32 = sqlx::query_scalar(
+        "SELECT swaps FROM market.pool_windows WHERE pool_id=1 AND timeframe='5m'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(swaps, 5, "a swap at the last counted instant was missed");
 }
 
 #[tokio::test(flavor = "current_thread")]

@@ -1,6 +1,7 @@
 -- The block fence is independent of the price observation time. Never infer circulation.
 -- The reader asks for finalized data. An EVM sample must also be at or below the indexed head; a Solana head is only
 -- as new as the last indexed trade, so it cannot bound a finalized slot.
+-- A sample older than the interval is taken again before it expires, but not at once.
 WITH locked AS (
  SELECT j.* FROM jsonb_to_recordset($1::jsonb) j(id bigint,revision bigint,amount numeric,method text)
  JOIN asset.prices p ON p.token_id=j.id
@@ -9,7 +10,9 @@ WITH locked AS (
  SELECT to_timestamp($5::bigint) AS at
 ), sampled AS (
  UPDATE asset.supply_due q SET block_number=$2,observed_at=s.at,after_pool=0,revision=q.revision+1,
-   valid_until=s.at+$4::int*interval '1 second',next_at=greatest(q.next_at,s.at+$3::int*interval '1 second')
+   valid_until=s.at+$4::int*interval '1 second',
+   next_at=greatest(s.at+$3::int*interval '1 second',
+     now()+least($3::int*interval '1 second',(s.at+$4::int*interval '1 second'-now())/3))
  FROM locked j, sample s
  WHERE q.token_id=j.id AND q.revision=j.revision AND (q.block_number IS NULL OR q.block_number<$2)
    AND (q.observed_at IS NULL OR q.observed_at<s.at)

@@ -68,7 +68,13 @@ it('serves the whole ranked page and dates each pool figure by its own evidence'
     await owner.query(
       `UPDATE market.pool_cards SET sources=jsonb_build_object('price_at',${priceAt + 3600},'supply_until',${priceAt}) WHERE pool_id=6`,
     );
-    expect((await detail(6)).pool.fdvUsd).toEqual({ status: 'unavailable', reason: 'the supply sample expired' });
+    const ranked = poolPageSchema.parse(await both('/v1/pools?sort=fdv&limit=100')).items;
+    const figures = ranked.map((row) => row.fdvUsd.status);
+    expect(figures).toEqual([
+      ...figures.filter((s) => s !== 'unavailable'),
+      ...figures.filter((s) => s === 'unavailable'),
+    ]);
+    expect((await detail(6)).pool.fdvUsd).toMatchObject({ status: 'stale', observedAt: priceAt + 3600 });
 
     const startsAt = Math.floor(Date.now() / 60000) * 60 - 300;
     const endsAt = startsAt + 270;

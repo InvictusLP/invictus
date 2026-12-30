@@ -303,14 +303,15 @@ impl Card {
             amount(value.as_deref(), at, reason, fresh)
         };
         let price_at = self.sources.price_at.or(as_of);
-        let fdv = if self
+        let expired = self
             .sources
             .supply_until
-            .is_some_and(|until| until <= fresh.now as i64)
-        {
-            unavailable("the supply sample expired")?
-        } else {
-            card(&self.fdv_usd, "fdv_usd", price_at)?
+            .is_some_and(|until| until <= fresh.now as i64);
+        let fdv = match card(&self.fdv_usd, "fdv_usd", price_at)? {
+            Measured::Exact { value, observed_at } if expired => {
+                Measured::Stale { value, observed_at }
+            }
+            figure => figure,
         };
         let supply = |value: &Option<String>, name: &str| match self.sources.exclusions {
             Some(_) => card(value, name, as_of),

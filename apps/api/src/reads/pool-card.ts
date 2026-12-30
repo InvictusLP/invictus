@@ -107,6 +107,8 @@ export function poolSummary(row: CardRow, fresh: Freshness): PoolSummary | undef
   const card = (value: Maybe<string>, field: string, at = row.as_of) =>
     figure(value, at, row.gaps[field] ?? 'not computed yet', fresh);
   const priceAt = String(row.sources.price_at ?? row.as_of);
+  const fdv = card(row.fdv_usd, 'fdv_usd', priceAt);
+  const expired = row.sources.supply_until != null && row.sources.supply_until <= fresh.now;
   const windowed = (value: Maybe<string>, reason = 'no figure for this timeframe') =>
     figure(value, row.window_as_of, reason, fresh);
   const reviewed = row.sources.exclusions != null;
@@ -139,10 +141,7 @@ export function poolSummary(row: CardRow, fresh: Freshness): PoolSummary | undef
     priceChangePercent: windowed(row.price_change_pct),
     marketCapUsd: supply(row.market_cap_usd, 'market_cap_usd'),
     marketCapChangePercent: missing('not stored'),
-    fdvUsd:
-      row.sources.supply_until != null && row.sources.supply_until <= fresh.now
-        ? missing('the supply sample expired')
-        : card(row.fdv_usd, 'fdv_usd', priceAt),
+    fdvUsd: fdv.status === 'exact' && expired ? { ...fdv, status: 'stale' } : fdv,
     circulatingPercent: supply(row.circulating_pct, 'circulating_pct'),
     tvlUsd: card(row.tvl_usd, 'tvl_usd'),
     tvlChangePercent: change(row.window_tvl_usd, row.tvl_prev_usd),
