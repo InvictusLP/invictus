@@ -124,11 +124,14 @@ pub(crate) async fn persist(
             unpairable.push(row.try_get(0)?);
         }
     }
-    sqlx::query(include_str!("pairs.sql"))
-        .bind(chain)
-        .bind(accepted)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(concat!(
+        include_str!("pairs.sql"),
+        include_str!("../../../../../packages/db/src/queries/market/orientation.sql")
+    ))
+    .bind(chain)
+    .bind(accepted)
+    .execute(&mut **tx)
+    .await?;
     let inserted = sqlx::query(include_str!("register.sql"))
         .bind(chain)
         .bind(accepted)
