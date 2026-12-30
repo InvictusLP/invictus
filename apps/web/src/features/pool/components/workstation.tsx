@@ -130,15 +130,6 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
     [orderList.data, quotePrice],
   );
 
-  const pool = (
-    <PoolPanel
-      identity={identity}
-      detail={detail}
-      live={live.state}
-      status={live.status}
-      onReconnect={live.reconnect}
-    />
-  );
   const chart = (
     <ChartPanel
       identity={identity}
@@ -191,13 +182,15 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
         defaultLayout={columns.defaultLayout}
         onLayoutChanged={columns.onLayoutChanged}
       >
-        <WorkstationPane
-          pane={poolPane}
-          controlPlacement="top-36 right-3 size-6 translate-y-0"
-          defaultSize={roomy ? '21' : '24'}
-          minSize="16"
-        >
-          {pool}
+        <WorkstationPane pane={poolPane} controls="inline" defaultSize={roomy ? '21' : '24'} minSize="16">
+          <PoolPanel
+            identity={identity}
+            detail={detail}
+            live={live.state}
+            status={live.status}
+            onReconnect={live.reconnect}
+            collapse={<WorkstationPaneToggle pane={poolPane} placement="static shrink-0" />}
+          />
         </WorkstationPane>
         {!poolPane.hidden ? <ResizeHandle quiet /> : null}
         <ResizablePanel

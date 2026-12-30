@@ -1,15 +1,18 @@
 'use client';
 
 import type { AlertRule } from '@invictus/schemas';
-import { Trash2 } from 'lucide-react';
+import { Bell, Inbox, Plus, Send, Trash2 } from 'lucide-react';
 import { ApiError } from '@/api';
+import { EmptyState } from '@/components/states/empty-state';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { notices } from '@/components/ui/toast';
 import { ViewState } from '@/features/portfolio/components/view-state';
 import { PageBody } from '@/features/shell/components/frame';
+import { cn } from '@/lib/cn';
 import { useAlertRules, useRuleChanges } from '../hooks/use-alert-rules';
 import { ACCOUNT_KINDS, channelsText, conditionText, KIND_LABEL, subjectText } from '../model/rules';
+import { KIND } from './inbox-menu';
 
 const DELIVERY: AlertRule['delivery'] = { channels: ['inbox'], cooldownSeconds: 0, quietHours: null, digest: 'off' };
 
@@ -28,84 +31,102 @@ export function AlertRules() {
   const held = new Set(rules.data?.rules.filter((rule) => rule.subject === null).map((rule) => rule.kind));
   const failed = (error: unknown, what: string) => notices.accountFailed(changeProblem(error, what));
 
+  const add = ACCOUNT_KINDS.filter((kind) => !held.has(kind)).map((kind) => (
+    <Button
+      key={kind}
+      variant="chip"
+      size="lg"
+      aria-label={`Add ${KIND_LABEL[kind]}`}
+      disabled={busy}
+      onClick={() =>
+        create.mutate(
+          { kind, subject: null, condition: {}, delivery: DELIVERY },
+          { onError: (error) => failed(error, 'The rule was not added') },
+        )
+      }
+    >
+      <Plus aria-hidden />
+      {KIND_LABEL[kind]}
+    </Button>
+  ));
+
   return (
     <PageBody className="items-center p-4 lg:p-6">
-      <main className="flex w-full max-w-3xl flex-col gap-6">
-        <header className="flex flex-col gap-1">
-          <h1 className="font-semibold text-pair text-white">Alerts</h1>
-          <p className="text-fg-soft">Rules that tell you when something needs you. Each says where it is delivered.</p>
-        </header>
+      <main className="flex w-full max-w-3xl flex-1 flex-col gap-6">
+        <h1 className="font-semibold text-pair text-white">Alerts</h1>
         <ViewState query={rules} view="alerts">
-          {({ rules: list }) => (
-            <>
-              {list.length === 0 ? <p className="text-fg-soft">You have no alert rules yet.</p> : null}
-              <ul className="flex flex-col gap-2">
-                {list.map((rule) => {
-                  const condition = conditionText(rule.condition);
-                  return (
-                    <li
+          {({ rules: list }) =>
+            list.length === 0 ? (
+              <EmptyState icon={Bell} action={<div className="flex flex-wrap justify-center gap-2">{add}</div>}>
+                No alerts
+              </EmptyState>
+            ) : (
+              <>
+                <ul className="flex flex-col gap-2">
+                  {list.map((rule) => (
+                    <Rule
                       key={rule.id}
-                      className="flex items-center gap-3 rounded-control bg-surface px-3 py-2.5 inset-ring inset-ring-line"
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate font-medium text-white">{KIND_LABEL[rule.kind]}</span>
-                        <span className="truncate text-fg-soft text-meta">
-                          {[subjectText(rule.subject), condition, channelsText(rule.delivery)]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      </span>
-                      <Switch
-                        aria-label={`${KIND_LABEL[rule.kind]} on`}
-                        checked={rule.enabled}
-                        disabled={busy}
-                        onCheckedChange={(enabled) =>
-                          switchOn.mutate(
-                            { rule, enabled },
-                            { onError: (error) => failed(error, 'The rule was not changed') },
-                          )
-                        }
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Delete ${KIND_LABEL[rule.kind]}`}
-                        disabled={busy}
-                        onClick={() =>
-                          remove.mutate(rule, { onError: (error) => failed(error, 'The rule was not deleted') })
-                        }
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <section aria-label="Add an account alert" className="flex flex-col gap-2">
-                <h2 className="font-medium text-white">Add an account alert</h2>
-                <div className="flex flex-wrap gap-2">
-                  {ACCOUNT_KINDS.filter((kind) => !held.has(kind)).map((kind) => (
-                    <Button
-                      key={kind}
-                      variant="chip"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() =>
-                        create.mutate(
-                          { kind, subject: null, condition: {}, delivery: DELIVERY },
-                          { onError: (error) => failed(error, 'The rule was not added') },
+                      rule={rule}
+                      busy={busy}
+                      onSwitch={(enabled) =>
+                        switchOn.mutate(
+                          { rule, enabled },
+                          { onError: (error) => failed(error, 'The rule was not changed') },
                         )
                       }
-                    >
-                      {KIND_LABEL[kind]}
-                    </Button>
+                      onDelete={() =>
+                        remove.mutate(rule, { onError: (error) => failed(error, 'The rule was not deleted') })
+                      }
+                    />
                   ))}
-                </div>
-              </section>
-            </>
-          )}
+                </ul>
+                <div className="flex flex-wrap gap-2">{add}</div>
+              </>
+            )
+          }
         </ViewState>
       </main>
     </PageBody>
+  );
+}
+
+/** One rule: its icon, dim while it is off, what it watches, where it is delivered, its switch and its delete. */
+function Rule({
+  rule,
+  busy,
+  onSwitch,
+  onDelete,
+}: {
+  rule: AlertRule;
+  busy: boolean;
+  onSwitch: (enabled: boolean) => void;
+  onDelete: () => void;
+}) {
+  const { Icon, tone } = KIND[rule.kind];
+  const label = KIND_LABEL[rule.kind];
+  const detail = [conditionText(rule.condition), rule.subject && subjectText(rule.subject)].filter(Boolean).join(' · ');
+  return (
+    <li className="flex min-h-14 items-center gap-3 rounded-control bg-surface px-3 py-2 inset-ring inset-ring-line">
+      <Icon
+        aria-hidden
+        className={cn('size-4 shrink-0 transition-colors duration-200', rule.enabled ? tone : 'text-fg-faint')}
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate font-medium text-white">{label}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-fg-soft text-meta">
+          <span role="img" aria-label={channelsText(rule.delivery)} className="flex shrink-0 gap-1 text-fg-dim">
+            {rule.delivery.channels.map((channel) => {
+              const Channel = channel === 'inbox' ? Inbox : Send;
+              return <Channel key={channel} aria-hidden className="size-3.5" />;
+            })}
+          </span>
+          <span className="truncate">{detail}</span>
+        </span>
+      </span>
+      <Switch aria-label={`${label} on`} checked={rule.enabled} disabled={busy} onCheckedChange={onSwitch} />
+      <Button variant="ghost" size="icon" aria-label={`Delete ${label}`} disabled={busy} onClick={onDelete}>
+        <Trash2 aria-hidden />
+      </Button>
+    </li>
   );
 }
