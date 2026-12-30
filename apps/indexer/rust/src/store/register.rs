@@ -1,7 +1,8 @@
 use super::*;
 use crate::{
     adapters::Snapshot,
-    batch::{Currency, Event, Registration},
+    batch::{Currency, Event, Position, Registration},
+    evm::Identity,
 };
 use alloy_primitives::{Address, hex};
 pub async fn register(
@@ -40,6 +41,42 @@ pub async fn register(
         let permissions = d.hook.map(|a| u16::from_be_bytes([a[18], a[19]]) & 0x3fff);
         rows.push(json!({"emitter":bytes(emitter.as_slice()),"pair":pair,"pool_ref":bytes(&reference),"t0":token(&d.tokens[0]),"t1":token(&d.tokens[1]),"tick_spacing":d.tick_spacing,"bin_step":d.initial.bin_step,"fee_ppb":d.initial.fee_ppb,"curve":d.initial.extra.get("curve"),"hook":d.hook.map(|a|bytes(a.as_slice())),"permissions":permissions,"height":e.at.height,"hash":hex::encode_prefixed(e.at.block_hash),"ms":e.at.time_ms}));
     }
+    insert(db, cursor, rows).await
+}
+
+/// A pool its factory listed back, and its first event this indexer read.
+/// When it was created stays unknown.
+pub(crate) struct Observation {
+    pub pool: Address,
+    pub identity: Identity,
+    pub first: Position,
+}
+pub(crate) async fn observe(
+    db: &mut PgConnection,
+    cursor: Cursor,
+    pools: &[Observation],
+) -> Result<()> {
+    let mut rows = vec![];
+    for Observation {
+        pool,
+        identity,
+        first,
+    } in pools
+    {
+        let d = &identity.info;
+        let [Currency::Token(a), Currency::Token(b)] = &d.tokens else {
+            return Err("invalid pool token".into());
+        };
+        rows.push(json!({"emitter":bytes(identity.factory.as_slice()),"pair":identity.pair,
+            "pool_ref":bytes(pool.as_slice()),"t0":bytes(a.as_slice()),"t1":bytes(b.as_slice()),
+            "tick_spacing":d.tick_spacing,"fee_ppb":d.initial.fee_ppb,"listed":true,
+            "height":first.height,"hash":hex::encode_prefixed(first.block_hash),"observed":first.height,
+            "verified":identity.at.height,"verified_hash":bytes(&identity.at.hash)}));
+    }
+    insert(db, cursor, rows).await
+}
+
+async fn insert(db: &mut PgConnection, cursor: Cursor, rows: Vec<Value>) -> Result<()> {
     if rows.is_empty() {
         return Ok(());
     }
@@ -98,5 +135,16 @@ pub(crate) async fn persist(
         .execute(&mut **tx)
         .await?
         .rows_affected();
+    // The liquidity added before the first observation is unknown, so no later
+    // change can make the distribution exact.
+    sqlx::query("INSERT INTO market.pool_depth(pool_id,grid,block_number,points,state,reason)
+        SELECT p.pool_id,'ticks',j.height,'[]','unavailable','incomplete-history'
+        FROM jsonb_to_recordset($1::jsonb) j(deployment_id integer,pool_ref bytea,height bigint,ms bigint)
+        JOIN market.pools p USING(deployment_id,pool_ref)
+        WHERE j.ms IS NULL AND p.created_block IS NULL AND p.family='tick' AND p.pool_model<>'account'
+        ON CONFLICT DO NOTHING")
+        .bind(accepted)
+        .execute(&mut **tx)
+        .await?;
     Ok((inserted, unpairable))
 }

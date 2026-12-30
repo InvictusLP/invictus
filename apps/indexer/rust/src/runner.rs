@@ -3,13 +3,14 @@
 use crate::{
     adapters::{decode, ramses_pairs},
     audit::{Queue, Range},
-    batch::{Batch, transform},
+    batch::{Batch, Position, transform},
     evm::{Endpoint, Read, Source},
     fork::{Block, Committed},
     runtime::{Halt, Signal, State},
     store::{self, Cursor, Error, Lease, Loaded},
 };
-use sqlx::{PgConnection, Row};
+use alloy_primitives::Address;
+use sqlx::{Connection, PgConnection, Row};
 use std::{
     collections::{BTreeMap, HashMap},
     num::{NonZeroU32, NonZeroU64, NonZeroUsize},
@@ -359,22 +360,19 @@ impl Runner {
                 Ok(Step::RolledBack(ids))
             }
             Read::Ready { tip, logs } => {
-                let (batch, quarantined) = self
-                    .prepare(db, source, logs, settings.stop_ms, &now)
-                    .await?;
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
-                self.save_marker(db, Some(first)).await?;
-                self.check(now(), settings.stop_ms)?;
-                self.cursor = store::flush_at(
-                    db,
-                    self.cursor,
-                    tip,
-                    source.time_ms(tip),
-                    &batch,
-                    &self.loaded.directory,
-                    self.bound.get(),
-                )
-                .await?;
+                let plan = match self.prepare(source, logs, tip, &now) {
+                    Ok(plan) => plan,
+                    Err(e) => {
+                        // A cached header may be the reason, so read the range again.
+                        source.forget_from(first);
+                        return Err(e);
+                    }
+                };
+                let quarantined = plan.quarantined;
+                let batch = self
+                    .commit(db, plan, tip, source.time_ms(tip), Some(first), &now)
+                    .await?;
                 for s in &batch.swaps {
                     self.committed.record(Block {
                         height: s.at.height,
@@ -407,29 +405,74 @@ impl Runner {
     }
 }
 
+/// Decoded and verified, not stored yet.
+struct Plan {
+    batch: Batch,
+    quarantined: usize,
+    creators: BTreeMap<String, Address>,
+    observed: Vec<store::Observation>,
+}
 impl Runner {
-    async fn prepare(
+    /// Chain reads only. An emitter that could not be told apart from a pool ends
+    /// the run before the cursor moves past its events.
+    fn prepare(
         &mut self,
-        db: &mut PgConnection,
         source: &mut Source<impl Endpoint>,
         logs: Vec<crate::evm::Log>,
-        stop: NonZeroU32,
+        tip: Block,
         now: impl Fn() -> u64,
-    ) -> Result<(Batch, usize)> {
+    ) -> Result<Plan> {
         let pairs = ramses_pairs(&self.loaded.sources, &logs);
         let curves = source
             .stable(&pairs, self.verification)
             .map_err(|_| "curve read failed")?;
         let mut decoded = decode(self.loaded.sources.clone(), logs, &curves)?;
+        let mut found = BTreeMap::new();
         if !decoded.unknown.is_empty() {
             let asked = decoded.unknown.iter().map(|l| l.emitter).collect();
-            source
-                .resolve(&asked, &mut decoded.sources, self.verification, now())
+            let resolution = source
+                .resolve(&asked, &mut decoded.sources, self.verification, tip, now())
                 .map_err(|_| "emitter verification failed")?;
+            if let Some((emitter, &reason)) = resolution.unresolved.first_key_value() {
+                eprintln!(
+                    "{} emitters unresolved at block {}, first {emitter}: {reason}",
+                    resolution.unresolved.len(),
+                    tip.height
+                );
+                return Err(reason.into());
+            }
+            found = resolution.found;
             let verified = decode(decoded.sources, decoded.unknown, &curves)?;
             decoded.sources = verified.sources;
             decoded.events.extend(verified.events);
             decoded.quarantine.extend(verified.quarantine);
+        }
+        let mut first = BTreeMap::<&str, &Position>::new();
+        for event in &decoded.events {
+            let at = first.entry(&event.pool).or_insert(&event.at);
+            if event.at.revision() < at.revision() {
+                *at = &event.at;
+            }
+        }
+        let mut observed = vec![];
+        for (pool, identity) in found {
+            let key = alloy_primitives::hex::encode_prefixed(pool);
+            if self.loaded.directory.contains_key(&key) {
+                continue;
+            }
+            // Without a decoded event there is nothing to store. Ask again at the next one.
+            let Some(&first) = first.get(key.as_str()) else {
+                decoded.sources.remove(&pool);
+                continue;
+            };
+            if !identity.complete() {
+                return Err("pool fee or tick spacing unreadable".into());
+            }
+            observed.push(store::Observation {
+                pool,
+                identity,
+                first: first.clone(),
+            });
         }
         self.loaded.sources = decoded.sources;
         let mut loaded = BTreeMap::new();
@@ -442,18 +485,49 @@ impl Runner {
                     .unwrap_or_default()
             });
         }
-        let mut batch = transform(loaded, decoded.events)?;
-        if !batch.registered.is_empty() {
-            self.check(now(), stop)?;
+        for o in &observed {
+            loaded.insert(
+                alloy_primitives::hex::encode_prefixed(o.pool),
+                o.identity.info.initial.clone(),
+            );
+        }
+        Ok(Plan {
+            batch: transform(loaded, decoded.events)?,
+            quarantined: decoded.quarantine.len(),
+            creators: decoded.creators,
+            observed,
+        })
+    }
+
+    /// One transaction: the pools, their events and the cursor, or none of them.
+    async fn commit(
+        &mut self,
+        db: &mut PgConnection,
+        plan: Plan,
+        tip: Block,
+        ms: Option<u64>,
+        marker: Option<u64>,
+        now: impl Fn() -> u64,
+    ) -> Result<Batch> {
+        let Plan {
+            mut batch,
+            creators,
+            observed,
+            ..
+        } = plan;
+        self.check(now(), self.stop_ms)?;
+        let mut tx = db.begin().await?;
+        if !batch.registered.is_empty() || !observed.is_empty() {
             store::register(
-                db,
+                &mut tx,
                 self.cursor,
                 &batch.registered,
-                &decoded.creators,
+                &creators,
                 &self.loaded.sources,
             )
             .await?;
-            self.refresh(db).await?;
+            store::observe(&mut tx, self.cursor, &observed).await?;
+            self.refresh(&mut tx).await?;
         }
         let known = &self.loaded.directory;
         let offered = batch.swaps.len();
@@ -464,6 +538,22 @@ impl Runner {
         batch.liquidity.retain(|e| known.contains_key(&e.pool));
         batch.reserves.retain(|e| known.contains_key(&e.pool));
         batch.touched.retain(|k, _| known.contains_key(k));
-        Ok((batch, decoded.quarantine.len()))
+        if marker.is_some() {
+            self.save_marker(&mut tx, marker).await?;
+        }
+        self.check(now(), self.stop_ms)?;
+        let next = store::flush_at(
+            &mut tx,
+            self.cursor,
+            tip,
+            ms,
+            &batch,
+            &self.loaded.directory,
+            self.bound.get(),
+        )
+        .await?;
+        tx.commit().await?;
+        self.cursor = next;
+        Ok(batch)
     }
 }

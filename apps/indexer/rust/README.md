@@ -91,6 +91,19 @@ The Rust-only audit exercise runs in a rolled-back transaction with a separate R
 Every selected row is compared field by field. The comparer preserves the spelling of JSON numbers to avoid
 rounding large integers. It reports independent database clock values separately and fails on other differences.
 
+## Pools older than the index
+
+A pool created before the first block read has no creation event. When an unknown contract emits, the runner reads its
+factory, tokens and tier and asks that factory for the pool, once per group of emitters and pinned to one canonical
+block. A listed pool is stored with its events and the cursor in one transaction. Its creation stays unknown,
+`observed_block` is the block of its first event read, and `verified_block` with `verified_hash` is the block that
+named it. Its depth is `unavailable` (`incomplete-history`). A foreign contract is remembered and skipped. A read that
+fails ends the run and leaves the cursor before the events. A family whose factory has no reverse listing here
+(`uniswap/v2`, `ramses/v2`, `ramses/dlmm`, `metric/omm`, stable `aerodrome/v2`) is still followed only from its
+creation event, as is a pool inside a singleton.
+
+`cargo test -p invictus-indexer --test pools` runs these cases on Testcontainers. Docker and Node must be available.
+
 ## Runtime boundaries
 
 Supply a bounded chain transport implementing `evm::Endpoint` for each operator. Use `evm::plan` with the
