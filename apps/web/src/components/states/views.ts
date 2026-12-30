@@ -23,7 +23,7 @@ type View = {
 
 /** The views that belong to an account. A view is chosen by its key, never by the words of a sentence. */
 export const VIEWS = {
-  alerts: { Icon: Bell, title: 'Range and account alerts', name: 'Alerts', skeleton: 'rows' },
+  alerts: { Icon: Bell, title: 'Your alerts', name: 'Alerts', skeleton: 'rows' },
   positions: { Icon: Layers, title: 'Your positions', name: 'Positions', skeleton: 'positions' },
   portfolio: { Icon: ChartPie, title: 'Your portfolio', name: 'Portfolio', skeleton: 'dashboard' },
   performance: { Icon: ChartColumn, title: 'Your results', name: 'Results', skeleton: 'performance' },
