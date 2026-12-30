@@ -67,6 +67,8 @@ beforeAll(async () => {
              (1, '1h', now() - interval '1 day', now(), 'swap', 'indexer');
     INSERT INTO asset.prices (token_id, price_usd, state, observed_at, total_supply, supply_source)
       VALUES (2, 2, 'exact', now(), NULL, NULL), (1, 5, 'exact', now(), 1000000, 'erc20_total_supply');
+    INSERT INTO asset.supply_snapshots (token_id, observed_at, block_number, total_supply, method)
+      VALUES (1, now() - interval '2 days', 1, 900000, 'erc20_total_supply'), (1, now(), 2, 1000000, 'erc20_total_supply');
     INSERT INTO asset.risks (token_id, source, verdict, findings, checked_at)
       VALUES (1, 'goplus', 'ok', '{"checks":[{"check":"honeypot","risk":"none"}]}', now());
     INSERT INTO market.pool_risks (pool_id, source, locked_liquidity_pct, checked_at) VALUES (1, 'goplus', 80, now());
@@ -111,6 +113,28 @@ describe('getPool', () => {
       checks: [{ check: 'honeypot', risk: 'none', source: 'goplus' }],
       lockedLiquidityPercent: { source: 'goplus', value: '80' },
     });
+  });
+
+  it('dates the supply by its own sample, however fresh the price is', async () => {
+    const now = Date.now;
+    let clockOffset = 60_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + clockOffset);
+    try {
+      await owner.query("DELETE FROM asset.supply_snapshots WHERE observed_at > now() - interval '1 day'");
+      const { rows } = await owner.query(
+        'SELECT extract(epoch FROM observed_at)::int AS at FROM asset.supply_snapshots',
+      );
+      const { supply } = poolDetailSchema.parse((await poolOf(1)).json());
+      expect(supply.total).toEqual({ status: 'stale', value: '1000000', observedAt: rows[0].at });
+      await owner.query('DELETE FROM asset.supply_snapshots');
+      clockOffset += 10_000;
+      const unknown = poolDetailSchema.parse((await poolOf(1)).json()).supply.total;
+      expect(unknown).toMatchObject({ status: 'unavailable' });
+    } finally {
+      clock.mockRestore();
+      await owner.query(`INSERT INTO asset.supply_snapshots (token_id, observed_at, block_number, total_supply, method)
+        VALUES (1, now(), 2, 1000000, 'erc20_total_supply')`);
+    }
   });
 
   it('dates retained lock figures by the observation and hides legacy failures with no known time', async () => {

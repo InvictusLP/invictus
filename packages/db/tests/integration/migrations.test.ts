@@ -289,7 +289,7 @@ describe('migrations', () => {
       { name: 'audit.log', drop_after: '2 years' },
       { name: 'market.candles_ltf', drop_after: '7 days' },
       { name: 'market.position_events', drop_after: '30 days' },
-      { name: 'market.swap_minutes', drop_after: '3 days' },
+      { name: 'market.swap_minutes', drop_after: '35 days' },
       { name: 'market.swaps', drop_after: '30 days' },
     ]);
   });
@@ -588,6 +588,57 @@ describe('migrations', () => {
     expect(plan).toContain('tokens_without_decimals_idx');
     expect(plan).not.toContain('Sort');
   });
+
+  it(
+    'queues every priced token without holding back prices, and catches up with those that changed meanwhile',
+    async () => {
+      const queued = () =>
+        pool
+          .query('SELECT token_id::int AS id FROM asset.supply_due ORDER BY 1')
+          .then((r) => r.rows.map((row) => row.id));
+      expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
+      const sessions = new pg.Pool({ connectionString: url, max: 2 });
+      const writer = await sessions.connect();
+      const reader = await sessions.connect();
+      try {
+        await pool.query(`
+          INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+            VALUES (1, 'eip155:1', 'one', 'evm', 'One', 1, 10, 1000);
+          INSERT INTO asset.tokens (token_id, chain_no, vm, standard, address) OVERRIDING SYSTEM VALUE
+            SELECT n, 1, 'evm', 'erc20', decode(repeat('0' || n, 20), 'hex') FROM generate_series(1, 4) n;
+          INSERT INTO asset.prices (token_id, price_usd, state, observed_at)
+            VALUES (1, 1, 'exact', now()), (2, 1, 'exact', now()), (3, 1, 'stale', now())`);
+        // These changes are open while the migration copies, and commit after its copy could see them.
+        await writer.query('BEGIN');
+        await writer.query("UPDATE asset.prices SET state = 'stale' WHERE token_id = 2");
+        await writer.query("UPDATE asset.prices SET state = 'exact' WHERE token_id = 3");
+        await writer.query(
+          "INSERT INTO asset.prices (token_id, price_usd, state, observed_at) VALUES (4, 1, 'exact', now())",
+        );
+        const up = migrator.migrateToLatest();
+        const waiting = "SELECT pid FROM pg_locks WHERE relation = 'asset.prices'::regclass AND NOT granted";
+        await expect.poll(async () => (await pool.query(waiting)).rowCount, { timeout: 9000 }).toBe(1);
+        const held = await pool.query(`SELECT DISTINCT l.mode FROM pg_locks l JOIN (${waiting}) m USING (pid)
+          WHERE l.granted AND l.relation IN ('asset.prices'::regclass, 'asset.tokens'::regclass)`);
+        expect(held.rows).toEqual([{ mode: 'AccessShareLock' }]);
+        await reader.query("SET lock_timeout = '1s'");
+        expect((await reader.query('SELECT state FROM asset.prices WHERE token_id = 1')).rows).toEqual([
+          { state: 'exact' },
+        ]);
+        await writer.query('COMMIT');
+        expect((await up).error).toBeUndefined();
+        expect(await queued()).toEqual([1, 3, 4]);
+        expect((await migrator.migrateDown()).error).toBeUndefined();
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+        expect(await queued()).toEqual([1, 3, 4]);
+      } finally {
+        writer.release(true);
+        reader.release(true);
+        await sessions.end();
+      }
+    },
+    SLOW,
+  );
 
   it(
     'migrates down to empty and up again',

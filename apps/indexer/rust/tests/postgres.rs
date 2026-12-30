@@ -1063,11 +1063,16 @@ async fn rollup() {
            jsonb_build_object('pool_id',p.pool_id))).* FROM market.swap_minutes m
          CROSS JOIN market.pools p
          WHERE m.pool_id=2 AND p.pool_id>2 AND extract(epoch FROM m.starts_at)::bigint%5760=0;
+         INSERT INTO market.swaps SELECT (jsonb_populate_record(s,jsonb_build_object('pool_id',p.pool_id,
+           'tx_hash','\\x'||lpad(to_hex(p.pool_id),64,'0')))).*
+         FROM market.swaps s CROSS JOIN market.pools p WHERE s.pool_id=2 AND p.pool_id>2
+           AND s.block_time=(SELECT last_at FROM market.swap_minutes WHERE pool_id=2
+             AND extract(epoch FROM starts_at)::bigint%5760=0 ORDER BY starts_at DESC LIMIT 1);
          INSERT INTO market.candle_coverage SELECT (jsonb_populate_record(c,
            jsonb_build_object('pool_id',p.pool_id))).* FROM market.candle_coverage c
          CROSS JOIN market.pools p WHERE c.pool_id=2 AND p.pool_id>2;
          UPDATE market.pool_due SET window_at=NULL WHERE pool_id=1;
-         UPDATE market.pool_due SET window_at=now(),rebuild_all=false WHERE pool_id>1",
+         UPDATE market.pool_due SET window_at=now(),rebuild_from_at=NULL WHERE pool_id>1",
     )
     .await;
     let ids: Vec<i64> =
@@ -1221,4 +1226,158 @@ async fn rollup() {
     .await
     .unwrap();
     assert!(missing.0 > 0 && missing.1 > 0, "{missing:?}");
+}
+
+const PRICED: &str = "SET ROLE NONE;
+ UPDATE asset.tokens SET decimals=CASE token_id WHEN 1 THEN 18 ELSE 6 END WHERE chain_no=7;
+ INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool)
+ VALUES (1,to_timestamp(1799000000),to_timestamp(1809000000),2200,'routes',NULL),
+        (2,to_timestamp(1799000000),to_timestamp(1809000000),0.999,'routes',NULL)";
+
+fn one_pool() -> Directory {
+    let scale = Scale {
+        decimals: [18, 6],
+        by_amounts: false,
+        bin_step: None,
+    };
+    let pool = Pool {
+        id: 1,
+        scale: Some(scale),
+    };
+    Directory::from([("pool".to_owned(), pool)])
+}
+
+async fn day(db: &mut PgConnection) -> (Option<i64>, bool, Option<String>) {
+    sqlx::query_as(
+        "SELECT swaps::bigint,coalesce(volume_usd=0,false),gaps->>'swaps' FROM market.pool_windows
+         WHERE pool_id=1 AND timeframe='1d'",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// A quiet pool's zero is measured for as long as its trades are stored, whatever the retention jobs dropped.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn quiet() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(&mut owner, PRICED).await;
+    let start = 1_800_000_000u64;
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    let events = vec![
+        swap(start - 180_000, 1),
+        swap(start - 80_000, 2),
+        swap(start, 3),
+    ];
+    write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
+    let mut at = async |head: bool, days: i64| {
+        let now = 1_800_000_060 + days * 86_400;
+        sqlx::query(
+            "SELECT drop_chunks(format('%I.%I',hypertable_schema,hypertable_name)::regclass,
+               older_than=>to_timestamp($1::bigint)-(config->>'drop_after')::interval)
+             FROM timescaledb_information.jobs WHERE proc_name='policy_retention'
+               AND hypertable_name IN ('swaps','swap_minutes')",
+        )
+        .bind(now)
+        .execute(&mut owner)
+        .await
+        .unwrap();
+        execute(&mut owner, "DELETE FROM network.heads WHERE chain_no=7").await;
+        if head {
+            sqlx::query(
+                "INSERT INTO network.heads(chain_no,latest_block,safe_block,finalized_block,latest_time,updated_at)
+                 VALUES (7,$1/2,$1/2,$1/2,to_timestamp($1::bigint),now())",
+            )
+            .bind(now)
+            .execute(&mut owner)
+            .await
+            .unwrap();
+        }
+        refresh_now(&mut db, &mut owner).await;
+        day(&mut db).await
+    };
+    assert_eq!(at(true, 0).await, (Some(2), false, None));
+    for days in [4, 29] {
+        assert_eq!(at(true, days).await, (Some(0), true, None), "{days} days");
+        // Without a followed head the day ends at the last trade, and still holds both of its trades.
+        assert_eq!(at(false, days).await, (Some(2), false, None), "{days} days");
+    }
+
+    // Real gaps: minutes that miss the last trade, and trades past the proven coverage.
+    let gap = (None, false, Some("incomplete swap coverage".to_owned()));
+    for damage in [
+        "UPDATE market.candle_coverage SET ends_at=ends_at-interval '1 minute' WHERE resolution='1m'",
+        "UPDATE market.candle_coverage SET ends_at=ends_at+interval '1 minute' WHERE resolution='1m';
+         DELETE FROM market.swap_minutes WHERE starts_at=to_timestamp(1800000000)",
+    ] {
+        execute(&mut owner, damage).await;
+        refresh_now(&mut db, &mut owner).await;
+        assert_eq!(day(&mut db).await, gap, "{damage}");
+    }
+}
+
+/// Prices that arrive between every two pages neither restart a rebuild nor are missed by it.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn rebuild() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(&mut owner, PRICED).await;
+    execute(
+        &mut owner,
+        "INSERT INTO system.settings(key,value)
+         VALUES ('indexer.windows','{\"pages\":1,\"repair_minutes\":100}')",
+    )
+    .await;
+    let start = 1_800_000_000u64;
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    let mut events = vec![swap(start - 180_000, 1)];
+    events.extend((0..1200u32).map(|n| swap(start - 72_000 + u64::from(n) * 60, n + 2)));
+    write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
+    execute(
+        &mut owner,
+        "DELETE FROM market.swap_minutes WHERE starts_at>to_timestamp(1799900000);
+         UPDATE market.pool_due SET rebuild_from_at='-infinity',revalue='{}'",
+    )
+    .await;
+    let mut pages = 0;
+    loop {
+        refresh_now(&mut db, &mut owner).await;
+        pages += 1;
+        let (rebuilding, owed): (bool, bool) = sqlx::query_as(
+            "SELECT rebuild_from_at IS NOT NULL,revalue<>'{}' FROM market.pool_due WHERE pool_id=1",
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(rebuilding, pages < 12, "page {pages}");
+        if !rebuilding && !owed {
+            break;
+        }
+        assert!(pages < 40, "the prices it passed are never folded");
+        // One price for now, and until page 20 one over the ten minutes before a trade long folded.
+        sqlx::query(
+            "INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source)
+             SELECT 2,to_timestamp(at),to_timestamp(at+600),1+$1::bigint,'routes'
+             FROM unnest(ARRAY[1800000000+$1,CASE WHEN $1<20 THEN 1799928000+$1*600 END]) at
+             WHERE at IS NOT NULL",
+        )
+        .bind(pages)
+        .execute(&mut owner)
+        .await
+        .unwrap();
+        execute(
+            &mut owner,
+            "UPDATE asset.usd_observations SET after_pool=NULL WHERE after_pool IS NOT NULL",
+        )
+        .await;
+    }
+    refresh_now(&mut db, &mut owner).await;
+    assert_eq!(oracle(&mut db, 1).await, (0, 6));
 }

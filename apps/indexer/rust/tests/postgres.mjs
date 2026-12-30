@@ -603,6 +603,14 @@ async function positions() {
     await db.drop();
   }
 }
+async function windows(test) {
+  const db = await createTestDatabase(container.url, [Buffer.alloc(20, 1)]);
+  try {
+    runRust(test, db.url);
+  } finally {
+    await db.close();
+  }
+}
 async function rollup() {
   // One pool for the random history and one for the busy history.
   const db = await createTestDatabase(
@@ -617,6 +625,8 @@ async function rollup() {
 }
 try {
   await rollup();
+  await windows('quiet');
+  await windows('rebuild');
   await discovery();
   const stream = await migrated(container.url);
   try {

@@ -184,6 +184,8 @@ async function seedPools(owner: pg.Pool): Promise<void> {
     INSERT INTO console.maintainers (name, login) VALUES ('Parity', 'parity@invictus.test');
     INSERT INTO asset.supply_reviews (token_id, evidence, set_by) SELECT 3, 'test', id FROM console.maintainers;
     UPDATE asset.prices SET total_supply = 1000000, circulating_supply = 900000, supply_source = 'erc20_total_supply', review_id = 1 WHERE token_id = 3;
+    INSERT INTO asset.supply_snapshots (token_id, observed_at, block_number, total_supply, method)
+      VALUES (3, now() - interval '3 hours', 1, 1000000, 'erc20_total_supply');
     INSERT INTO execution.action_flags (deployment_id, action, enabled, cycle_ref, set_by)
       SELECT 1, action, action <> 'swap', 'test', id FROM console.maintainers, unnest(ARRAY['deposit', 'swap']) action;
 

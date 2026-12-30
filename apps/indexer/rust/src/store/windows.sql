@@ -16,8 +16,8 @@ WITH page AS (
  JOIN asset.tokens b ON b.token_id=p.token1_id
  LEFT JOIN market.pool_state s USING(pool_id)
  LEFT JOIN asset.prices u ON u.token_id=a.token_id LEFT JOIN asset.prices v ON v.token_id=b.token_id
- LEFT JOIN LATERAL (SELECT block_number FROM market.swap_minutes WHERE pool_id=j.pool_id
-                   ORDER BY starts_at DESC LIMIT 1) last_trade ON true
+ LEFT JOIN LATERAL (SELECT block_number FROM market.swaps WHERE pool_id=j.pool_id
+                   ORDER BY block_time DESC LIMIT 1) last_trade ON true
  CROSS JOIN LATERAL (SELECT date_trunc('minute',to_timestamp(j.ms/1000.0))+interval '1 minute'-j.seconds*interval '1 second' AS cut) edge
  LEFT JOIN LATERAL (
    SELECT * FROM market.pool_reserves WHERE pool_id=j.pool_id AND block_time<edge.cut

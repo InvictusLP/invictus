@@ -120,20 +120,20 @@ pub(super) async fn replace_minutes(
 // Consume at most one repair page. Overlapping observation intervals coalesce in Postgres.
 // A partial page stays due, and its old windows are never replaced by a partial calculation.
 async fn repair(db: &mut PgConnection, ids: &[i64], limit: i64) -> Result<Vec<i64>> {
-    let pending: Vec<(i64, i64)> = sqlx::query_as(include_str!("repair.sql"))
+    let pending: Vec<(i64, i64, bool)> = sqlx::query_as(include_str!("repair.sql"))
         .bind(ids)
         .bind(limit + 1)
         .fetch_all(&mut *db)
         .await?;
     let page = &pending[..pending.len().min(limit as usize)];
-    let (pools, seconds): (Vec<_>, Vec<_>) = page.iter().copied().unzip();
+    let (pools, seconds): (Vec<_>, Vec<_>) = page.iter().map(|&(id, at, _)| (id, at)).unzip();
     if !pools.is_empty() {
         replace_minutes(db, &pools, &seconds).await?;
     }
-    if let Some(&(id, at)) = pending.get(limit as usize) {
-        sqlx::query("UPDATE market.pool_due SET revalue=CASE WHEN rebuild_all THEN tstzmultirange(tstzrange(to_timestamp($2::bigint),NULL,'[)'))
-          ELSE revalue*tstzmultirange(tstzrange(to_timestamp($2::bigint),NULL,'[)')) END
-         WHERE pool_id=$1").bind(id).bind(at).execute(&mut *db).await?;
+    if let Some(&(id, at, rebuilding)) = pending.get(limit as usize) {
+        sqlx::query("UPDATE market.pool_due SET rebuild_from_at=CASE WHEN $3 THEN to_timestamp($2::bigint) END,
+          revalue=CASE WHEN $3 THEN revalue ELSE revalue*tstzmultirange(tstzrange(to_timestamp($2::bigint),NULL,'[)')) END
+         WHERE pool_id=$1").bind(id).bind(at).bind(rebuilding).execute(&mut *db).await?;
     }
     let cut = pending.get(limit as usize).map(|v| v.0);
     Ok(ids
@@ -210,7 +210,7 @@ async fn page(db: &mut PgConnection, chain: i16, limits: &Limits) -> Result<bool
         .iter()
         .map(|id| deadlines.get(id).copied().flatten())
         .collect();
-    sqlx::query("UPDATE market.pool_due q SET rebuild_all=false,revalue='{}',window_at=CASE WHEN d.ms IS NOT NULL THEN
+    sqlx::query("UPDATE market.pool_due q SET rebuild_from_at=NULL,revalue='{}',window_at=CASE WHEN d.ms IS NOT NULL THEN
         greatest(timestamptz 'epoch'+d.ms*interval '1 millisecond',now()+$3::bigint*interval '1 millisecond') END
         FROM unnest($1::bigint[],$2::bigint[]) d(id,ms) WHERE q.pool_id=d.id")
         .bind(&ids).bind(next).bind(limits.interval).execute(&mut *tx).await?;

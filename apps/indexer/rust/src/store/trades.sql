@@ -2,16 +2,19 @@
 -- frame edges before crossing the wire, at most ten rows per pool.
 WITH pools AS (
  SELECT p.pool_id,a.vm='evm' AS follows_head,
-   CASE WHEN a.vm='evm' THEN greatest(h.latest_time,tip.last_at) ELSE tip.last_at END AS stamp,
+   CASE WHEN a.vm='evm' THEN greatest(h.latest_time,trade.at) ELSE trade.at END AS stamp,
    coverage.starts_at
  FROM market.pools p JOIN asset.tokens a ON a.token_id=p.token0_id
  LEFT JOIN network.heads h ON h.chain_no=p.chain_no
+ LEFT JOIN LATERAL (SELECT block_time AS at FROM market.swaps WHERE pool_id=p.pool_id
+                    ORDER BY block_time DESC LIMIT 1) trade ON true
  LEFT JOIN LATERAL (SELECT last_at FROM market.swap_minutes WHERE pool_id=p.pool_id
                     ORDER BY starts_at DESC LIMIT 1) tip ON true
+ -- The stored trades prove the coverage. Minutes that do not reach the last trade prove nothing.
  LEFT JOIN LATERAL (
    SELECT starts_at FROM market.candle_coverage c
    WHERE c.pool_id=p.pool_id AND c.resolution='1m' AND c.source='indexer' AND c.basis='swap'
-     AND c.ends_at>=date_trunc('minute',tip.last_at) ORDER BY ends_at DESC LIMIT 1
+     AND tip.last_at=trade.at AND c.ends_at>=date_trunc('minute',trade.at) ORDER BY ends_at DESC LIMIT 1
  ) coverage ON true
  WHERE p.pool_id=ANY($1)
 )
