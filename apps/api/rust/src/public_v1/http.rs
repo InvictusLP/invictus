@@ -528,8 +528,27 @@ pub(super) async fn cached_as<T: Serialize>(
     version: &str,
     read: impl Future<Output = Result<T, ReadError>>,
 ) -> Response {
-    let etag = etag(policy.operation, input, version);
-    let mut response = if holds(headers, &etag) {
+    cached_snapshot(cache, headers, policy, input, version, None, read).await
+}
+
+pub(super) async fn cached_snapshot<T: Serialize>(
+    cache: &Cache,
+    headers: &HeaderMap,
+    policy: Policy,
+    input: &Value,
+    version: &str,
+    snapshot: Option<(&str, bool)>,
+    read: impl Future<Output = Result<T, ReadError>>,
+) -> Response {
+    let tag = etag(policy.operation, input, version);
+    let key =
+        snapshot.map(|(stamp, _)| etag(policy.operation, input, &format!("{version}.{stamp}")));
+    let cache_key = key.as_deref().unwrap_or(&tag);
+    let etag = match snapshot {
+        Some((_, false)) => tag.as_str(),
+        _ => cache_key,
+    };
+    let mut response = if snapshot.is_none() && holds(headers, etag) {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
         let build = async {
@@ -538,18 +557,25 @@ pub(super) async fn cached_as<T: Serialize>(
                 .map(Bytes::from)
                 .map_err(|_| ReadError::InvalidOutput)
         };
-        match tokio::time::timeout(REQUEST_LIMIT, cache.body(&etag, build)).await {
+        match tokio::time::timeout(REQUEST_LIMIT, cache.body(cache_key, build)).await {
+            Ok(Ok(_)) if cache_key == etag && holds(headers, etag) => {
+                StatusCode::NOT_MODIFIED.into_response()
+            }
             Ok(Ok(bytes)) => ([(header::CONTENT_TYPE, JSON)], Body::from(bytes)).into_response(),
             Ok(Err(error)) => return Problem::from(error).into_response(),
             Err(_) => return Problem::from(ReadError::Unavailable).into_response(),
         }
     };
-    let control = format!(
-        "public, max-age={}, stale-while-revalidate={}",
-        policy.max_age, policy.stale
-    );
-    for (name, value) in [(header::ETAG, etag), (header::CACHE_CONTROL, control)] {
-        match HeaderValue::from_str(&value) {
+    let control = if matches!(snapshot, Some((_, true))) {
+        "public, max-age=0, must-revalidate".to_owned()
+    } else {
+        format!(
+            "public, max-age={}, stale-while-revalidate={}",
+            policy.max_age, policy.stale
+        )
+    };
+    for (name, value) in [(header::ETAG, etag), (header::CACHE_CONTROL, &control)] {
+        match HeaderValue::from_str(value) {
             Ok(value) => response.headers_mut().insert(name, value),
             Err(_) => return Problem::from(ReadError::InvalidOutput).into_response(),
         };

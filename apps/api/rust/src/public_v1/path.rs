@@ -10,11 +10,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    ReadError, State, Store, address,
+    REQUEST_LIMIT, ReadError, State, Store, address,
     document::is_public_id,
-    http::{Policy, Problem, cached},
+    http::{Policy, Problem, cached, cached_snapshot},
     input::Input,
     store::{Param, Statement, parse},
+    unix_seconds,
 };
 
 const FIND: &str = "
@@ -26,16 +27,20 @@ JOIN dex.variants v ON v.variant_id = p.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
 WHERE ch.caip2 = $1::text AND pr.slug = $2::text AND v.slug = $3::text AND d.slug = $4::text
   AND p.pool_ref = $5::bytea AND p.status IN ('discovered', 'verified')";
-/// The observed blocks and revisions a pool's quote is computed from.
-const QUOTE_VERSION: &str = "
-SELECT concat_ws('.', coalesce(ps.block_number, 0), coalesce(ps.revision, 0), coalesce(pd.block_number, 0),
-  coalesce(pd.revision, 0), coalesce(bp.revision, 0), coalesce(qp.revision, 0)) AS version
+const MARKET_VERSION: &str = "
+SELECT p.pool_id, concat_ws('.', coalesce(ps.block_number, 0), coalesce(ps.revision, 0), coalesce(pd.block_number, 0),
+  coalesce(pd.revision, 0), coalesce(bp.revision, 0), coalesce(qp.revision, 0)) AS version,
+  CASE WHEN p.family = 'tick' AND p.pool_model <> 'account' THEN
+    ROW(p.pool_id, p.xmin, ps.xmin, pd.xmin, c.xmin, bt.xmin, qt.xmin, bp.xmin, qp.xmin)::text END AS snapshot,
+  coalesce(ps.revision, 0) <> 0 OR coalesce(pd.revision, 0) <> 0 AS versioned
 FROM market.pools p
 JOIN network.chains ch ON ch.chain_no = p.chain_no AND ch.enabled
 JOIN dex.deployments d ON d.deployment_id = p.deployment_id
 JOIN dex.variants v ON v.variant_id = p.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-JOIN market.pool_cards c ON c.pool_id = p.pool_id
+LEFT JOIN market.pool_cards c ON c.pool_id = p.pool_id
+LEFT JOIN asset.tokens bt ON bt.token_id = c.base_token_id
+LEFT JOIN asset.tokens qt ON qt.token_id = c.quote_token_id
 LEFT JOIN market.pool_state ps ON ps.pool_id = p.pool_id
 LEFT JOIN market.pool_depth pd ON pd.pool_id = p.pool_id
 LEFT JOIN asset.prices bp ON bp.token_id = c.base_token_id
@@ -44,8 +49,11 @@ WHERE ch.caip2 = $1::text AND pr.slug = $2::text AND v.slug = $3::text AND d.slu
   AND p.pool_ref = $5::bytea AND p.status IN ('discovered', 'verified')";
 
 #[derive(Deserialize)]
-struct QuoteVersion {
+struct MarketVersion {
+    pool_id: i64,
     version: String,
+    snapshot: Option<String>,
+    versioned: bool,
 }
 
 pub(super) type Parts = Result<Path<HashMap<String, String>>, PathRejection>;
@@ -194,15 +202,45 @@ impl PoolPath {
         Ok(parse(&rows)?.pop().ok_or_else(missing)?)
     }
 
-    /// What the pool's quote hangs on, so one is shared only while its state, depth and prices stand. A pool that is not
-    /// stored has a version too: its answer says that it is missing.
-    pub(super) async fn quote_version(&self, store: &Store) -> Result<String, ReadError> {
-        let none = || "0.0.0.0.0.0".to_owned();
-        let Some(params) = self.identity() else {
-            return Ok(none());
+    pub(super) async fn market<F: Future<Output = Result<Value, ReadError>>>(
+        &self,
+        state: &State,
+        headers: &HeaderMap,
+        policy: Policy,
+        input: &Value,
+        read: impl FnOnce(i64) -> F,
+    ) -> Response {
+        let lookup = async {
+            let missing = || Problem::not_found("No such pool");
+            let params = self.identity().ok_or_else(missing)?;
+            let [rows] = state
+                .store
+                .read([Statement::new(MARKET_VERSION, params)])
+                .await?;
+            let row = parse::<MarketVersion>(&rows)?.pop().ok_or_else(missing)?;
+            let epoch = unix_seconds()?.unsigned_abs() / policy.max_age;
+            let version = if policy.operation == "quoteSwap" {
+                format!("{}.{epoch}", row.version)
+            } else {
+                epoch.to_string()
+            };
+            Ok::<_, ReadError>((row.pool_id, version, row.snapshot, row.versioned))
         };
-        let [rows] = store.read([Statement::new(QUOTE_VERSION, params)]).await?;
-        let row = parse::<QuoteVersion>(&rows)?.pop();
-        Ok(row.map_or_else(none, |row| row.version))
+        let (id, version, snapshot, versioned) =
+            match tokio::time::timeout(REQUEST_LIMIT, lookup).await {
+                Ok(Ok(result)) => result,
+                Ok(Err(error)) => return Problem::from(error).into_response(),
+                Err(_) => return Problem::from(ReadError::Unavailable).into_response(),
+            };
+        cached_snapshot(
+            &state.cache,
+            headers,
+            policy,
+            input,
+            &version,
+            snapshot.as_deref().map(|key| (key, versioned)),
+            read(id),
+        )
+        .await
     }
 }
