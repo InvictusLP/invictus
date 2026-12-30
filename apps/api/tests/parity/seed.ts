@@ -85,10 +85,12 @@ export async function seed(owner: pg.Pool): Promise<void> {
       SELECT 1, 1, 'tick', 'contract', 1, decode(lpad(to_hex(i), 40, '0'), 'hex'), 1, 2, 3, 'fixed', 500000, 60,
              now() - i * i * interval '20 minutes'
       FROM generate_series(1, ${POOLS}) i;
+    UPDATE market.pools SET created_block = 1 WHERE pool_id IN (1, 2);
+    UPDATE market.pools SET tick_spacing = 1, fee_ppb = 100000 WHERE pool_id = 2;
     INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id, fee_ppb,
         spacing, has_hook, price_usd, tvl_usd, fdv_usd, market_cap_usd, circulating_pct, liquidity, gaps, as_of,
         launchpad_id, tags, pool_created_at, token_created_at, sources)
-      SELECT pool_id, 1, 1, 1, 3, 2, 500000, 60, false, 1.5 / pool_id,
+      SELECT pool_id, 1, 1, 1, 3, 2, fee_ppb, tick_spacing, false, 1.5 / pool_id,
              CASE WHEN pool_id = ${POOLS} THEN NULL ELSE (pool_id % 3) * 100 END, pool_id * 1000.10, pool_id * 10, 12.5,
              'active',
              CASE WHEN pool_id = ${POOLS} THEN '{"tvl_usd": "no liquidity data"}'::jsonb ELSE '{}' END,
@@ -164,7 +166,8 @@ async function seedPools(owner: pg.Pool): Promise<void> {
       (1, 'ticks', 9, '[{"tick": -887220, "net": "1000000000000"}, {"tick": 7980, "net": "123456789012345678"},
         {"tick": 8040, "net": "5"}, {"tick": 8100, "net": "99999999999999999999"}, {"tick": 8160, "net": "-99999999999999999999"},
         {"tick": 9000, "net": "-123456789012345683"}, {"tick": 887220, "net": "-1000000000000"}]', 'exact', NULL),
-      (2, 'ticks', 9, '[]', 'exact', NULL),
+      (2, 'ticks', 9, '[{"tick": -887272, "net": "100123457789012345682"},
+        {"tick": 887272, "net": "-100123457789012345682"}]', 'exact', NULL),
       (3, 'ticks', 9, '[]', 'unavailable', 'too-many-points'),
       (4, 'ticks', 9, '[{"tick": 60, "net": "5"}, {"tick": -60, "net": "-5"}]', 'exact', NULL),
       (${POOLS + 1}, 'bins', 9, '[{"bin": -3, "x": "0", "y": "18446744073709551615"}, {"bin": 5, "x": "70", "y": "80"},
@@ -271,7 +274,8 @@ async function seedQuotes(owner: pg.Pool): Promise<void> {
     UPDATE asset.tokens SET fee_category = CASE token_id WHEN 2 THEN 'pegged' WHEN 3 THEN 'mid' ELSE 'low' END,
       fee_category_at = now() WHERE token_id IN (2, 3, 7);
     INSERT INTO asset.prices (token_id, price_usd, state, reason, observed_at) VALUES (8, 150.25, 'exact', NULL, now());
-    UPDATE market.pool_state SET fee_ppb = 500000, liquidity = 100123457789012345682 WHERE pool_id IN (1, 2, 3, 4);
+    UPDATE market.pool_state s SET fee_ppb = p.fee_ppb, liquidity = 100123457789012345682
+      FROM market.pools p WHERE p.pool_id = s.pool_id AND s.pool_id IN (1, 2, 3, 4);
     UPDATE market.pool_state SET fee_ppb = 3000000 WHERE pool_id BETWEEN ${POOLS + 3} AND ${POOLS + 5};
     UPDATE market.pool_state SET fee_ppb = 500 WHERE pool_id = 5;
 
