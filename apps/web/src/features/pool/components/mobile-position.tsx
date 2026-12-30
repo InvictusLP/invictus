@@ -57,9 +57,10 @@ export function MobilePosition({
           <ChevronRight aria-hidden className="size-4" />
         </span>
       </span>
-      <span className="grid grid-cols-2 gap-4">
+      {/* The lines of a value wrap where one would cut a figure. */}
+      <span className="grid grid-cols-2 gap-4 [&>span>div>div]:h-auto [&>span>div>div]:flex-wrap [&>span>div>div]:gap-y-0">
         <span className="flex min-w-0 flex-col gap-1">
-          <span className="text-fg-dim text-meta">Position value</span>
+          <span className="text-fg-dim text-meta">Value</span>
           <PositionValue position={position} />
         </span>
         <span className="flex min-w-0 flex-col gap-1 text-right">
@@ -104,25 +105,21 @@ export function MobilePositionDetail({
   const actions = [
     {
       label: 'Add liquidity',
-      note: 'Increase this position, quoted by the pool',
       icon: Plus,
       open: onAdd,
     },
     {
       label: 'Claim fees',
-      note: 'Collect earned tokens',
       icon: ArrowDownToLine,
       open: () => onReview(claimSpec([position], preferences, refresh)),
     },
     {
       label: 'Rebalance',
-      note: 'Move the price range',
       icon: RefreshCw,
       open: () => onReview(rebalanceSpec([position], preferences, refresh)),
     },
     {
       label: 'Close position',
-      note: 'Withdraw liquidity and fees',
       icon: ArrowUpRight,
       open: () => onReview(closeSpec([position], preferences, refresh)),
     },
@@ -134,12 +131,9 @@ export function MobilePositionDetail({
         <span className="num text-fg-dim text-meta">{shortAddress(position.id)}</span>
       </div>
       <div className="mt-5 flex flex-col gap-1">
-        <span className="text-fg-dim text-meta">Position value</span>
+        <span className="text-fg-dim text-meta">Value</span>
         <span className="num font-semibold text-hero text-white">
           <Usd value={position.valueUsd} asOf={asOf} />
-        </span>
-        <span className="mt-2 text-fg-soft text-meta">
-          {position.pool.base.symbol} / {position.pool.quote.symbol}
         </span>
       </div>
       <div className="mt-6">
@@ -169,7 +163,7 @@ export function MobilePositionDetail({
       <div className="flex flex-col divide-y divide-line overflow-hidden rounded-panel bg-well inset-ring inset-ring-line">
         {actions
           .filter(({ label }) => label !== 'Rebalance' || !isFullRange(position))
-          .map(({ label, note, icon: Icon, open }) => (
+          .map(({ label, icon: Icon, open }) => (
             <button
               type="button"
               key={label}
@@ -178,15 +172,12 @@ export function MobilePositionDetail({
               onFocus={open === onAdd ? loadAdd : undefined}
               onPointerEnter={open === onAdd ? loadAdd : undefined}
               onClick={open}
-              className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0"
+              className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0"
             >
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-2">
                 <Icon aria-hidden />
               </span>
-              <span className="flex flex-1 flex-col gap-1">
-                <span className="font-medium text-white">{label}</span>
-                <span className="font-normal text-fg-dim text-meta">{note}</span>
-              </span>
+              <span className="flex-1 font-medium text-white">{label}</span>
               <ChevronRight aria-hidden className="text-fg-muted" />
             </button>
           ))}

@@ -18,6 +18,7 @@ import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
 import { sendsAtOnce } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
@@ -71,6 +72,7 @@ export function MobileWorkstation({
   const [selected, setSelected] = useState<string | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  useReturnFocus(review !== null || adding !== null);
   const refreshHoldings = useRefreshHoldings();
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
   const [swapDraft, setSwapDraft] = useState<SwapDraft>();
@@ -144,7 +146,7 @@ export function MobileWorkstation({
                 ))}
               </div>
             ) : (
-              <EmptyState>No open position in this pool. Create one to start managing it here.</EmptyState>
+              <EmptyState>No open positions</EmptyState>
             )}
           </div>
         </TabsContent>
@@ -257,7 +259,7 @@ export function MobileWorkstation({
               }}
             />
           ) : sheet === 'manage' ? (
-            <EmptyState>This position is no longer open.</EmptyState>
+            <EmptyState>Position closed</EmptyState>
           ) : null}
         </div>
         {review ? (
