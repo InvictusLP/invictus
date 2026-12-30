@@ -143,7 +143,9 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
       orders={orders}
     />
   );
-  const activity = <ActivityPanel identity={identity} market={marketOf(detail, live.state)} />;
+  const activity = (
+    <ActivityPanel identity={identity} market={marketOf(detail, live.state)} fullRange={detail.pool.spacing === null} />
+  );
   const trade = (
     <TradeCard
       identity={identity}

@@ -1,5 +1,6 @@
 'use client';
 
+import { compareRatios, divideRatios, multiplyRatios, parseRatio } from '@invictus/core';
 import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@invictus/schemas';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -9,8 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
-import { formatUsdCents } from '@/lib/format';
-import { shownNumber, shownText, shownValue } from '@/lib/measured';
+import { formatFee, formatUsdCents } from '@/lib/format';
+import { exactValue, isExact, shownNumber, shownText, shownValue } from '@/lib/measured';
 import { tokenAmountText, tokensText } from '@/lib/units';
 import { QUIET_MS } from '../hooks/use-quote';
 import { sumOf } from '../model/prices';
@@ -91,6 +92,17 @@ export function Line({
       <span className={cn('num text-right', strong ? 'font-semibold text-white' : 'text-fg')}>{children}</span>
     </div>
   );
+}
+
+const PLATFORM_MIN_USD = '0.10';
+
+function minimumApplies({ fees, pays }: ZapQuote, total: string | null) {
+  const gross = exactValue(fees.platformFeeUsd);
+  if (gross === null || total === null || !pays.every((paid) => isExact(paid.valueUsd))) return false;
+  const minimum = parseRatio(PLATFORM_MIN_USD);
+  if (compareRatios(parseRatio(gross), minimum) !== 0) return false;
+  const rate = divideRatios(parseRatio(fees.platformFeePercent), parseRatio('100'));
+  return compareRatios(multiplyRatios(parseRatio(total), rate), minimum) < 0;
 }
 
 /** The two tokens of a deposit, a line each. One too long for its row wraps, and is never cut. */
@@ -258,6 +270,7 @@ export function QuoteView({
   const { fees, swap } = quote;
   const total = sumOf(quote.pays.map((paid) => shownValue(paid.valueUsd)));
   const opening = sumOf([shownValue(fees.networkUsd), shownValue(fees.platformOpenUsd)]);
+  const percent = formatFee(fees.platformFeePercent) ?? `${fees.platformFeePercent}%`;
   const discounted = (shownNumber(fees.platformDiscountUsd) ?? 0) > 0;
   return (
     <div className="content-enter flex flex-col gap-3">
@@ -319,8 +332,8 @@ export function QuoteView({
           </Line>
           {swap ? <Line label="Swap fee">None</Line> : null}
           <Line
-            label={`Platform fee, ${Number(fees.platformFeePercent).toFixed(2)}%`}
-            hint={`Of the position's value when it opens, at least $0.10. ${fees.takenBy === 'swap' ? 'Taken from the swap' : 'Paid by a fee step of its own'}`}
+            label={minimumApplies(quote, total) ? 'Platform fee (min)' : `Platform fee, ${percent}`}
+            hint={`${percent} of the position's value when it opens, at least ${cents(PLATFORM_MIN_USD)}. ${fees.takenBy === 'swap' ? 'Taken from the swap' : 'Paid by a fee step of its own'}`}
           >
             {discounted ? (
               <span className="flex items-baseline gap-1.5">

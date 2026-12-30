@@ -123,7 +123,7 @@ export function MobileWorkstation({
                 <span role="status" className="sr-only">
                   Loading your positions
                 </span>
-                <PoolPositionsSkeleton mobile />
+                <PoolPositionsSkeleton mobile fullRange={detail.pool.spacing === null} />
               </div>
             ) : query.isError ? (
               <ErrorState

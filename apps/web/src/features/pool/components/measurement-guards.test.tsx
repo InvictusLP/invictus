@@ -246,6 +246,58 @@ describe('terms of a quote', () => {
   });
 });
 
+describe('platform fee of a deposit', () => {
+  const show = (valueUsd: Measured<string>, platformFeeUsd: Measured<string>, discounted = false) =>
+    renderToStaticMarkup(
+      <TooltipProvider>
+        <QuoteView
+          quote={{
+            ...deposit,
+            pays: [{ ...deposit.deposit.base, valueUsd }],
+            fees: {
+              ...deposit.fees,
+              platformFeePercent: '0.10',
+              platformFeeUsd,
+              platformDiscountUsd: exactFee(discounted ? '0.01' : '0'),
+              platformOpenUsd: discounted ? exactFee('0.09') : platformFeeUsd,
+            },
+          }}
+          pending={false}
+          updating={false}
+          paused={false}
+          expired={false}
+          refreshAt={null}
+          error={null}
+          problem={null}
+          onRetry={() => {}}
+          onRefresh={() => {}}
+        />
+      </TooltipProvider>,
+    );
+
+  it('shows the minimum in the row before a referral discount', () => {
+    expect(show(exactFee('37'), exactFee('0.1'))).toMatch(/Platform fee \(min\).*?>\$0\.10</);
+    const discounted = show(exactFee('37'), exactFee('0.10'), true);
+    expect(discounted).toMatch(/Platform fee \(min\).*?<s [^>]*>\$0\.10<\/s>\$0\.09/);
+    expect(discounted).toContain('−$0.01');
+  });
+
+  it('uses the rate at the boundary and above, even if the fee rounds to ten cents', () => {
+    expect(show(exactFee('99.9999999999999999'), exactFee('0.10'))).toContain('Platform fee (min)');
+    expect(show(exactFee('100'), exactFee('0.10'))).toContain('Platform fee, 0.10%');
+    expect(show(exactFee('101'), exactFee('0.10'))).toContain('Platform fee, 0.10%');
+    expect(show(exactFee('250'), exactFee('0.25'))).toContain('Platform fee, 0.10%');
+  });
+
+  it('does not infer a minimum from a different fee or an uncertain amount', () => {
+    expect(show(exactFee('37'), exactFee('0.05'))).toContain('Platform fee, 0.10%');
+    for (const unknown of nonExact) {
+      expect(show(unknown, exactFee('0.10'))).not.toContain('Platform fee (min)');
+      expect(show(exactFee('37'), unknown)).not.toContain('Platform fee (min)');
+    }
+  });
+});
+
 describe('route of a quote', () => {
   const compared = (receives: (string | null)[]) => ({
     ...swap.route,

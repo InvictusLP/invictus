@@ -44,7 +44,7 @@ const TD = 'px-3 pt-4 pb-3 align-top [&>div>div]:h-auto [&>div>div]:flex-wrap [&
 const sameIdentity = (position: OpenPosition, identity: PoolPathIdentity) =>
   poolKeyOf(position.pool.identity) === poolKeyOf(identity);
 
-function Positions({ identity }: { identity: PoolPathIdentity }) {
+function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRange: boolean }) {
   const preferences = usePreferences();
   const refresh = useRefreshHoldings();
   const [review, setReview] = useState<ActionSpec | null>(null);
@@ -72,7 +72,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
         <span role="status" className="sr-only">
           Loading your positions
         </span>
-        <PoolPositionsSkeleton />
+        <PoolPositionsSkeleton fullRange={fullRange} />
       </div>
     );
   if (query.isError)
@@ -156,6 +156,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
 type ActivityPanelProps = {
   identity: PoolPathIdentity;
   market: OrderMarket;
+  fullRange: boolean;
 };
 
 /**
@@ -163,7 +164,7 @@ type ActivityPanelProps = {
  * user's positions in this pool, their limit orders, and their own history in it. What the user sends is told by its
  * toast and the inbox, and lands in the history.
  */
-export function ActivityPanel({ identity, market }: ActivityPanelProps) {
+export function ActivityPanel({ identity, market, fullRange }: ActivityPanelProps) {
   const [tab, setTab] = useLastTab<Tab>('pool-activity', ACTIVITY_TABS, 'positions');
   return (
     <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="flex min-h-0 flex-1 flex-col">
@@ -176,7 +177,7 @@ export function ActivityPanel({ identity, market }: ActivityPanelProps) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <TabsContent value="positions" className="flex flex-1 flex-col">
-          <Positions identity={identity} />
+          <Positions identity={identity} fullRange={fullRange} />
         </TabsContent>
         <TabsContent value="orders" className="flex flex-1 flex-col">
           <PoolHistory identity={identity} orders market={market} />
