@@ -28,11 +28,11 @@ export function StatValue({ children }: { children: ReactNode }) {
   return <span className="num truncate text-right text-white">{children}</span>;
 }
 
-/** The title of a group of rows inside the card. */
-export function StatGroup({ title, children }: { title: string; children: ReactNode }) {
+/** A group of rows inside the card, under its title; `quiet` leaves the title to a screen reader. */
+export function StatGroup({ title, quiet, children }: { title: string; quiet?: boolean; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col">
-      <h3 className="px-4 pt-4 pb-1 font-medium text-fg-dim text-meta">{title}</h3>
+    <section aria-label={title} className={cn('flex flex-col', quiet && 'mt-2 border-line-soft border-t')}>
+      <h3 className={quiet ? 'sr-only' : 'px-4 pt-4 pb-1 font-medium text-fg-dim text-meta'}>{title}</h3>
       <div className="flex flex-col divide-y divide-line-soft">{children}</div>
     </section>
   );

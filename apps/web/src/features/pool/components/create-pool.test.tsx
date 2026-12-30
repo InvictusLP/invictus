@@ -2,9 +2,10 @@ import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Button } from '@/components/ui/button';
+import type { DialogContent } from '@/components/ui/dialog';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { recipesOf } from '../model/create-pool';
-import { CreatePoolSteps } from './create-pool';
+import { CreatePoolDialog, CreatePoolSteps } from './create-pool';
 
 const state = vi.hoisted(() => ({
   values: [] as unknown[],
@@ -12,6 +13,8 @@ const state = vi.hoisted(() => ({
   send: vi.fn(),
   button: null as ComponentProps<typeof Button> | null,
   wallet: 'evm:0xwallet' as string | null,
+  confirm: false,
+  dialog: null as ComponentProps<typeof DialogContent> | null,
 }));
 vi.mock('react', async (original) => {
   const actual = await original<typeof import('react')>();
@@ -25,10 +28,17 @@ vi.mock('@/features/actions/components/action-dialog', () => ({
   useSendSpec: () => state.send,
   ActionDialog: () => null,
 }));
+vi.mock('@/components/ui/dialog', () => ({
+  Dialog: ({ children }: { children: React.ReactNode }) => children,
+  DialogContent: (props: ComponentProps<typeof DialogContent>) => {
+    state.dialog = props;
+    return props.children;
+  },
+}));
 vi.mock('@/features/actions/hooks/use-operations', () => ({ useBusy: () => null }));
 vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in' }) }));
 vi.mock('@/providers/preferences', () => ({
-  usePreferences: () => ({ ...DEFAULT_PREFERENCES, confirmTransactions: false }),
+  usePreferences: () => ({ ...DEFAULT_PREFERENCES, confirmTransactions: state.confirm }),
 }));
 vi.mock('../hooks/use-balances', () => ({ useBalances: () => ({ walletId: state.wallet }) }));
 vi.mock('../hooks/use-token-list', () => ({ useTokenList: () => ({ data: { tokens: [] } }) }));
@@ -66,6 +76,7 @@ const show = () => {
 beforeEach(() => {
   vi.clearAllMocks();
   state.wallet = 'evm:0xwallet';
+  state.confirm = false;
   // Initial values for quote, recipe, fee, optional controls, price, deposits, hook, fee collection and start.
   state.values = [
     null,
@@ -114,4 +125,28 @@ it.each([null, 'op-created'])('closes only after a successful start: %s', async 
   await new Promise<void>((resolve) => setImmediate(resolve));
   expect(state.send).toHaveBeenCalledOnce();
   expect(onSent).toHaveBeenCalledTimes(id === null ? 0 : 1);
+});
+
+it.each(['closed', 'reviewed'])('gives the focus back to its opener unless a review follows: %s', (end) => {
+  state.confirm = true;
+  state.index = 0;
+  state.values.unshift(null);
+  const exact = (value: string) => ({ status: 'exact', value, observedAt: 1 });
+  const opener = { focus: vi.fn() };
+  const setOpen = vi.fn();
+  const pool = { identity: { chain: 'base' }, base: token, quote: { ...token, symbol: 'QUOTE' }, priceUsd: exact('1') };
+  renderToStaticMarkup(
+    <CreatePoolDialog
+      detail={{ pool: { ...pool, feePercent: exact('9') }, siblings: [] } as never}
+      open
+      setOpen={setOpen}
+      opener={{ current: opener as never }}
+    />,
+  );
+  if (end === 'reviewed') state.button?.onClick?.({} as never);
+  expect(setOpen).toHaveBeenCalledTimes(end === 'reviewed' ? 1 : 0);
+  const event = { preventDefault: vi.fn() };
+  state.dialog?.onCloseAutoFocus?.(event as never);
+  expect(event.preventDefault).toHaveBeenCalledOnce();
+  expect(opener.focus).toHaveBeenCalledTimes(end === 'reviewed' ? 0 : 1);
 });
