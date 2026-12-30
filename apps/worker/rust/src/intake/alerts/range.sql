@@ -13,7 +13,7 @@ page AS MATERIALIZED (
  SELECT id,div(n,256),decode(lpad(to_hex(mod(n,256)::int),2,'0'),'hex')||bytes
  FROM refs WHERE n>0 OR length(bytes)=0
 ), targets AS (
- SELECT r.*,pl.pool_id,pl.chain_no,pl.token0_id,pl.token1_id,trim(ch.name) AS chain_name
+ SELECT r.*,pl.pool_id,pl.chain_no,pl.deployment_id,pl.token0_id,pl.token1_id,trim(ch.name) AS chain_name
  FROM page r JOIN network.chains ch ON ch.slug=r.parts[2] AND ch.vm='evm'
  JOIN dex.protocols pr ON pr.slug=r.parts[3]
  JOIN dex.variants v ON v.protocol_id=pr.protocol_id AND v.slug=r.parts[4]
@@ -37,8 +37,20 @@ page AS MATERIALIZED (
  JOIN market.positions p ON p.pool_id=x.pool_id AND p.position_ref=f.bytes
  JOIN portfolio.holdings h ON h.position_id=p.position_id AND h.principal_id=x.principal_id AND h.status='open'
  JOIN portfolio.valuations va ON va.holding_id=h.id
+ JOIN wallet.wallets w ON w.id=h.wallet_id
+ LEFT JOIN dex.contracts m ON m.deployment_id=x.deployment_id AND m.role='position_manager'
  LEFT JOIN asset.tokens a ON a.token_id=x.token0_id LEFT JOIN asset.tokens b ON b.token_id=x.token1_id
- WHERE x.kind<>'source-stale'
+ WHERE x.kind<>'source-stale' AND (p.custody<>'wallet' OR p.position_model<>'nft' OR (
+   p.status='open' AND w.removed_at IS NULL AND w.vm='evm' AND w.address=p.owner AND p.liquidity IS NOT NULL
+   AND va.in_range=(p.range_lower<=va.pool_tick AND va.pool_tick<p.range_upper)))
+   AND NOT EXISTS (
+     SELECT 1 FROM market.positions other JOIN market.pools op ON op.pool_id=other.pool_id
+     LEFT JOIN dex.contracts om ON om.deployment_id=op.deployment_id AND om.role='position_manager'
+     WHERE p.custody='wallet' AND p.position_model='nft'
+       AND other.chain_no=p.chain_no AND other.status='open' AND other.position_model='nft'
+       AND other.position_id<>p.position_id AND (op.deployment_id=x.deployment_id OR om.address=m.address)
+       AND ltrim(encode(other.position_ref,'hex'),'0')=ltrim(encode(p.position_ref,'hex'),'0')
+   )
  UNION ALL
  SELECT x.id,x.principal_id,h.updated_at<clock.at-$4::integer*interval '1 second',NULL,NULL
  FROM targets x JOIN network.heads h ON h.chain_no=x.chain_no CROSS JOIN clock

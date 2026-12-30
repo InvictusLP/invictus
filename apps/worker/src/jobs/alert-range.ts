@@ -168,7 +168,20 @@ const lookPositions = (trx: Db, targets: readonly (ReturnType<typeof parsePositi
   JOIN market.pools pl ON pl.deployment_id = d.deployment_id AND pl.pool_ref = decode(lpad(x.pool_hex, 40, '0'), 'hex')
   JOIN market.positions p ON p.pool_id = pl.pool_id AND p.position_ref = decode(x.ref_hex, 'hex')
   JOIN portfolio.holdings h ON h.position_id = p.position_id AND h.principal_id = x.principal_id AND h.status = 'open'
-  JOIN portfolio.valuations va ON va.holding_id = h.id`.execute(trx);
+  JOIN portfolio.valuations va ON va.holding_id = h.id
+  JOIN wallet.wallets w ON w.id = h.wallet_id
+  LEFT JOIN dex.contracts m ON m.deployment_id = d.deployment_id AND m.role = 'position_manager'
+  WHERE (p.custody <> 'wallet' OR p.position_model <> 'nft' OR (
+    p.status = 'open' AND w.removed_at IS NULL AND w.vm = 'evm' AND w.address = p.owner AND p.liquidity IS NOT NULL
+    AND va.in_range = (p.range_lower <= va.pool_tick AND va.pool_tick < p.range_upper)))
+    AND NOT EXISTS (
+      SELECT 1 FROM market.positions other JOIN market.pools op ON op.pool_id = other.pool_id
+      LEFT JOIN dex.contracts om ON om.deployment_id = op.deployment_id AND om.role = 'position_manager'
+      WHERE p.custody = 'wallet' AND p.position_model = 'nft'
+        AND other.chain_no = p.chain_no AND other.status = 'open' AND other.position_model = 'nft'
+        AND other.position_id <> p.position_id AND (op.deployment_id = d.deployment_id OR om.address = m.address)
+        AND ltrim(encode(other.position_ref,'hex'),'0') = ltrim(encode(p.position_ref,'hex'),'0')
+    )`.execute(trx);
 
 /**
  * Whether each pool rule's condition holds: the pool's chain head was last refreshed more than `staleSeconds` ago.

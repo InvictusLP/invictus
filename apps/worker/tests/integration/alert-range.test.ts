@@ -15,7 +15,9 @@ describe('range alerts', () => {
   let n = 0;
   const run = (now: Date) => evaluateRangeAlerts(stack.as('worker'), now, 1, 300);
   const setRange = (inRange: boolean) =>
-    sql`UPDATE portfolio.valuations SET in_range = ${inRange} WHERE holding_id = ${H}`.execute(stack.owner);
+    sql`UPDATE portfolio.valuations SET in_range = ${inRange}, pool_tick = ${inRange ? 0 : 60} WHERE holding_id = ${H}`.execute(
+      stack.owner,
+    );
   const rule = async (
     kind: string,
     delivery: object = { channels: ['inbox'], cooldownSeconds: 0, quietHours: null, digest: 'off' },
@@ -97,7 +99,14 @@ describe('range alerts', () => {
     });
     expect(await run(at(0))).toMatchObject({ rules: 2, crossings: 0, notified: 0 });
     expect(await count('alert.range_state')).toBe(2);
+    await sql`UPDATE portfolio.valuations SET in_range = false WHERE holding_id = ${H}`.execute(stack.owner);
+    expect(await run(at(10))).toMatchObject({ crossings: 0, notified: 0 });
     await setRange(false);
+    await sql`UPDATE market.positions SET owner = decode(repeat('05', 20), 'hex')`.execute(stack.owner);
+    expect(await run(at(20))).toMatchObject({ crossings: 0, notified: 0 });
+    await sql`UPDATE market.positions SET owner = (SELECT address FROM wallet.wallets WHERE id = ${P})`.execute(
+      stack.owner,
+    );
     expect(await run(at(60))).toMatchObject({ crossings: 1, notified: 1 });
     expect(await run(at(120))).toMatchObject({ crossings: 0, notified: 0 });
     await setRange(true);

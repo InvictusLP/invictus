@@ -876,7 +876,7 @@ export const operations = [
       "Lists a page of the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
     ],
     positionListSchema,
-    { request: { query: positionListQuerySchema } },
+    { request: { query: positionListQuerySchema }, errors: { 503: p } },
   ),
   get(
     'getPositionReplay',
@@ -903,6 +903,7 @@ export const operations = [
     portfolioSummarySchema,
     {
       request: { query: portfolioQuerySchema },
+      errors: { 503: p },
     },
   ),
   get(

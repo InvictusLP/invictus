@@ -72,6 +72,11 @@ export function MobileWorkstation({
   const [selected, setSelected] = useState<string | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  if (sheet === 'manage' && !query.data && (sheetOpen || review || adding)) {
+    setReview(null);
+    setAdding(null);
+    setSheetOpen(false);
+  }
   useReturnFocus(review !== null || adding !== null);
   const refreshHoldings = useRefreshHoldings();
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
@@ -258,7 +263,7 @@ export function MobileWorkstation({
                 else setReview(spec);
               }}
             />
-          ) : sheet === 'manage' ? (
+          ) : sheet === 'manage' && query.data ? (
             <EmptyState>Position closed</EmptyState>
           ) : null}
         </div>

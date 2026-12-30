@@ -22,7 +22,10 @@ export function RangeAlerts() {
   const { data } = usePositions(live, usePathname().replace(/\/$/, '') !== routes.positions);
   const states = useRef<Map<string, OpenPosition['state']> | null>(null);
   useEffect(() => {
-    if (!data) return;
+    if (!data) {
+      states.current = null;
+      return;
+    }
     const before = states.current;
     states.current = new Map(data.positions.map((position) => [position.id, position.state]));
     if (!before) return;

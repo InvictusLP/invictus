@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { missing } from '../../reads/figure.ts';
+import { checkedPositions } from '../../reads/open-positions.ts';
 import { poolRefs, positionIdOf, storedUsd } from '../../reads/portfolio.ts';
 import { accountWalletOf, type WalletRow } from '../../reads/wallet.ts';
 
@@ -32,6 +33,7 @@ type Row = WalletRow & {
   deployment: string;
   pool_ref: Buffer;
   position_ref: Buffer;
+  direct: boolean;
   range_lower: number;
   range_upper: number;
   amount0: string;
@@ -52,11 +54,11 @@ type Row = WalletRow & {
   at1: string | null;
 };
 
-// The account's open holdings with a stored valuation, largest deposit first (unvalued deposits last). A holding the
-// worker has not valued yet has no row and is not listed. Row-level security keeps it to the account's own rows.
+// The account's open holdings with a stored valuation, largest deposit first (unvalued deposits last).
 const OPEN = `
 SELECT h.id::text, extract(epoch FROM h.opened_at)::bigint::text AS opened, h.capital_usd::text AS capital,
   p.pool_id::text, ch.caip2, pr.slug AS protocol, v.slug AS variant, d.slug AS deployment, pl.pool_ref, p.position_ref,
+  v.vm = 'evm' AND v.family = 'tick' AND p.position_model = 'nft' AND p.custody = 'wallet' AS direct,
   p.range_lower, p.range_upper, va.amount0::text, va.amount1::text, va.pool_tick, va.in_range,
   va.value_usd::text AS value, va.value_state, extract(epoch FROM va.as_of)::bigint::text AS valued_at,
   CASE WHEN c.base_token_id = pl.token0_id THEN 'token0' ELSE 'token1' END AS base_side,
@@ -224,12 +226,17 @@ export const listPositions = handler('listPositions', async ({ settings, clock }
             )
           ).rows[0];
     if (after !== undefined && from === undefined) throw new AppError(400, 'invalid_cursor', 'Invalid cursor');
-    const found = (await client.query<Row>(OPEN, [from?.capital ?? null, after ?? null, from !== undefined, limit + 1]))
-      .rows;
+    const found = await checkedPositions<Row>(client, OPEN, [
+      from?.capital ?? null,
+      after ?? null,
+      from !== undefined,
+      limit + 1,
+    ]);
     const rows = found.slice(0, limit);
     const pools = await poolRefs(client, [...new Set(rows.map((row) => row.pool_id))], fresh);
     const positions = rows.flatMap((row) => {
       const pool = pools.get(row.pool_id);
+      if (!pool && row.direct) throw new AppError(503, 'unavailable', 'Data unavailable');
       return pool ? [openPosition(row, pool, now, staleAfterSeconds, nearEdgePercent, candlePlaces)] : [];
     });
     const asOf = rows.reduce((oldest, row) => Math.min(oldest, Number(row.valued_at)), now);

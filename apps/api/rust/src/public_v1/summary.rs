@@ -288,6 +288,7 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         "SELECT count(*) AS n FROM wallet.wallets WHERE removed_at IS NULL AND kind <> 'watch'";
     let statements = [
         asked.known_chain(),
+        super::positions::conflicts(ON_CHAIN, vec![asked.chain()]),
         Statement::new(groups(), vec![asked.chain(), near]),
         Statement::new(days, span),
         built(asked.chain()),
@@ -298,6 +299,7 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
     ];
     let [
         known,
+        conflict,
         groups,
         days,
         built,
@@ -307,6 +309,9 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         largest,
     ] = state.store.read_as(&caller, statements).await?;
     require_chain(&known)?;
+    if !conflict.is_empty() {
+        return Err(ReadError::Unavailable);
+    }
     let groups: Vec<Group> = parse(&groups)?;
     let days: Vec<Day> = parse(&days)?;
     let built: Option<Built> = parse(&built)?.pop();

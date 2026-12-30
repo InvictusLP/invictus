@@ -64,6 +64,10 @@ function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRa
     else setReview(spec);
   };
   const query = usePositions(false, false);
+  if (!query.data && (review || adding)) {
+    setReview(null);
+    setAdding(null);
+  }
   const auth = useAuth();
   if (auth.status === 'signed-out') return <SignInState context="positions" compact />;
   if (query.isPending)

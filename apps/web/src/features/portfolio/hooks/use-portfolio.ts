@@ -8,6 +8,7 @@ import {
 } from '@invictus/schemas';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
+import { positionRead, positionUnavailable } from '@/features/positions/model/availability';
 import { useChainScope } from '@/features/shell/hooks/use-chain-scope';
 import { useAccountId } from '@/providers/auth';
 
@@ -38,9 +39,16 @@ export const usePortfolioSummary = (period: Period, enabled = true) => {
   return useQuery({
     enabled: enabled && account !== null,
     queryKey: queryKeys.portfolio(account ?? '', 'summary', { period, chain }),
-    queryFn: ({ signal }) =>
-      get('/v1/me/portfolio/summary', portfolioSummarySchema, { params: { period, chain: scoped(chain) }, signal }),
-    ...view,
+    queryFn: (context) =>
+      positionRead(
+        context,
+        get('/v1/me/portfolio/summary', portfolioSummarySchema, {
+          params: { period, chain: scoped(chain) },
+          signal: context.signal,
+        }),
+      ),
+    staleTime: FRESH_MS,
+    retry: (failures, error) => !positionUnavailable(error) && retry(failures, error),
   });
 };
 

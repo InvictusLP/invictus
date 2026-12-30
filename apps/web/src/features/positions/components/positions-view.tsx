@@ -45,6 +45,10 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
   useRememberTab(routes.positions, filter);
   const [action, setAction] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  if (!query.data && (action || adding)) {
+    setAction(null);
+    setAdding(null);
+  }
   const sendSpec = useSendSpec();
 
   const scope = useChainScope();

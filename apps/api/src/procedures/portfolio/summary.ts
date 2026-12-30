@@ -13,6 +13,7 @@ import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { wireChain } from '../../reads/chain.ts';
 import { missing } from '../../reads/figure.ts';
+import { checkedPositions } from '../../reads/open-positions.ts';
 import { storedUsd } from '../../reads/portfolio.ts';
 
 type Period = PortfolioSummary['period'];
@@ -108,7 +109,12 @@ export const getPortfolioSummary = handler('getPortfolioSummary', async ({ setti
             )
           ).rows[0]?.chain_no;
     if (chain === undefined) throw new AppError(404, 'not_found', 'No such chain');
-    const groups = (await client.query<GroupRow>(GROUPS, [chain, nearEdgePercent])).rows;
+    const groups = await checkedPositions<GroupRow>(
+      client,
+      GROUPS,
+      [chain, nearEdgePercent],
+      '$1::smallint IS NULL OR p.chain_no = $1',
+    );
     const days = (await client.query<DayRow>(DAYS, [chain, since(HEAT_DAYS), today])).rows;
     const totals = (await client.query<{ realized: string | null; partial: boolean; at: string }>(TOTALS, [chain]))
       .rows[0];

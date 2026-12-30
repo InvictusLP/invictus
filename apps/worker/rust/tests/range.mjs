@@ -7,7 +7,8 @@ export async function compare({ db, pool, worker, sql, after, now, user }) {
    VALUES ($1,'out-of-range',$2,'{}','{"channels":["inbox","telegram"],"digest":"off","cooldownSeconds":30}',1)`,
     [user, subject],
   );
-  const hold = async (inside) => pool.query('UPDATE portfolio.valuations SET in_range=$1', [inside]);
+  const hold = async (inside) =>
+    pool.query('UPDATE portfolio.valuations SET in_range=$1, pool_tick=$2', [inside, inside ? 0 : 60]);
   const ts = async (seconds) => evaluateRangeAlerts(db.as('worker'), new Date(now + seconds * 1000), 10, 300);
   const run = async (seconds) =>
     (await worker.query(sql('range') + sql('notify'), [after, 10, now + seconds * 1000, 300])).rows[0];
@@ -26,7 +27,21 @@ export async function compare({ db, pool, worker, sql, after, now, user }) {
   );
   await hold(true);
   await run(0);
+  await pool.query('UPDATE portfolio.valuations SET in_range=false');
+  await run(0);
+  assert.deepEqual(await notes(), []);
   await hold(false);
+  await pool.query(`UPDATE market.positions SET status='closed',closed_at=now()`);
+  await run(0);
+  assert.deepEqual(await notes(), []);
+  await pool.query(`UPDATE market.positions SET status='open',closed_at=NULL`);
+  await pool.query(`INSERT INTO market.positions
+      (position_id,chain_no,variant_id,position_model,pool_id,position_ref,owner,status,range_lower,range_upper,liquidity,block_number)
+      OVERRIDING SYSTEM VALUE SELECT 2,chain_no,variant_id,position_model,pool_id,decode('0001','hex'),owner,
+        status,range_lower,range_upper,liquidity,block_number FROM market.positions WHERE position_id=1`);
+  await run(0);
+  assert.deepEqual(await notes(), []);
+  await pool.query("UPDATE market.positions SET status='closed',closed_at=now() WHERE position_id=2");
   await run(1);
   await run(2);
   const titled = structuredClone(expected);

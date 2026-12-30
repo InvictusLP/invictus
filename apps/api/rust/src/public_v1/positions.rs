@@ -46,6 +46,13 @@ fn bad_cursor() -> Problem {
     Problem::refused("invalid_cursor", "Invalid cursor")
 }
 
+pub(super) fn conflicts(scope: &str, params: Vec<Param>) -> Statement {
+    Statement::new(
+        format!(include_str!("position_conflicts.sql"), scope = scope),
+        params,
+    )
+}
+
 /// The holding a cursor names: the 16 bytes of its id. The bits past them in the last character are not read.
 fn holding(cursor: &str) -> Option<String> {
     let kept = cursor.get(..21).filter(|_| cursor.len() == 22)?;
@@ -347,12 +354,20 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
       OR EXISTS (SELECT 1 FROM portfolio.holdings WHERE id = $1::text::uuid AND status = 'open')";
     let statements = [
         Statement::new(known, vec![after]),
+        if query.id.is_some() {
+            conflicts(super::replay::MATCH_POSITION, params.clone())
+        } else {
+            conflicts("TRUE", Vec::new())
+        },
         pools(&sql, params.clone()),
         Statement::new(sql, params),
     ];
-    let [known, pools, mut rows] = state.store.read_as(&caller, statements).await?;
+    let [known, conflict, pools, mut rows] = state.store.read_as(&caller, statements).await?;
     if !found(&known)? {
         return Err(bad_cursor().into());
+    }
+    if found(&conflict)? {
+        return Err(ReadError::Unavailable);
     }
     let view = View {
         fresh: Freshness::new(now, settings.market.stale_after_seconds)?,
