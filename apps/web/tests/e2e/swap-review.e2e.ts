@@ -139,6 +139,9 @@ const noFee: Change = (quote) => {
 const added: Change = (quote) => {
   quote.fees.taxUsd = '1';
 };
+const missingOffer: Change = (quote) => {
+  quote.route.compared[0].receives = null;
+};
 const same: Change = () => {};
 
 const swaps: [string, Change, Change, boolean][] = [
@@ -152,6 +155,8 @@ const swaps: [string, Change, Change, boolean][] = [
   ['missing the same figure as before', noFee, noFee, false],
   ['given a new field', same, added, false],
   ['given the same unknown field as before', added, added, false],
+  ['missing a route amount', same, missingOffer, false],
+  ['still missing a route amount', missingOffer, missingOffer, false],
 ];
 for (const [name, shown, last, sent] of swaps)
   test(`Swap with review off ${sent ? 'is sent' : 'opens review'} when the last quote is ${name}`, async ({ page }) => {

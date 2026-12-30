@@ -19,6 +19,7 @@ const read = (value: unknown) => {
 const exact = (value: string): Measured<string> => ({ status: 'exact', value, observedAt: BUILD_EPOCH });
 const shown: ReadSwapQuote = {
   ...read(body),
+  route: { ...body.route, compared: body.route.compared.map((offer) => ({ ...offer, receives: '1000' })) },
   pays: { ...body.pays, valueUsd: exact('10') },
   receives: { ...body.receives, units: '1000', valueUsd: exact('9.9') },
   minimum: '990',
@@ -83,6 +84,12 @@ describe('a swap quote that changed before it was sent', () => {
   });
 
   it('is reviewed when a figure is unknown in both quotes', () => {
+    const missing = {
+      ...shown,
+      route: { ...route, compared: route.compared.map((offer) => ({ ...offer, receives: null })) },
+    };
+    expect(swapNeedsReview(missing, shown)).toBe(true);
+    expect(swapNeedsReview(missing, missing)).toBe(true);
     const both = { ...shown, fees: { ...fees, networkUsd: unknown } };
     expect(swapNeedsReview(both, both)).toBe(true);
     const odd = { ...shown, unrecognised: true };
@@ -105,6 +112,7 @@ describe('the shape of a swap quote', () => {
   it('says when the answer holds a field the contract does not', () => {
     expect(read(body).unrecognised).toBe(false);
     expect(read({ ...body, taxes: '1' }).unrecognised).toBe(true);
+    expect(read({ ...body, ['__proto__']: 'extra' }).unrecognised).toBe(true);
     expect(read({ ...body, fees: { ...body.fees, taxUsd: '1' } }).unrecognised).toBe(true);
     expect(read({ ...body, route: { ...body.route, relayer: 'x' } }).unrecognised).toBe(true);
   });

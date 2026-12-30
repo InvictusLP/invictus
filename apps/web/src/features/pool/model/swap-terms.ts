@@ -6,12 +6,19 @@ import { isExact } from '@/lib/measured';
 /** A swap quote, and whether its answer held a field this app does not know. */
 export type ReadSwapQuote = SwapQuote & { unrecognised: boolean };
 
+const hasExtraFields = (raw: unknown, parsed: unknown): boolean => {
+  if (!raw || typeof raw !== 'object' || !parsed || typeof parsed !== 'object') return false;
+  return Object.entries(raw).some(
+    ([key, value]) => !Object.hasOwn(parsed, key) || hasExtraFields(value, Reflect.get(parsed, key)),
+  );
+};
+
 /** The swap quote's shape. The contract's own drops a field it does not know; this one also says that there was one. */
 export const readSwapQuoteSchema = {
   safeParse: (value: unknown, context?: { jitless: boolean }) => {
     const read = swapQuoteSchema.safeParse(value, context);
     if (!read.success) return { success: false as const };
-    return { success: true as const, data: { ...read.data, unrecognised: hashKey([read.data]) !== hashKey([value]) } };
+    return { success: true as const, data: { ...read.data, unrecognised: hasExtraFields(value, read.data) } };
   },
 };
 
@@ -52,6 +59,8 @@ export const swapNeedsReview = (shown: ReadSwapQuote, last: ReadSwapQuote): bool
   !(
     !shown.unrecognised &&
     !last.unrecognised &&
+    shown.route.compared.every((offer) => offer.receives !== null) &&
+    last.route.compared.every((offer) => offer.receives !== null) &&
     fixedTerms(shown) === fixedTerms(last) &&
     BigInt(last.receives.units) >= BigInt(shown.receives.units) &&
     BigInt(last.minimum) >= BigInt(shown.minimum) &&
