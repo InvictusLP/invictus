@@ -674,19 +674,82 @@
   }
 }
 
-/* A notice bar folds away as it is closed, so the page above it grows into its row instead of jumping. */
+/* A notice bar opens its own row and folds it away when closed, so the app under it slides instead of jumping. */
 @utility fold {
   display: grid;
   grid-template-rows: 1fr;
   transition:
     grid-template-rows 300ms var(--ease-ui),
     opacity 300ms var(--ease-ui);
+  @starting-style {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
   &[data-closing] {
     grid-template-rows: 0fr;
     opacity: 0;
   }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
+  }
+}
+
+/* On a phone a notice keeps to one line. Its text holds, glides to its end, holds and starts over; text that fits stays
+   still. Holding a finger on it, hovering or reaching it by keyboard pauses it. With reduced motion it is swiped. */
+@utility notice-window {
+  @media (width < 768px) {
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    @media (prefers-reduced-motion: reduce) {
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+  }
+}
+@utility notice-glide {
+  @media (width < 768px) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: max-content;
+    white-space: nowrap;
+    &[data-shown] {
+      animation: notice-glide var(--glide) linear infinite;
+    }
+    &:active,
+    &:hover,
+    .group\/notice:has(:focus-visible) & {
+      animation-play-state: paused;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      &[data-shown] {
+        animation: none;
+      }
+    }
+  }
+}
+@keyframes notice-glide {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  3% {
+    opacity: 1;
+  }
+  18% {
+    transform: none;
+  }
+  85% {
+    transform: translateX(min(0px, 100cqi - 100%));
+  }
+  97% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(min(0px, 100cqi - 100%));
   }
 }
 
