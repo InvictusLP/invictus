@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 type StateScreenProps = {
   /** The code, drawn large in white dots: `404`, `429`, `500`, `501`. Every state screen has one. */
   code: string;
-  /** What the code means here. It is not shown: it is the accessible name of the code, with the code. */
+  /** What failed or is missing. It is not shown: it is the accessible name of the code, with the code. */
   title: string;
-  /** One or two plain sentences: what happened, and what the user can do. */
+  /** What happened, in a few words; the actions say what the user can do. */
   children: ReactNode;
   /** The next steps, the most useful first. */
   actions?: ReactNode;

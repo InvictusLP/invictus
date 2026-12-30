@@ -31,6 +31,7 @@ const WorkstationSkeleton = lazy(() =>
 
 export type SkeletonVariant =
   | 'table'
+  | 'rows'
   | 'dashboard'
   | 'performance'
   | 'chart'
@@ -116,6 +117,17 @@ function FormSkeleton() {
   );
 }
 
+/** Rows with a mark, a line of text and a control, as the alert rules. */
+function RowsSkeleton() {
+  return (
+    <div className="flex flex-col gap-2">
+      {CARDS.map((id) => (
+        <Skeleton key={id} className="h-14 w-full rounded-control" />
+      ))}
+    </div>
+  );
+}
+
 /** Content-shaped placeholders share the exact layout slots of their loaded views. One accessible status per group. */
 export function ContentSkeleton({
   variant = 'table',
@@ -134,6 +146,8 @@ export function ContentSkeleton({
           <ShellSkeleton account={variant === 'account'} />
         ) : variant === 'positions' ? (
           <PositionsSkeleton />
+        ) : variant === 'rows' ? (
+          <RowsSkeleton />
         ) : variant === 'form' ? (
           <FormSkeleton />
         ) : variant === 'workstation' ? (

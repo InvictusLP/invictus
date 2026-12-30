@@ -17,30 +17,21 @@ export default function RootError({ error, reset }: { error: Error & { digest?: 
         <div role="alert" className="flex flex-col items-center gap-3">
           <span
             role="img"
-            aria-label={`${found.display}: ${found.title}`}
+            aria-label={`${found.display}: The terminal could not be loaded`}
             className="num dot-matrix -mb-3 select-none font-bold text-display tracking-tight"
           >
             {found.display}
           </span>
-          <p className="max-w-sm text-fg-soft">{found.message}</p>
+          <p className="max-w-sm text-fg-soft">{found.title}</p>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <button
-            type="button"
-            onClick={found.step === 'reload' ? () => window.location.reload() : reset}
-            className="inline-flex h-9 items-center rounded-full bg-light px-4 font-semibold text-ink text-num transition duration-250 ease-ui hover:bg-white active:scale-95"
-          >
-            {found.step === 'reload' ? 'Reload' : 'Try again'}
-          </button>
-          {/* A full page load, not a route change: the router may be what failed. */}
-          <button
-            type="button"
-            onClick={() => window.location.assign('/')}
-            className="inline-flex h-9 items-center rounded-full bg-raised px-4 font-semibold text-fg text-num inset-ring inset-ring-line transition duration-250 ease-ui hover:text-white hover:inset-ring-line-hover"
-          >
-            Reload the terminal
-          </button>
-        </div>
+        {/* The links of the shell above load a whole page, for when the router is what failed. */}
+        <button
+          type="button"
+          onClick={found.step === 'reload' ? () => window.location.reload() : reset}
+          className="inline-flex h-9 items-center rounded-full bg-light px-4 font-semibold text-ink text-num transition duration-250 ease-ui hover:bg-white active:scale-95"
+        >
+          {found.step === 'reload' ? 'Reload' : 'Try again'}
+        </button>
       </main>
     </ErrorShell>
   );

@@ -33,7 +33,7 @@ import { type Alert, type AlertKind, inbox } from '../model/inbox';
 import { useInbox } from './alert-center';
 
 /** Every kind the API can send has an icon and a colour: red for a loss, amber for care, green for good news. */
-const KIND: Record<AlertKind, { Icon: LucideIcon; tone: string }> = {
+export const KIND: Record<AlertKind, { Icon: LucideIcon; tone: string }> = {
   'out-of-range': { Icon: CircleAlert, tone: 'text-neg' },
   'back-in-range': { Icon: CircleCheck, tone: 'text-pos' },
   'near-edge': { Icon: TriangleAlert, tone: 'text-caution' },
@@ -139,8 +139,7 @@ function Alerts({
   tall?: boolean;
 }) {
   const now = Date.now();
-  if (alerts.length === 0)
-    return <EmptyState>No notifications yet. The alerts you turn on in Settings appear here.</EmptyState>;
+  if (alerts.length === 0) return <EmptyState icon={Bell}>No notifications</EmptyState>;
   const row = cn('flex w-full items-center gap-2.5 px-3', tall ? 'min-h-12 px-4' : 'h-10');
   return (
     <ul className="min-h-0 overflow-y-auto py-1">

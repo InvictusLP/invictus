@@ -321,17 +321,12 @@ export function CalendarTab() {
   const query = usePortfolioCalendar(param && MONTH.test(param) ? param : null);
   return (
     <ViewState
-      skeleton="calendar"
       fill
       query={query}
-      name="The calendar"
+      view="calendar"
       isEmpty={calendarEmpty}
-      empty={
-        <span className="flex flex-col items-center gap-4">
-          No result yet. Each day a position is closed gets a result here.
-          <FindPool />
-        </span>
-      }
+      empty="No closed positions yet"
+      action={<FindPool />}
     >
       {(data) => <Month data={data} onMonth={(month) => void setMonth(month)} />}
     </ViewState>

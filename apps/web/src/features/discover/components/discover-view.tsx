@@ -1,14 +1,14 @@
 'use client';
 
 import { POOL_SORTS, POOL_TABS, POOL_TIMEFRAMES, type PoolSort, type PoolTab } from '@invictus/schemas';
-import { Plus } from 'lucide-react';
+import { Plus, SearchX } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState, useQueryStates } from 'nuqs';
 import { useCallback, useMemo, useState } from 'react';
-import { errorCase } from '@/api';
 import { CHAINS } from '@/components/identity/registry';
 import { AnswerTime } from '@/components/states/answer-time';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
+import { StaleNotice } from '@/components/states/stale-notice.tsx';
 import { DataTable, type SortingState } from '@/components/table/data-table';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
@@ -182,6 +182,7 @@ export function DiscoverView() {
           ) : rows.length === 0 ? (
             <PageBody>
               <EmptyState
+                icon={SearchX}
                 action={
                   filtered ? (
                     <Button variant="quiet" onClick={() => setFilters(null)}>
@@ -190,11 +191,9 @@ export function DiscoverView() {
                   ) : undefined
                 }
               >
-                {filtered
-                  ? 'No pools pass these filters.'
-                  : chain.length > 0
-                    ? `No pools on ${chain.map((item) => item.name).join(', ')} match this view.`
-                    : 'No pools match this view.'}
+                {!filtered && chain.length > 0
+                  ? `No pools on ${chain.map((item) => item.name).join(', ')}`
+                  : 'No pools'}
               </EmptyState>
             </PageBody>
           ) : (
@@ -233,11 +232,7 @@ export function DiscoverView() {
                     </>
                   ) : null}
                 </span>
-                {page.isError && rows.length > 0 ? (
-                  <span role="alert" className="truncate text-neg">
-                    Not updating: {errorCase(page.error).code} {errorCase(page.error).reason}
-                  </span>
-                ) : null}
+                {page.isError ? <StaleNotice error={page.error} /> : null}
               </span>
               <Pagination
                 aria-label="Pages of the pool list"
