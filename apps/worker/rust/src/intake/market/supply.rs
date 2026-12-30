@@ -195,7 +195,8 @@ pub(in crate::intake) async fn read(
 // prices.mjs invokes this after the price role has populated its own schedule.
 #[cfg(test)]
 pub(super) async fn check_card(queue: &Intake) {
-    let cfg = &service::read_settings(queue).await.unwrap()["worker.supply"];
+    let settings = service::read_settings(queue).await.unwrap();
+    let cfg = &settings["worker.supply"];
     let tokens = claim(queue, "eip155:8453", cfg).await.unwrap();
     let t = tokens.iter().find(|t| t.0 == 3).unwrap();
     let mut word = [0; 32];
@@ -217,6 +218,86 @@ pub(super) async fn check_card(queue: &Intake) {
             AND (observed_at,valid_until)=(SELECT observed_at,valid_until FROM asset.supply_due WHERE token_id=3))
         FROM market.pool_cards WHERE pool_id=5").fetch_one(&queue.pool).await.unwrap();
     assert!(verified);
+    refresh_during_sample(queue, &settings).await;
+}
+
+#[cfg(test)]
+async fn refresh_during_sample(queue: &Intake, settings: &Value) {
+    let cfg = &settings["worker.supply"];
+    sqlx::raw_sql(
+        "UPDATE asset.supply_due SET next_at=now() WHERE token_id=3;
+         INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source)
+         VALUES (3,to_timestamp(1900000070),to_timestamp(1900000370),0.999,'chainlink');
+         UPDATE market.pool_due SET price_at=now() WHERE pool_id=5",
+    )
+    .execute(&queue.pool)
+    .await
+    .unwrap();
+    let tokens = claim(queue, "eip155:8453", cfg).await.unwrap();
+    let claimed = tokens.iter().find(|t| t.0 == 3).unwrap();
+    assert!(claim(queue, "eip155:8453", cfg).await.unwrap().is_empty());
+    let rows = vec![sample(
+        claimed,
+        "erc20_total_supply",
+        "12345678901235".into(),
+    )];
+
+    let mut gate = queue.pool.begin().await.unwrap();
+    sqlx::query("SELECT FROM asset.prices WHERE token_id=3 FOR UPDATE")
+        .execute(&mut *gate)
+        .await
+        .unwrap();
+    let (price, supply) = tokio::join!(
+        queue.price_tokens(1, 1_900_000_075_000, &settings["worker.token_prices"]),
+        async {
+            wait_for_price_writers(&mut gate, 1).await;
+            let (stored, ()) = tokio::join!(store(queue, cfg, 92, rows), async {
+                wait_for_price_writers(&mut gate, 2).await;
+                gate.rollback().await.unwrap();
+            });
+            stored
+        }
+    );
+    assert!(price.unwrap().stored > 0);
+    supply.unwrap();
+    let committed: bool = sqlx::query_scalar(
+        "SELECT p.price_usd=0.999 AND p.state='exact' AND p.total_supply=12345678901235
+           AND q.revision=$1+1 AND q.block_number=92
+           AND q.next_at=q.observed_at+$2::int*interval '1 second'
+           AND EXISTS (SELECT FROM asset.supply_snapshots n WHERE n.token_id=p.token_id
+             AND n.observed_at=q.observed_at AND n.block_number=92 AND n.total_supply=p.total_supply)
+         FROM asset.prices p JOIN asset.supply_due q USING(token_id) WHERE p.token_id=3",
+    )
+    .bind(claimed.1)
+    .bind(service::number(cfg, "interval_s").unwrap())
+    .fetch_one(&queue.pool)
+    .await
+    .unwrap();
+    assert!(
+        committed,
+        "the sample must replace the claim's retry deadline"
+    );
+}
+
+#[cfg(test)]
+async fn wait_for_price_writers(db: &mut sqlx::PgConnection, count: i64) {
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let blocked: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_locks WHERE NOT granted
+                 AND (transactionid=pg_current_xact_id()::xid OR relation='asset.prices'::regclass)",
+            )
+            .fetch_one(&mut *db)
+            .await
+            .unwrap();
+            if blocked == count {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .expect("workers did not queue for the same price");
 }
 
 #[cfg(test)]
