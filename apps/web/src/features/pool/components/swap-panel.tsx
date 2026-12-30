@@ -33,7 +33,7 @@ import { type SwapToken, sameToken, swapTokenOf, TokenPicker } from './token-pic
 const CHIPS = [25, 50, 75, 100] as const;
 
 /** Why the settings stop a swap from being sent, in words, or null (Settings: fee limit and price impact). */
-const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
+const limitedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
   const network = quote.fees.networkUsd;
   if (preferences.maxGasUsd !== 'off') {
     if (!isExact(network)) return 'The network fee is not exact, so your gas limit cannot be checked (Settings, Gas)';
@@ -42,6 +42,18 @@ const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferenc
   }
   return impactBlocked(quote.priceImpactPercent, preferences.priceImpactPercent);
 };
+/** Why a swap cannot be sent, in words, or null: no wallet to pay from, an unconfirmed token, or the settings. */
+const blockedBy = (
+  wallet: string | null,
+  missing: string | null,
+  quote: SwapQuote,
+  preferences: ReturnType<typeof usePreferences>,
+) =>
+  wallet === null
+    ? 'There is no wallet of this chain to swap from'
+    : missing
+      ? `${missing} is unverified: pick it again to confirm it`
+      : limitedBy(quote, preferences);
 /** A measured dollar figure to the cent, or a dash when there is none to show. */
 const usdText = (value: Parameters<typeof shownText<string>>[0]) => shownText(value, cents) ?? '—';
 
@@ -155,7 +167,7 @@ export function SwapPanel({
           speed: speedOf(preferences.priority),
         }
       : null;
-  const quote = useSwapQuote(identity, query);
+  const quote = useSwapQuote(identity, query, JSON.stringify([query, balances.walletId]));
   // A quote past its 20 s is never sent; the button asks for a new one first.
   const shown = !sendable || quote.waiting || quote.isPlaceholderData || quote.error ? undefined : quote.data;
   const stale = shown !== undefined && (quote.expired || quote.paused);
@@ -163,10 +175,10 @@ export function SwapPanel({
   const acknowledgement = current
     ? acknowledgementOf(current, { pays: pay, receives: receive }, confirmedOnChain)
     : { addresses: [], missing: null };
+  // Signed out or still reading the wallets, a missing wallet is not yet a reason: the button says which it is.
+  const walletKnown = balances.status === 'ready' || balances.status === 'failed';
   const blocked = current
-    ? acknowledgement.missing
-      ? `${acknowledgement.missing} is unverified: pick it again to confirm it`
-      : blockedBy(current, preferences)
+    ? blockedBy(walletKnown ? balances.walletId : '', acknowledgement.missing, current, preferences)
     : null;
   const short = balances.status === 'ready' && typed > (held?.amount ?? 0) + 1e-9;
 
@@ -228,12 +240,7 @@ export function SwapPanel({
             ]
           : []),
       ],
-      blocked: () =>
-        request === null
-          ? 'There is no wallet of this chain to swap from'
-          : acknowledged.missing
-            ? `${acknowledged.missing} is unverified: pick it again to confirm it`
-            : blockedBy(fresh, preferences),
+      blocked: () => blockedBy(wallet, acknowledged.missing, fresh, preferences),
       commit: () => `Swap ${tokenAmountText(fresh.pays)}`,
       progress: () => `Swapping ${pair}`,
       done: () => `Swapped ${tokenAmountText(fresh.pays)} for ${fresh.receives.token.symbol}`,
@@ -259,14 +266,16 @@ export function SwapPanel({
               : short
                 ? { label: `Not enough ${pay.symbol}`, run: () => {}, disabled: true }
                 : blocked
-                  ? { label: 'Over your limits', run: () => {}, disabled: true }
+                  ? { label: balances.walletId ? 'Over your limits' : 'Swap', run: () => {}, disabled: true }
                   : stale && !quote.isFetching
                     ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
                     : !current
                       ? quote.error && !quote.isFetching
                         ? { label: 'No quote', run: () => {}, disabled: true }
                         : { label: 'Finding the best route', run: () => {}, disabled: true, busy: 'quiet' }
-                      : { label: 'Swap', run: () => void send(), disabled: false };
+                      : balances.status === 'loading'
+                        ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
+                        : { label: 'Swap', run: () => void send(), disabled: false };
 
   const failure = quote.error;
   return (

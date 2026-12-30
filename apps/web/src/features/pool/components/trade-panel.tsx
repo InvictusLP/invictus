@@ -54,7 +54,7 @@ import {
   withinBins,
   worthOf,
 } from '../model/deposit';
-import { depositBlocked, depositPreview, depositRequest } from '../model/deposit-preview.ts';
+import { depositBlocked, depositPreview, depositRequest, depositStopped } from '../model/deposit-preview.ts';
 import { poolSubject } from '../model/listed';
 import { amountsProblem, NATIVE_SYMBOL, quoteQuery, rangeProblem, STABLE_SYMBOL } from '../model/zap';
 import { AmountRow, CHIP, TokenBadge, type TradeAction, TradeFooter, type ZapCoin } from './deposit-fields';
@@ -500,7 +500,14 @@ export function TradePanel({
     return null;
   })();
 
-  const blocked = current ? depositBlocked(current, preferences) : null;
+  const request = balances.walletId && query ? depositRequest(pool, balances.walletId, query, zapping) : null;
+  // Signed out or still reading the wallets, a missing wallet is not yet a reason: the button says which it is.
+  const walletKnown = balances.status === 'ready' || balances.status === 'failed';
+  const blocked = !current
+    ? null
+    : walletKnown
+      ? depositStopped(request, current, preferences)
+      : depositBlocked(current, preferences);
   const total = worth === null ? '' : formatUsdWhole(Math.round(worth));
 
   // Add asks the quote once more and sends that answer (the latest quote, above all on Add).
@@ -510,7 +517,6 @@ export function TradePanel({
     setConfirming(true);
     const latest = await quote.latest().finally(() => setConfirming(false));
     if (!latest) return;
-    const request = balances.walletId && query ? depositRequest(pool, balances.walletId, query, zapping) : null;
     const spec = depositPreview(pool, latest, priceRange, preferences, total, zapping, request);
     if (spec.blocked?.({})) return;
     if (preferences.confirmTransactions || latest.reviewRequired) {
@@ -543,14 +549,16 @@ export function TradePanel({
                 : shortfall
                   ? { label: shortfall.button, run: () => {}, disabled: true }
                   : blocked
-                    ? { label: 'Over your limits', run: () => {}, disabled: true }
+                    ? { label: request ? 'Over your limits' : `Add ${total}`, run: () => {}, disabled: true }
                     : stale && !quote.isFetching
                       ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
                       : !current
                         ? quote.error && !quote.isFetching
                           ? { label: 'No quote', run: () => {}, disabled: true }
                           : { label: 'Finding the best route', run: () => {}, disabled: true, busy: 'quiet' }
-                        : { label: `Add ${total}`, run: () => void send(), disabled: false };
+                        : balances.status === 'loading'
+                          ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
+                          : { label: `Add ${total}`, run: () => void send(), disabled: false };
 
   const hint = (which: 'base' | 'quote') => {
     const part = side === 'both' ? share : side === 'up' ? 0 : 1;

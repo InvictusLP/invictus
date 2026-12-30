@@ -24,8 +24,15 @@ test.beforeAll(async () => {
         import { SwapPanel } from '@/features/pool/components/swap-panel';
         function Panel() {
           const [range, onRange] = useState(null);
+          const [, setSignedOut] = useState(false);
           const client = useQueryClient();
           const { detail } = window;
+          const wallets = queryKeys.wallets('simulated');
+          window.changeWallet = () => client.setQueryData(wallets, list => ({
+            ...list, wallets: list.wallets.map(wallet => wallet.family === 'solana' ? {...wallet, id: wallet.id + '2'} : wallet),
+          }));
+          window.signOut = () => { window.signedOut = true; setSignedOut(true); };
+          window.reloadWallets = () => void client.resetQueries({queryKey: wallets});
           window.changeLimit = () => applyPreferences({priceImpactPercent: '0.1'});
           window.tick = () => client.setQueryData(queryKeys.poolLive(poolKeyOf(detail.pool.identity)), {
             price: {...detail.poolPrice, value: '1.36269'}, asOf: detail.asOf + 1,
@@ -50,7 +57,7 @@ test.beforeAll(async () => {
       resolveDir: process.cwd(),
     },
     alias: {
-      '@/providers/auth': `data:text/javascript,export const useAuth = () => ({status:'signed-in'}); export const useAccountId = () => 'simulated';`,
+      '@/providers/auth': `data:text/javascript,export const useAuth = () => ({status: window.signedOut ? 'signed-out' : 'signed-in'}); export const useAccountId = () => 'simulated';`,
       '@/features/actions/components/action-dialog': `data:text/javascript,export const ActionDialog = () => null; export const useSendSpec = () => () => document.querySelector('output').textContent = 'Direct action';`,
     },
     bundle: true,
@@ -169,7 +176,61 @@ for (const confirm of [true, false]) {
       await expect(review).toBeEmpty();
       await expect(input).toHaveValue('0.2');
     });
+
+    for (const [change, run] of [
+      ['wallet change', 'window.changeWallet()'],
+      ['sign-out', 'window.signOut()'],
+    ] as const) {
+      test(`${tab} drops the press on a ${change} during the final read (review: ${confirm})`, async ({ page }) => {
+        const { action, review } = await open(page, tab, 'RIQU', confirm);
+        const final = await hold(page, () => action.click());
+        await page.evaluate(run);
+        await answer(final);
+        await expect(action).toHaveAccessibleName(
+          change === 'sign-out' ? 'Sign in' : tab === 'Deposit' ? 'Add $37' : 'Swap',
+        );
+        await expect(action).toBeEnabled();
+        await expect(review).toBeEmpty();
+        await expect(page.getByRole('textbox').first()).toHaveValue('0.2');
+      });
+    }
+
+    test(`${tab} says why it is unavailable without a wallet (review: ${confirm})`, async ({ page }) => {
+      const { action, review, terms } = await open(page, tab, 'RIQU', confirm);
+      await page.route('**/v1/me/wallets*', (route) =>
+        route.fulfill({
+          status: 503,
+          json: { type: 'about:blank', title: 'Unavailable', status: 503, code: 'unavailable' },
+        }),
+      );
+      await page.evaluate('window.reloadWallets()');
+      if (tab === 'Deposit') await page.getByRole('textbox').first().fill('30');
+      await expect(terms).toBeVisible();
+      await expect(page.locator('footer').getByRole('alert')).toHaveText(
+        `There is no wallet of this chain to ${tab === 'Deposit' ? 'deposit' : 'swap'} from`,
+        { timeout: 15_000 },
+      );
+      await expect(action).toBeDisabled();
+      await expect(review).toBeEmpty();
+    });
   }
+}
+
+for (const tab of ['Deposit', 'Swap'] as const) {
+  test(`${tab} waits for the wallets before it can be pressed`, async ({ page }) => {
+    const { action, terms } = await open(page, tab);
+    const wallets = Promise.withResolvers<Route>();
+    await page.route('**/v1/me/wallets*', (route) => wallets.resolve(route), { times: 1 });
+    await page.evaluate('window.reloadWallets()');
+    const held = await wallets.promise;
+    if (tab === 'Deposit') await page.getByRole('textbox').first().fill('30');
+    await expect(terms).toBeVisible();
+    await expect(action).toHaveAccessibleName('Reading your session');
+    await expect(action).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('footer').getByRole('alert')).toHaveCount(0);
+    await answer(held);
+    await expect(action).toHaveAttribute('aria-busy', 'false');
+  });
 }
 
 for (const tab of ['Deposit', 'Swap'] as const) {
