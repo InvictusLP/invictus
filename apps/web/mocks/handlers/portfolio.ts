@@ -247,6 +247,7 @@ export const portfolioSummary = (
       ? missing('The prices of a day ago were not read.')
       : measuredShare(moved.price, liquidity - moved.price, now, noBase),
     activeRanges: open.length,
+    pending: 0,
     totalPnlUsd: ok(usd(total(ledger.map((position) => resultOf(position).net))), now),
     totalReturnPercent: measuredShare(
       total(ledger.map((position) => resultOf(position).net)),

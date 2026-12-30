@@ -16,6 +16,7 @@ use super::{
     account::{self, Caller},
     chain_slug,
     measurement::{Freshness, Measured, unavailable},
+    positions::{Check, incomplete},
     ratio,
     results::{
         Asked, Built, NOT_BUILT, ON_CHAIN, ROLLUP, built, named, percent, pools, require_chain,
@@ -28,6 +29,7 @@ use super::{
 
 const HEAT_DAYS: i64 = 182;
 const SLICES: usize = 8;
+const PENDING: &str = "a position is still being read";
 
 /// How an account's open positions are shown.
 #[derive(Deserialize)]
@@ -88,8 +90,9 @@ JOIN market.pools p ON p.pool_id = pos.pool_id
 JOIN network.chains ch ON ch.chain_no = p.chain_no
 JOIN dex.variants v ON v.variant_id = p.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-WHERE h.status = 'open' AND {ON_CHAIN}
-GROUP BY ch.caip2, pr.slug, bucket"
+WHERE h.status = 'open' AND {ON_CHAIN} AND NOT {}
+GROUP BY ch.caip2, pr.slug, bucket",
+        incomplete("h.position_id")
     )
 }
 
@@ -118,9 +121,10 @@ fn earnings() -> String {
   CROSS JOIN LATERAL (SELECT (pos.state#>>'{{unclaimed,amounts,0}}')::numeric AS a0,
     (pos.state#>>'{{unclaimed,amounts,1}}')::numeric AS a1, (pos.state#>>'{{unclaimed,at}}')::bigint AS at) u
   CROSS JOIN LATERAL (SELECT {} + {} AS unclaimed) x
-  WHERE h.status = 'open' AND {ON_CHAIN}",
+  WHERE h.status = 'open' AND {ON_CHAIN} AND NOT {}",
         worth(0),
-        worth(1)
+        worth(1),
+        incomplete("h.position_id")
     )
 }
 
@@ -194,13 +198,16 @@ fn add<'a>(values: impl IntoIterator<Item = &'a str>) -> Result<String, ReadErro
     ratio::trimmed(&total, 6)
 }
 
-fn sum(groups: &[&Group], fresh: Freshness) -> Result<Sum, ReadError> {
+fn sum(groups: &[&Group], pending: u64, fresh: Freshness) -> Result<Sum, ReadError> {
     let missing = |reason| {
         Ok(Sum {
             usd: unavailable(reason)?,
             text: None,
         })
     };
+    if pending > 0 {
+        return missing(PENDING);
+    }
     let Some(oldest) = groups.iter().map(|group| group.oldest).min() else {
         return missing("no open position has been valued yet");
     };
@@ -239,6 +246,7 @@ fn share(part: &Sum, whole: &Sum) -> Result<Option<String>, ReadError> {
 fn slices(
     groups: &[Group],
     total: &Sum,
+    pending: u64,
     fresh: Freshness,
     key: impl Fn(&Group) -> Result<String, ReadError>,
 ) -> Result<Vec<Value>, ReadError> {
@@ -248,7 +256,7 @@ fn slices(
     }
     let mut parts = Vec::new();
     for (key, groups) in by_key {
-        let part = sum(&groups, fresh)?;
+        let part = sum(&groups, pending, fresh)?;
         let value = part.text.as_deref().map(ratio::read).transpose()?;
         parts.push((key, part, value));
     }
@@ -288,7 +296,7 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         "SELECT count(*) AS n FROM wallet.wallets WHERE removed_at IS NULL AND kind <> 'watch'";
     let statements = [
         asked.known_chain(),
-        super::positions::conflicts(ON_CHAIN, vec![asked.chain()]),
+        Check::of(ON_CHAIN, vec![asked.chain()]),
         Statement::new(groups(), vec![asked.chain(), near]),
         Statement::new(days, span),
         built(asked.chain()),
@@ -299,7 +307,7 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
     ];
     let [
         known,
-        conflict,
+        check,
         groups,
         days,
         built,
@@ -309,25 +317,23 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         largest,
     ] = state.store.read_as(&caller, statements).await?;
     require_chain(&known)?;
-    if !conflict.is_empty() {
-        return Err(ReadError::Unavailable);
-    }
+    let pending = Check::pending(&check)?;
     let groups: Vec<Group> = parse(&groups)?;
     let days: Vec<Day> = parse(&days)?;
     let built: Option<Built> = parse(&built)?.pop();
     let Count { n: wallets } = parse(&wallets)?.pop().ok_or(ReadError::InvalidOutput)?;
 
-    let total = sum(&groups.iter().collect::<Vec<_>>(), fresh)?;
+    let total = sum(&groups.iter().collect::<Vec<_>>(), pending, fresh)?;
     let bucket = |name: &str| {
         let own: Vec<_> = groups.iter().filter(|group| group.bucket == name).collect();
         // No position in a state is a measured zero of it, not a missing figure.
-        let part = if own.is_empty() {
+        let part = if own.is_empty() && pending == 0 {
             Sum {
                 usd: stored(Some("0"), fresh.now, "")?,
                 text: Some("0".to_owned()),
             }
         } else {
-            sum(&own, fresh)?
+            sum(&own, pending, fresh)?
         };
         let positions: u64 = own.iter().map(|group| group.positions).sum();
         let shown =
@@ -386,11 +392,12 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
     let earned: Earned = parse(&earned)?.pop().ok_or(ReadError::InvalidOutput)?;
     let is_stale = earned.stale == Some(true);
     let unclaimed = match (&earned.unclaimed, earned.at) {
+        _ if pending > 0 => unavailable(PENDING)?,
         (Some(value), Some(at)) => fresh.seen(add([value.as_str()])?, at, is_stale)?,
         _ => not_stored("the unclaimed fees")?,
     };
     let pools = named(&largest_pool, fresh)?;
-    let largest = match parse::<Largest>(&largest)?.pop() {
+    let largest = match parse::<Largest>(&largest)?.pop().filter(|_| pending == 0) {
         Some(row) => pools
             .get(&row.pool_id)
             .map(|pool| {
@@ -407,6 +414,7 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         .filter(|built| !built.partial)
         .and_then(|built| Some((built.realized.as_deref()?, built.capital.as_deref()?)));
     let (pnl, returned) = match (&earned.pnl, &earned.capital, earned.at, closed) {
+        _ if pending > 0 => (unavailable(PENDING)?, unavailable(PENDING)?),
         (Some(pnl), Some(capital), Some(at), Some((realized, spent))) => {
             let (pnl, capital) = (
                 add([pnl.as_str(), realized])?,
@@ -441,6 +449,7 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         "activeLiquidityUsd": total.usd,
         "activeLiquidityChangePercent": not_stored("the value history")?,
         "activeRanges": inside.0 + near.0,
+        "pending": pending,
         "totalPnlUsd": pnl,
         "totalReturnPercent": returned,
         "realizedAllTimeUsd": all_time,
@@ -456,8 +465,8 @@ async fn read(state: super::State, caller: Caller, asked: Asked) -> Result<Value
         "unclaimed": {"positions": earned.claimable, "largest": largest},
         "health": {"inRange": inside.1, "nearEdge": near.1, "outOfRange": out.1},
         "allocation": {
-            "chain": slices(&groups, &total, fresh, |group| chain_slug(&group.caip2).map(str::to_owned))?,
-            "protocol": slices(&groups, &total, fresh, |group| Ok(group.protocol.clone()))?,
+            "chain": slices(&groups, &total, pending, fresh, |group| chain_slug(&group.caip2).map(str::to_owned))?,
+            "protocol": slices(&groups, &total, pending, fresh, |group| Ok(group.protocol.clone()))?,
             "token": [],
         },
         "pools": [],

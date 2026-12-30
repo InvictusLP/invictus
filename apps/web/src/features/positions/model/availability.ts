@@ -1,8 +1,13 @@
+import type { PositionList } from '@invictus/schemas';
 import type { QueryFunctionContext, QueryKey } from '@tanstack/react-query';
-import { ApiError } from '@/api';
+import { ApiError, newestFirst } from '@/api';
 
 export const positionUnavailable = (error: unknown): error is ApiError =>
   error instanceof ApiError && error.status === 503;
+
+/** The newer list. A position read since then may carry an older time than the answer it was missing from. */
+export const newestPositions = (before: unknown, next: unknown) =>
+  (before as PositionList | undefined)?.pending === (next as PositionList).pending ? newestFirst(before, next) : next;
 
 const chains = (key: QueryKey) => (key[4] as { chain?: string } | undefined)?.chain?.split(',') ?? ['all'];
 

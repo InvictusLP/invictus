@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import {
   PositionActions,
   PositionFees,
@@ -83,6 +84,7 @@ function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRa
     return (
       <ErrorState title="Your positions could not be loaded" error={query.error} onRetry={() => void query.refetch()} />
     );
+  const { pending } = query.data;
   const mine = query.data.positions.filter((position) => sameIdentity(position, identity));
   if (mine.length === 0)
     return (
@@ -95,11 +97,12 @@ function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRa
           </Button>
         }
       >
-        No open positions
+        {pending > 0 ? pendingText(pending) : 'No open positions'}
       </EmptyState>
     );
   return (
     <>
+      <PendingPositions count={pending} className="border-line border-b px-3 py-2" />
       {/* Two lines to a position, so its actions and every figure fit the narrowest pane with no sideways scroll. No
           shape and no age here: the Positions page and a phone's position show them. */}
       <table className="w-full table-fixed border-collapse" aria-label="Your positions in this pool">

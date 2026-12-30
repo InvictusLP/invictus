@@ -28,12 +28,12 @@ const performance = portfolioPerformanceSchema.parse(
 const calendar = portfolioCalendarSchema.parse(read('/v1/me/portfolio/calendar'));
 const list = walletListSchema.parse(read('/v1/me/wallets'));
 
-const answers = vi.hoisted(() => ({ wallets: null as unknown }));
+const answers = vi.hoisted(() => ({ wallets: null as unknown, summary: null as unknown }));
 const answer = (data: unknown) => ({ data, isPending: false, isError: false, error: null, refetch: () => {} });
 vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in' }), useAccountId: () => 'account-1' }));
 vi.mock('../hooks/use-portfolio', async (original) => ({
   ...(await original<typeof import('../hooks/use-portfolio')>()),
-  usePortfolioSummary: () => answer(summary),
+  usePortfolioSummary: () => answer(answers.summary ?? summary),
   usePortfolioPerformance: () => answer(performance),
   usePortfolioCalendar: () => answer(calendar),
   useWallets: () => answer(answers.wallets),
@@ -56,6 +56,23 @@ it('writes the state of the ranges and the largest part of the liquidity once ea
   expect(times(text, `${Number(summary.allocation.chain[0]?.percent).toFixed(1)}%`)).toBe(1);
   // The colours of the days are also words.
   expect(text).toMatch(/\d+ gain \/ \d+ loss days/);
+});
+
+it('counts the positions still being read beside the ranges, and says why a total is missing', () => {
+  const unread = { status: 'unavailable' as const, reason: 'a position is still being read' };
+  answers.summary = { ...summary, pending: 2, activeLiquidityUsd: unread };
+  const html = show(<SummaryTab period="30d" />);
+  expect(times(textOf(html), '2 positions are still being read')).toBe(2);
+  expect(html).toContain(unread.reason);
+  // An account with nothing else yet is not an empty one.
+  answers.summary = {
+    ...summary,
+    ...{ pending: 1, realized: [], activeRanges: 0, allocation: { chain: [], protocol: [], token: [] } },
+  };
+  const text = textOf(show(<SummaryTab period="30d" />));
+  expect(text).toContain('1 position is still being read');
+  expect(text).not.toContain('No liquidity');
+  answers.summary = null;
 });
 
 it('keeps what the returns are measured against, and the return itself once', () => {

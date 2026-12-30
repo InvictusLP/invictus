@@ -7,6 +7,9 @@ export async function compare({ db, pool, worker, sql, after, now, user }) {
    VALUES ($1,'out-of-range',$2,'{}','{"channels":["inbox","telegram"],"digest":"off","cooldownSeconds":30}',1)`,
     [user, subject],
   );
+  await pool.query(`INSERT INTO market.pool_cards
+      (pool_id,chain_no,protocol_id,variant_id,base_token_id,quote_token_id,fee_ppb,spacing,has_hook,liquidity,as_of)
+    VALUES (1,1,1,1,1,2,500000,60,false,'active',now()) ON CONFLICT DO NOTHING`);
   const hold = async (inside) =>
     pool.query('UPDATE portfolio.valuations SET in_range=$1, pool_tick=$2', [inside, inside ? 0 : 60]);
   const ts = async (seconds) => evaluateRangeAlerts(db.as('worker'), new Date(now + seconds * 1000), 10, 300);
@@ -42,6 +45,21 @@ export async function compare({ db, pool, worker, sql, after, now, user }) {
   await run(0);
   assert.deepEqual(await notes(), []);
   await pool.query("UPDATE market.positions SET status='closed',closed_at=now() WHERE position_id=2");
+  const { rows: valued } = await pool.query('SELECT to_jsonb(v) AS row FROM portfolio.valuations v');
+  for (const [missing, stored, params] of [
+    ['UPDATE market.positions SET liquidity=NULL', 'UPDATE market.positions SET liquidity=1000000000000000000'],
+    ["UPDATE asset.tokens SET symbol='' WHERE token_id=1", "UPDATE asset.tokens SET symbol='AAA' WHERE token_id=1"],
+    [
+      'DELETE FROM portfolio.valuations',
+      'INSERT INTO portfolio.valuations SELECT * FROM jsonb_populate_record(NULL::portfolio.valuations,$1)',
+      [valued[0].row],
+    ],
+  ]) {
+    await pool.query(missing);
+    await run(0);
+    assert.deepEqual(await notes(), []);
+    await pool.query(stored, params);
+  }
   await run(1);
   await run(2);
   const titled = structuredClone(expected);

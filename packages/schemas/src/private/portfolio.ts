@@ -25,6 +25,11 @@ export const POSITION_BAR_LIMIT = 160;
 
 /** A day in UTC, `2026-10-14`. Days are UTC for every user. */
 const day = /* @__PURE__ */ z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Open positions left out of a list, its counts and its totals because their required data is not stored yet. */
+const pending = /* @__PURE__ */ count.meta({
+  description:
+    'Open positions still being read: in no row, count or total beside this, whatever the page. A total that depends on them is unavailable.',
+});
 const month = /* @__PURE__ */ z.string().regex(/^\d{4}-\d{2}$/);
 /** What identifies a pool on screen: enough for the pool cell and the link to its page. */
 const pool = /* @__PURE__ */ poolSummaryObject.pick({
@@ -87,6 +92,7 @@ export const portfolioSummarySchema = /* @__PURE__ */ z
     activeLiquidityUsd: usd,
     activeLiquidityChangePercent: percent,
     activeRanges: count,
+    pending,
     /** What open and closed positions made, before gas, unclaimed fees included. */
     totalPnlUsd: usd.meta({ description: 'What open and closed positions made, before gas, unclaimed fees included.' }),
     totalReturnPercent: percent,
@@ -291,6 +297,7 @@ export const positionListSchema = /* @__PURE__ */ z
       )
       .max(100),
     nextCursor: cursor.nullable().meta({ description: 'The cursor of the next page; null on the last.' }),
+    pending,
     asOf: unixSeconds,
   })
   .meta({ description: "A page of the account's open positions, the largest deposit first." });

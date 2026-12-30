@@ -14,6 +14,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet.tsx';
 import { Button } from '@/components/ui/button';
 import { TabsContent } from '@/components/ui/tabs';
 import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
 import { sendsAtOnce } from '@/features/positions/model/actions.ts';
@@ -138,6 +139,7 @@ export function MobileWorkstation({
               />
             ) : mine.length ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <PendingPositions count={query.data.pending} className="md:col-span-2" />
                 {mine.map((item) => (
                   <MobilePosition
                     key={item.id}
@@ -151,7 +153,7 @@ export function MobileWorkstation({
                 ))}
               </div>
             ) : (
-              <EmptyState>No open positions</EmptyState>
+              <EmptyState>{query.data.pending > 0 ? pendingText(query.data.pending) : 'No open positions'}</EmptyState>
             )}
           </div>
         </TabsContent>
@@ -264,7 +266,7 @@ export function MobileWorkstation({
               }}
             />
           ) : sheet === 'manage' && query.data ? (
-            <EmptyState>Position closed</EmptyState>
+            <EmptyState>{query.data.pending > 0 ? pendingText(query.data.pending) : 'Position closed'}</EmptyState>
           ) : null}
         </div>
         {review ? (

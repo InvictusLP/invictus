@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { expect, it } from 'vitest';
 import { ApiError, newestFirst, queryKeys } from '@/api';
-import { positionRead } from './availability';
+import { newestPositions, positionRead } from './availability';
 
 const positions = queryKeys.positions('a');
 const summary = (chain: string) => queryKeys.portfolio('a', 'summary', { chain, period: '7d' });
@@ -50,4 +50,11 @@ it('keeps the same keys on retry and accepts a repaired earlier observation', as
   const repaired = { positions: ['one'], asOf: 99 };
   await read(Promise.resolve(repaired));
   expect(client.getQueryData(positions)).toEqual(repaired);
+});
+
+it('takes the list a pending position joined, whatever its time, and otherwise only a newer one', () => {
+  const waiting = { positions: [], pending: 1, asOf: 100 };
+  const joined = { positions: ['one'], pending: 0, asOf: 99 };
+  expect(newestPositions(waiting, joined)).toBe(joined);
+  expect(newestPositions(joined, { ...joined, asOf: 98 })).toBe(joined);
 });

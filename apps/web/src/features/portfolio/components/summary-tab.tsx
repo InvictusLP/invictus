@@ -8,6 +8,7 @@ import { Change } from '@/components/states/change';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import { useMoney, useReturnFocus } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { formatApr, formatResult, formatUsd } from '@/lib/format';
@@ -70,6 +71,7 @@ function Top({ data }: { data: PortfolioSummary }) {
   const losses = cells.filter((cell) => (cell.value ?? 0) < 0).length;
   return (
     <>
+      <PendingPositions count={data.pending} />
       <Figures columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {/* Written in full, it is too wide for half a phone in rupiah. Two columns wide, it also leaves no hole in the rows. */}
         <Figure
@@ -185,6 +187,7 @@ function Health({ data }: { data: PortfolioSummary }) {
   ] as const;
   return (
     <Region title="Range health">
+      <PendingPositions count={data.pending} />
       <ul className="flex flex-1 flex-col justify-around gap-4">
         {buckets.map((bucket) => (
           <Meter
@@ -234,7 +237,9 @@ function Allocation({ data }: { data: PortfolioSummary }) {
       title="Allocation"
       control={<Segmented aria-label="Allocation by" value={by} onValueChange={setBy} options={ALLOCATIONS} />}
     >
-      {slices.length === 0 ? <p className="text-fg-dim text-meta">No liquidity</p> : null}
+      {slices.length === 0 ? (
+        <p className="text-fg-dim text-meta">{data.pending > 0 ? pendingText(data.pending) : 'No liquidity'}</p>
+      ) : null}
       <ul className="flex flex-col gap-4">
         {slices.slice(0, ROWS).map((slice, rank) => {
           const part = partOf(by, slice);
@@ -299,7 +304,8 @@ function Pools({ data }: { data: PortfolioSummary }) {
  * is, and the pools the result came from. One request for the period shown.
  */
 /** An account with nothing to sum up: no liquidity and no history. Its card is not offered to share either. */
-export const summaryEmpty = (data: PortfolioSummary) => data.realized.length === 0 && data.activeRanges === 0;
+export const summaryEmpty = (data: PortfolioSummary) =>
+  data.realized.length === 0 && data.activeRanges === 0 && data.pending === 0;
 
 export function SummaryTab({ period }: { period: Period }) {
   const query = usePortfolioSummary(period);

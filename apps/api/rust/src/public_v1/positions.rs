@@ -46,11 +46,37 @@ fn bad_cursor() -> Problem {
     Problem::refused("invalid_cursor", "Invalid cursor")
 }
 
-pub(super) fn conflicts(scope: &str, params: Vec<Param>) -> Statement {
-    Statement::new(
-        format!(include_str!("position_conflicts.sql"), scope = scope),
-        params,
-    )
+/// True for a position whose required data is not stored yet: it is counted, and left out of every row and sum.
+pub(super) fn incomplete(position: &str) -> String {
+    format!(include_str!("position_incomplete.sql"), position = position)
+}
+
+/// What the stored rows of the open positions in `scope` say together.
+#[derive(Deserialize)]
+pub(super) struct Check {
+    contradictory: bool,
+    pending: u64,
+}
+
+impl Check {
+    pub(super) fn of(scope: &str, params: Vec<Param>) -> Statement {
+        let incomplete = incomplete("pos.position_id");
+        let sql = format!(
+            include_str!("position_check.sql"),
+            scope = scope,
+            incomplete = incomplete
+        );
+        Statement::new(sql, params)
+    }
+
+    /// How many positions are still being read; unavailable when two stored rows contradict each other.
+    pub(super) fn pending(rows: &[String]) -> Result<u64, ReadError> {
+        let check: Self = parse(rows)?.pop().ok_or(ReadError::InvalidOutput)?;
+        if check.contradictory {
+            return Err(ReadError::Unavailable);
+        }
+        Ok(check.pending)
+    }
 }
 
 /// The holding a cursor names: the 16 bytes of its id. The bits past them in the last character are not read.
@@ -110,7 +136,8 @@ JOIN asset.tokens t0 ON t0.token_id = p.token0_id
 JOIN asset.tokens t1 ON t1.token_id = p.token1_id
 LEFT JOIN asset.prices pr0 ON pr0.token_id = p.token0_id
 LEFT JOIN asset.prices pr1 ON pr1.token_id = p.token1_id
-WHERE h.status = 'open' {filter}"
+WHERE h.status = 'open' AND NOT {} {filter}",
+        incomplete("h.position_id")
     )
 }
 
@@ -355,18 +382,19 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
     let statements = [
         Statement::new(known, vec![after]),
         if query.id.is_some() {
-            conflicts(super::replay::MATCH_POSITION, params.clone())
+            Check::of(super::replay::MATCH_POSITION, params.clone())
         } else {
-            conflicts("TRUE", Vec::new())
+            Check::of("TRUE", Vec::new())
         },
         pools(&sql, params.clone()),
         Statement::new(sql, params),
     ];
-    let [known, conflict, pools, mut rows] = state.store.read_as(&caller, statements).await?;
+    let [known, check, pools, mut rows] = state.store.read_as(&caller, statements).await?;
     if !found(&known)? {
         return Err(bad_cursor().into());
     }
-    if found(&conflict)? {
+    let pending = Check::pending(&check)?;
+    if query.id.is_some() && pending > 0 {
         return Err(ReadError::Unavailable);
     }
     let view = View {
@@ -393,6 +421,7 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
     Ok(json!({
         "positions": positions,
         "nextCursor": last.map(|row| cursor(&row.id)).transpose()?,
+        "pending": pending,
         "asOf": rows.iter().map(|row| row.valued_at).fold(now, i64::min),
     }))
 }
