@@ -107,14 +107,20 @@ pnpm --filter @invictus/transactions test
   unit price require an explicit limit. Reject duplicate limits or prices. Multiply the price in micro-lamports by
   the runtime-clamped limit, round up to whole lamports and add the base fee. The review reports `feeLamports` as
   integer text. It must equal the confirmed total and stay within the cap.
-- Supply the confirmed input of a Solana swap in base units. The encoded amount must equal it. SOL sent to the input
-  account must be followed by a sync of that account.
-- Supply the confirmed active bin of a Meteora DLMM add and how far it may move. Every bin the instruction accepts,
-  `activeId` plus or minus `maxActiveBinSlippage`, must lie inside that range. Any other act confirms no bin.
+- Supply the confirmed pool of every Solana act, and for a swap its input in base units and the mint it pays out. The
+  encoded pool and amount must equal them, as must the mint of the account the simulation pays.
+- SOL sent to a swap's input account must sum to the confirmed input and be followed by a sync of that account. With no
+  such transfer the account pays from what it holds.
+- Supply a Meteora DLMM add's confirmed active bin, how far it may move, its bin range and its strategy byte. Every bin
+  the instruction accepts, `activeId` plus or minus `maxActiveBinSlippage`, must lie within the allowed move. The range
+  and strategy must be equal, a position opened beside it must span exactly that range, and the strategy's parameter
+  bytes must be zero. Any other act confirms no deposit.
 - A Meteora DLMM removal is always refused as `outside-bounds`: `removeLiquidityByRange2` encodes no minimum, so
   nothing on chain would hold the confirmed one. Supporting it needs a minimum enforced in the same transaction.
 - Supply the exact DAMM v2 referral account INVICTUS selected. Explicit absence requires the program's no-referral
   sentinel. A missing, substituted or unexpected referral refuses the swap.
+- An event id, selector or discriminator is tested against the hash of its signature or a recorded transaction, never
+  against a copy of the constant.
 
 ## Lessons learned
 

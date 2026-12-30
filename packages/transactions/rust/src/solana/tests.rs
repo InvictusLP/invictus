@@ -90,8 +90,10 @@ fn with_referral(
         &wallet,
         Confirmation {
             bound: &"90".into(),
+            pool: &key(&[4; 32]),
             amount_in: Some("100"),
-            active_bin: None,
+            output_mint: Some("B"),
+            deposit: None,
             base_lamports: 5000,
             confirmed_lamports,
             cap_lamports,
@@ -220,25 +222,41 @@ fn swap_ix(amount_in: u64) -> Ix {
     (7, SWAP, swap_data(amount_in))
 }
 
-// The simulation spends `spent` of the input and pays 95. The second value tells whether it ran.
-fn review_swap(instructions: &[Ix], amount_in: Option<&str>, spent: i64) -> (Review<V>, bool) {
+fn confirm<'a>(bound: &'a V, pool: &'a str) -> Confirmation<'a> {
+    Confirmation {
+        bound,
+        pool,
+        amount_in: None,
+        output_mint: None,
+        deposit: None,
+        base_lamports: 5000,
+        confirmed_lamports: 5000,
+        cap_lamports: 5000,
+        referral: None,
+    }
+}
+
+// Confirms the pool, 100 in and at least 90 of "B" out, but for what `change` edits. The simulation spends
+// `spent` of the input and pays 95. The second value tells whether it ran.
+fn review_swap(
+    instructions: &[Ix],
+    spent: i64,
+    change: impl FnOnce(&mut Confirmation<'_>),
+) -> (Review<V>, bool) {
     let programs = [DAMM, SYSTEM, TOKEN];
     let wallet = key(&[1; 32]);
+    let (bound, pool) = ("90".into(), key(&[4; 32]));
+    let mut confirmation = confirm(&bound, &pool);
+    confirmation.amount_in = Some("100");
+    confirmation.output_mint = Some("B");
+    change(&mut confirmation);
     let mut simulated = false;
     let result = review(
         Act::Swap,
         &message(&programs, instructions),
         &HashSet::from(programs),
         &wallet,
-        Confirmation {
-            bound: &"90".into(),
-            amount_in,
-            active_bin: None,
-            base_lamports: 5000,
-            confirmed_lamports: 5000,
-            cap_lamports: 5000,
-            referral: None,
-        },
+        confirmation,
         |_| {
             simulated = true;
             let mut accounts = V::new_object();
@@ -253,7 +271,7 @@ fn review_swap(instructions: &[Ix], amount_in: Option<&str>, spent: i64) -> (Rev
 
 #[test]
 fn a_swap_spends_exactly_the_confirmed_input() {
-    let (accepted, _) = review_swap(&[swap_ix(100)], Some("100"), 100);
+    let (accepted, _) = review_swap(&[swap_ix(100)], 100, |_| {});
     assert_eq!(accepted.unwrap()["spent"], "100");
     for (encoded, confirmed) in [
         (1000, Some("100")),
@@ -263,7 +281,8 @@ fn a_swap_spends_exactly_the_confirmed_input() {
         (100, None),
     ] {
         assert_eq!(
-            review_swap(&[swap_ix(encoded)], confirmed, encoded as i64),
+            review_swap(&[swap_ix(encoded)], encoded as i64, |c| c.amount_in =
+                confirmed),
             (Err(ReviewError::AmountInMismatch), false),
             "{encoded} {confirmed:?}"
         );
@@ -271,51 +290,96 @@ fn a_swap_spends_exactly_the_confirmed_input() {
 }
 
 #[test]
-fn wrapped_sol_funding_needs_a_sync_after_it() {
-    let mut transfer = vec![2, 0, 0, 0];
-    transfer.extend(40u64.to_le_bytes());
-    let fund: Ix = (8, &[0, 1], transfer);
-    let sync: Ix = (9, &[1], vec![17]);
-    let swap = swap_ix(100);
-    let (accepted, _) = review_swap(&[fund.clone(), sync.clone(), swap.clone()], Some("100"), 60);
-    assert_eq!(accepted.unwrap()["swap"]["funded"], "40");
-    for (instructions, spent) in [
-        (vec![fund.clone(), swap.clone()], 100),
-        (vec![sync.clone(), fund.clone(), swap.clone()], 60),
-        (vec![fund.clone(), sync, fund, swap], 20),
-    ] {
+fn a_swap_uses_the_confirmed_pool_and_pays_the_confirmed_token() {
+    let other: &str = key(&[5; 32]).leak();
+    for pool in [other, ""] {
         assert_eq!(
-            review_swap(&instructions, Some("100"), spent),
-            (Err(ReviewError::UnsyncedFunding), false)
+            review_swap(&[swap_ix(100)], 100, |c| c.pool = pool),
+            (Err(ReviewError::PoolMismatch), false)
+        );
+    }
+    for mint in [Some("A"), Some("C"), None] {
+        assert_eq!(
+            review_swap(&[swap_ix(100)], 100, |c| c.output_mint = mint),
+            (Err(ReviewError::OutputMintMismatch), true)
         );
     }
 }
 
-fn dlmm_add(active: i32, slippage: i32, active_bin: Option<ActiveBin>) -> Review<V> {
+#[test]
+fn wrapped_sol_funding_is_the_confirmed_input_and_synced_after() {
+    let fund = |lamports: u64| -> Ix {
+        let mut transfer = vec![2, 0, 0, 0];
+        transfer.extend(lamports.to_le_bytes());
+        (8, &[0, 1], transfer)
+    };
+    let sync: Ix = (9, &[1], vec![17]);
+    let swap = swap_ix(100);
+    for funds in [vec![fund(100)], vec![fund(40), fund(60)]] {
+        let instructions = [funds, vec![sync.clone(), swap.clone()]].concat();
+        let (accepted, _) = review_swap(&instructions, 0, |_| {});
+        assert_eq!(accepted.unwrap()["swap"]["funded"], "100");
+    }
+    for instructions in [
+        vec![fund(100), swap.clone()],
+        vec![sync.clone(), fund(100), swap.clone()],
+        vec![fund(50), sync.clone(), fund(50), swap.clone()],
+    ] {
+        assert_eq!(
+            review_swap(&instructions, 0, |_| {}),
+            (Err(ReviewError::UnsyncedFunding), false)
+        );
+    }
+    for lamports in [1, 99, 101, 5_000_000_000] {
+        assert_eq!(
+            review_swap(
+                &[fund(lamports), sync.clone(), swap.clone()],
+                100 - lamports as i64,
+                |_| {}
+            ),
+            (Err(ReviewError::FundingMismatch), false)
+        );
+    }
+}
+
+const CONFIRMED: DlmmDeposit = DlmmDeposit {
+    active_bin: 50,
+    max_slippage: 3,
+    min_bin: -10,
+    max_bin: 10,
+    strategy: 6,
+};
+
+fn add_data(active: i32, slippage: i32, bins: [i32; 2], strategy: u8) -> Vec<u8> {
     let mut d = hex::decode("03dd95da6f8d76d5").unwrap();
     d.extend([100u64.to_le_bytes(); 2].concat());
-    for n in [active, slippage, -10, 10] {
+    for n in [active, slippage, bins[0], bins[1]] {
         d.extend(n.to_le_bytes());
     }
-    d.extend([0; 69]);
+    d.push(strategy);
+    d.extend([0; 68]);
+    d
+}
+
+fn review_add(data: Vec<u8>, opened: Option<[i32; 2]>, deposit: Option<DlmmDeposit>) -> Review<V> {
+    let mut instructions: Vec<Ix> = vec![];
+    if let Some([lower, width]) = opened {
+        let mut d = hex::decode("8f13f291d50f6873").unwrap();
+        d.extend(lower.to_le_bytes());
+        d.extend(width.to_le_bytes());
+        instructions.push((7, &[0, 1, 2, 0, 2, 2, 2], d));
+    }
+    instructions.push((7, &[1, 2, 6, 3, 4, 2, 2, 5, 6, 0, 2, 2, 2, 2, 2], data));
     let wallet = key(&[1; 32]);
+    let (bound, pool) = (jzon::array!["100", "100"], key(&[3; 32]));
+    let mut confirmation = confirm(&bound, &pool);
+    confirmation.deposit = deposit;
     review(
         Act::Liquidity,
-        &message(
-            &[DLMM],
-            &[(7, &[1, 2, 6, 3, 4, 2, 2, 5, 6, 0, 2, 2, 2, 2, 2], d)],
-        ),
+        &message(&[DLMM], &instructions),
         &HashSet::from([DLMM]),
         &wallet,
-        Confirmation {
-            bound: &jzon::array!["100", "100"],
-            amount_in: None,
-            active_bin,
-            base_lamports: 5000,
-            confirmed_lamports: 5000,
-            cap_lamports: 5000,
-            referral: None,
-        },
+        confirmation,
         |_| {
             let mut accounts = V::new_object();
             for (i, mint) in [(4, 6), (5, 7)] {
@@ -329,14 +393,15 @@ fn dlmm_add(active: i32, slippage: i32, active_bin: Option<ActiveBin>) -> Review
 
 #[test]
 fn a_dlmm_add_accepts_only_active_bins_inside_the_confirmed_range() {
-    let confirmed = |id| {
-        Some(ActiveBin {
-            id,
-            max_slippage: 3,
-        })
+    let add = |active, slippage| {
+        review_add(
+            add_data(active, slippage, [-10, 10], 6),
+            None,
+            Some(CONFIRMED),
+        )
     };
     for (active, slippage) in [(50, 3), (50, 0), (51, 2), (47, 0)] {
-        let result = dlmm_add(active, slippage, confirmed(50));
+        let result = add(active, slippage);
         assert_eq!(result.unwrap()["ok"], true, "{active} {slippage}");
     }
     for (active, slippage) in [
@@ -350,26 +415,104 @@ fn a_dlmm_add_accepts_only_active_bins_inside_the_confirmed_range() {
         (i32::MIN, i32::MAX),
     ] {
         assert_eq!(
-            dlmm_add(active, slippage, confirmed(50)),
+            add(active, slippage),
             Err(ReviewError::ActiveBinOutsideBound),
             "{active} {slippage}"
         );
     }
-    assert_eq!(
-        dlmm_add(50, 3, None),
-        Err(ReviewError::ActiveBinOutsideBound)
-    );
 }
 
 #[test]
-fn an_active_bin_is_confirmed_only_for_a_dlmm_add() {
-    let bin = ActiveBin {
-        id: 0,
-        max_slippage: 3,
+fn a_dlmm_add_fills_the_confirmed_bins_with_the_confirmed_strategy() {
+    let add = |bins, strategy, opened, deposit| {
+        review_add(add_data(50, 3, bins, strategy), opened, deposit)
     };
-    assert_eq!(active_bin(&[], None), Ok(()));
+    let confirmed = Some(CONFIRMED);
+    for opened in [None, Some([-10, 21])] {
+        assert_eq!(add([-10, 10], 6, opened, confirmed).unwrap()["ok"], true);
+    }
+    for (bins, strategy, opened) in [
+        ([-9, 10], 6, None),
+        ([-10, 11], 6, None),
+        ([400, 420], 6, None),
+        ([10, -10], 6, None),
+        ([i32::MIN, i32::MAX], 6, None),
+        ([-10, 10], 7, None),
+        ([-10, 10], 255, None),
+        ([-10, 10], 6, Some([-10, 20])),
+        ([-10, 10], 6, Some([-11, 21])),
+    ] {
+        assert_eq!(
+            add(bins, strategy, opened, confirmed),
+            Err(ReviewError::DepositMismatch),
+            "{bins:?} {strategy} {opened:?}"
+        );
+    }
     assert_eq!(
-        active_bin(&[], Some(bin)),
-        Err(ReviewError::ActiveBinOutsideBound)
+        add([-10, 10], 6, None, None),
+        Err(ReviewError::DepositMismatch)
     );
+    assert_eq!(deposit(&[], confirmed), Err(ReviewError::DepositMismatch));
+    for i in 41..105 {
+        let mut data = add_data(50, 3, [-10, 10], 6);
+        data[i] = 1;
+        assert!(matches!(
+            review_add(data, None, confirmed),
+            Err(ReviewError::Decode(_))
+        ));
+    }
+}
+
+#[test]
+fn liquidity_uses_the_confirmed_pool() {
+    let (bound, pool) = (jzon::array!["100", "100"], key(&[4; 32]));
+    let mut confirmation = confirm(&bound, &pool);
+    confirmation.deposit = Some(CONFIRMED);
+    let wire = message(
+        &[DLMM],
+        &[(
+            7,
+            &[1, 2, 6, 3, 4, 2, 2, 5, 6, 0, 2, 2, 2, 2, 2],
+            add_data(50, 3, [-10, 10], 6),
+        )],
+    );
+    let result = review(
+        Act::Liquidity,
+        &wire,
+        &HashSet::from([DLMM]),
+        &key(&[1; 32]),
+        confirmation,
+        |_| panic!("simulated a refused act"),
+    );
+    assert_eq!(result, Err(ReviewError::PoolMismatch));
+}
+
+#[test]
+fn discriminators_are_the_hashes_of_the_instruction_names() {
+    for (program, names) in [
+        (CPMM, &["swap_base_input"][..]),
+        (
+            CLMM,
+            &["swap_v2", "increase_liquidity_v2", "decrease_liquidity_v2"],
+        ),
+        (
+            DLMM,
+            &[
+                "swap2",
+                "add_liquidity_by_strategy2",
+                "remove_liquidity_by_range2",
+                "initialize_position2",
+                "close_position2",
+                "close_position_if_empty",
+            ],
+        ),
+        (DAMM, &["swap", "add_liquidity", "remove_liquidity"]),
+    ] {
+        for name in names {
+            let tag = &Sha256::digest(format!("global:{name}"))[..8];
+            // Listed, so it fails on its missing arguments and not as an unknown instruction.
+            let read = instruction(program, &[], tag);
+            assert_eq!(read.err(), Some("undecodable"), "{name}");
+        }
+    }
 }

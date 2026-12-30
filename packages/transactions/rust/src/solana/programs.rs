@@ -85,7 +85,9 @@ pub(super) fn instruction(program: &str, a: &[&str], d: &[u8]) -> Result<(&'stat
             )
         }
         (DLMM, "03dd95da6f8d76d5") => {
-            size(109, n >= 15 && int(105)? == 0)?;
+            // The 64 strategy parameter bytes have no reading here, so only zeros pass.
+            let plain = d.get(41..105).is_some_and(|p| p.iter().all(|&b| b == 0));
+            size(109, n >= 15 && int(105)? == 0 && plain)?;
             (
                 "addLiquidityByStrategy2",
                 object! {position:a[0],pool:a[1],userTokenX:a[3],userTokenY:a[4],mintX:a[7],mintY:a[8],sender:a[9],amountX:u(8)?,amountY:u(16)?,activeId:int(24)?,maxActiveBinSlippage:int(28)?,minBinId:int(32)?,maxBinId:int(36)?,strategyType:d[40]},

@@ -128,8 +128,9 @@ fn run(name: &str, a: &V, expected: &V) -> Result<V> {
         "ethSimulatePort" => {
             let mut result = eth_simulate(x, |sent| Ok(honest(a, sent, expected)))?;
             assert_eq!(result.remove("balanceMismatch"), false);
-            // The TypeScript fixtures include an incoming NFT but no wallet outflow.
-            assert_eq!(result.remove("nftOutflows"), V::new_array());
+            // TypeScript reports no NFT. Of its fixtures only the recorded Ethereum close burns one of the wallet's.
+            let burned = usize::from(x["chain"] == "eip155:1");
+            assert_eq!(result.remove("nftOutflows").len(), burned);
             result
         }
         "verifySimulation" => {
@@ -166,7 +167,7 @@ fn run(name: &str, a: &V, expected: &V) -> Result<V> {
             let wire = hex::decode(text(&y["wire"])?).unwrap();
             let allowed = solana::registry(list(&y["registry"])?)?;
             let wallet = text(&y["wallet"])?;
-            // TypeScript takes no confirmed input: confirm what the swap encodes.
+            // TypeScript confirms only the bound: confirm what the act encodes and the simulation pays.
             let decoded = solana::decode(&wire, &allowed);
             let read = list(&decoded["leaves"])
                 .and_then(|leaves| solana::intent(act, leaves, wallet))
@@ -175,8 +176,14 @@ fn run(name: &str, a: &V, expected: &V) -> Result<V> {
             // Rust field separately and compare every original field with TypeScript.
             let confirmation = solana::Confirmation {
                 bound,
+                pool: read[if swap { "swap" } else { "intent" }]["pool"]
+                    .as_str()
+                    .unwrap_or_default(),
                 amount_in: read["swap"]["amountIn"].as_str(),
-                active_bin: None,
+                output_mint: read["swap"]["outputAccount"]
+                    .as_str()
+                    .and_then(|out| a[0]["answer"]["accounts"][out]["after"]["mint"].as_str()),
+                deposit: None,
                 base_lamports: 5000,
                 confirmed_lamports: 5000,
                 cap_lamports: 5000,

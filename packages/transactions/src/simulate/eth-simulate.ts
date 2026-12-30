@@ -9,7 +9,7 @@ export type SimulateRpc = (
 ) => Promise<unknown>;
 
 /** topic0 of `Transfer(address,address,uint256)`: an ERC-20 transfer, and the form a native transfer is logged in. */
-const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daafcb7c0b9fed2e0b5ec0eec6ee8bb53b6';
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 /** topic0 of `Approval(address,address,uint256)`: an ERC-20 allowance (three topics) or an ERC-721 approval (four). */
 export const APPROVAL = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
 /** topic0 of `ApprovalForAll(address,address,bool)`: an operator over every token of an ERC-721 or ERC-1155 collection. */
