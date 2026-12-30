@@ -25,15 +25,25 @@ import { SubjectAlerts } from '@/features/alerts';
 import { useCopied, useLastTab } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
-import { formatApr, formatFee, formatPrice, formatUsd, shortAddress } from '@/lib/format';
+import {
+  formatApr,
+  formatFee,
+  formatMoment,
+  formatPrice,
+  formatTokenAmount,
+  formatUsd,
+  formatUsdExact,
+  shortAddress,
+} from '@/lib/format';
 import { logoSrc } from '@/lib/logos';
-import { hasValue, isExact, shownNumber, shownValue } from '@/lib/measured';
+import { hasValue, isExact, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePoolStats } from '../hooks/use-pool';
 import { poolKeyOf } from '../model/listed';
 import { isStale, type PoolLive } from '../model/live';
 import { invertDecimal } from '../model/prices';
+import { reserveOf, reserveSplit } from '../model/reserves';
 import { CreatePool } from './create-trigger';
 import { MetricsTab, TokenTab } from './pool-trading';
 import { SplitBar, StatGroup, StatRow } from './stat-row';
@@ -42,8 +52,6 @@ const usdPrice = (value: string) => {
   const text = formatPrice(value);
   return text === null ? null : `$${text}`;
 };
-/** A token amount in short form, `375.9T` or `407.6K`: the compact form of a dollar figure, without its sign. */
-const amount = (value: string) => formatUsd(value)?.replace('$', '') ?? null;
 
 /** How the live stream stands, in a word and a dot: a figure that stopped moving is never shown as current. */
 function LiveBadge({ status, onReconnect }: { status: LiveStatus; onReconnect: () => void }) {
@@ -124,36 +132,72 @@ function Address({ address, what, href }: { address: string; what: string; href:
   );
 }
 
-/** A token's share of the liquidity: its logo, amount, worth in US dollars and part of the whole. */
-function Reserve({
-  symbol,
-  logo,
-  amount: held,
-  worth,
-  share,
-  asOf,
-}: {
-  symbol: string;
-  logo: string | null;
-  amount: PoolDetail['reserves']['base'];
-  worth: number | null;
-  share: number | null;
-  asOf: number;
-}) {
+function compactWorth(worth: string) {
+  const text = formatUsd(worth);
+  return text === '$0.00' && /[1-9]/.test(worth) ? '<$0.01' : text;
+}
+
+type ReserveFigures = ReturnType<typeof reserveOf>;
+
+function priceIssue(price: Measured<string>) {
+  if (price.status === 'unavailable') return price.reason;
+  if (price.status === 'stale') return `USD price stale · ${formatMoment(price.observedAt)}`;
+  return isExact(price) ? 'Invalid USD price' : `USD price ${price.status}`;
+}
+
+function ReserveDetail({ token, amount, price, worth }: ReserveFigures) {
+  if (amount.status === 'unavailable') return amount.reason;
+  if (amount.status === 'disputed') {
+    return amount.values.map(({ value, source }) => (
+      <span key={source}>
+        <span className="num">{value}</span> {token.symbol} · {source}
+      </span>
+    ));
+  }
   return (
-    <div className="flex items-center gap-3 px-4 py-2">
-      <Logo name={symbol} src={logo} size={22} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="num truncate text-white">
-          <MeasuredValue value={held} format={amount} asOf={asOf} />
+    <>
+      <span className="num text-white">
+        {amount.value} {token.symbol}
+      </span>
+      {amount.status === 'stale' ? <span>Stale · {formatMoment(amount.observedAt)}</span> : null}
+      {amount.status === 'provisional' ? <span>From {amount.source} only</span> : null}
+      {worth !== null ? <span className="num">{formatUsdExact(worth)}</span> : null}
+      {isExact(amount) && worth === null ? <span>{priceIssue(price)}</span> : null}
+    </>
+  );
+}
+
+function Reserve({ reserve, share, asOf }: { reserve: ReserveFigures; share: string | undefined; asOf: number }) {
+  const { token, amount, price, worth } = reserve;
+  const missingWorth = isExact(amount) && price.status === 'stale' ? 'Stale' : '—';
+  return (
+    <details className="group/reserve mx-3 rounded-control open:bg-fill-1">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-control px-1 py-2 hover:bg-fill-2 focus-visible:outline-offset-0">
+        <span aria-hidden>
+          <Logo name={token.symbol} src={logoSrc(token.logo)} size={22} />
         </span>
-        <span className="truncate text-fg-dim text-meta">{symbol}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="num wrap-anywhere text-white [&>span]:flex-wrap [&>span]:whitespace-normal">
+            <MeasuredValue
+              value={amount}
+              format={amount.status === 'disputed' ? (text) => text : formatTokenAmount}
+              asOf={asOf}
+            />
+          </span>
+          <span className="flex items-center gap-1 text-fg-dim text-meta">
+            <bdi className="truncate">{token.symbol}</bdi>
+            <ChevronDown aria-hidden className="size-3 shrink-0 group-open/reserve:rotate-180" />
+          </span>
+        </span>
+        <span className="num flex max-w-[40%] flex-col items-end wrap-anywhere text-right text-meta">
+          <span className="text-fg-soft">{worth === null ? missingWorth : compactWorth(worth)}</span>
+          <span className="text-fg-dim">{share ?? '—'}</span>
+        </span>
+      </summary>
+      <div className="flex flex-col gap-1 wrap-anywhere px-2 pt-1 pb-2 text-fg-soft text-meta">
+        <ReserveDetail {...reserve} />
       </div>
-      <div className="num flex flex-col items-end text-meta">
-        <span className="text-fg-soft">{worth === null ? '—' : (formatUsd(worth.toFixed(2)) ?? '—')}</span>
-        <span className="text-fg-dim">{share === null ? '—' : `${Math.round(share * 100)}%`}</span>
-      </div>
-    </div>
+    </details>
   );
 }
 
@@ -357,12 +401,6 @@ export function PoolHeader({
   );
 }
 
-/** An amount at a price, for a share drawn on screen; null when either is not known. */
-const worthOf = (amount: Measured<string>, price: Measured<string>) => {
-  const [units, usd] = [shownNumber(amount), shownNumber(price)];
-  return units === null || usd === null ? null : units * usd;
-};
-
 /** A measured figure as text, or null when it is not known. */
 const figure = (value: Measured<string>, format: (text: string) => string | null) => {
   const known = shownValue(value);
@@ -489,11 +527,9 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
 
   const chain = chainOf(pool.identity.chain);
   const explorer = chain ? explorerOf(chain.id, explorers[chain.id]) : undefined;
-  // The worth of each side, for its share of the liquidity: display figures, never sent anywhere.
-  const baseWorth = worthOf(detail.reserves.base, priceUsd);
-  const quoteWorth = worthOf(detail.reserves.quote, detail.quotePriceUsd);
-  const whole = baseWorth !== null && quoteWorth !== null ? baseWorth + quoteWorth : null;
-  const baseShare = whole !== null && whole > 0 && baseWorth !== null ? baseWorth / whole : null;
+  const base = reserveOf(pool.base, detail.reserves.base, priceUsd);
+  const quote = reserveOf(pool.quote, detail.reserves.quote, aged(detail.quotePriceUsd));
+  const split = reserveSplit(base.worth, quote.worth);
 
   return (
     <div className="flex flex-col pb-3">
@@ -519,27 +555,13 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
 
       <StatGroup title="Reserves">
         <div className="flex flex-col py-1">
-          <Reserve
-            symbol={pool.base.symbol}
-            logo={logoSrc(pool.base.logo)}
-            amount={detail.reserves.base}
-            worth={baseWorth}
-            share={baseShare}
-            asOf={detail.asOf}
-          />
-          <Reserve
-            symbol={pool.quote.symbol}
-            logo={logoSrc(pool.quote.logo)}
-            amount={detail.reserves.quote}
-            worth={quoteWorth}
-            share={baseShare === null ? null : 1 - baseShare}
-            asOf={detail.asOf}
-          />
-          {baseShare !== null ? (
+          <Reserve reserve={base} share={split?.base} asOf={detail.asOf} />
+          <Reserve reserve={quote} share={split?.quote} asOf={detail.asOf} />
+          {split ? (
             <div className="px-4 pt-2 pb-1">
               <SplitBar
-                first={baseShare}
-                label={`${Math.round(baseShare * 100)}% ${pool.base.symbol} and ${100 - Math.round(baseShare * 100)}% ${pool.quote.symbol}`}
+                first={split.first}
+                label={`${split.base} ${pool.base.symbol} and ${split.quote} ${pool.quote.symbol}`}
                 tones={['fill-mix-quote', 'fill-mix-base']}
               />
             </div>
