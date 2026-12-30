@@ -26,7 +26,7 @@ export function Quests({ data }: { data: Rewards }) {
       }
     >
       {data.quests.length === 0 ? (
-        <EmptyState>No quest is open</EmptyState>
+        <EmptyState>No open quests</EmptyState>
       ) : (
         <div className="flex flex-col">
           {[...open, ...done].map((quest) => {

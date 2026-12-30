@@ -70,13 +70,7 @@ export function RewardsView() {
               {view === 'leaderboard' ? (
                 <LeaderboardTab />
               ) : (
-                <ViewState
-                  skeleton={view === 'benefits' ? 'benefits' : 'rewards'}
-                  query={query}
-                  name="The rewards"
-                  isEmpty={() => false}
-                  empty={null}
-                >
+                <ViewState skeleton={view === 'benefits' ? 'benefits' : 'rewards'} query={query} view="rewards">
                   {() => (data ? view === 'benefits' ? <BenefitsTab data={data} /> : <ProfileTab data={data} /> : null)}
                 </ViewState>
               )}

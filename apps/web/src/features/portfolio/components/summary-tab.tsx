@@ -319,17 +319,7 @@ export const summaryEmpty = (data: PortfolioSummary) => data.realized.length ===
 export function SummaryTab({ period }: { period: Period }) {
   const query = usePortfolioSummary(period);
   return (
-    <ViewState
-      query={query}
-      name="The portfolio"
-      isEmpty={summaryEmpty}
-      empty={
-        <span className="flex flex-col items-center gap-4">
-          No liquidity and no history yet. Open a position from Discover and it will show here.
-          <FindPool />
-        </span>
-      }
-    >
+    <ViewState query={query} view="portfolio" isEmpty={summaryEmpty} empty="No liquidity yet" action={<FindPool />}>
       {(data) => (
         <>
           <Top data={data} />
