@@ -74,9 +74,13 @@ function RegionPlaceholder({ title, rows = 4 }: { title: string; rows?: number }
   );
 }
 
-/** The weeks of the heatmap as it draws them: 26, or the newest 13 on a phone, each a column of seven days. */
+/**
+ * The weeks of the heatmap as it draws them for a full history of 182 days that ends today: 27 calendar weeks, or 26 when
+ * today is a Sunday (UTC). A phone shows the newest 13.
+ */
 function HeatmapPlaceholder() {
-  const weeks = useMediaQuery('(width >= 768px)') ? 26 : 13;
+  const wide = useMediaQuery('(width >= 768px)');
+  const weeks = wide ? (new Date().getUTCDay() === 0 ? 26 : 27) : 13;
   const width = weeks * 18;
   return (
     <svg aria-hidden viewBox={`0 0 ${width + 18} 138`} className="h-auto w-full">
