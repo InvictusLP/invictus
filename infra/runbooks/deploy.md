@@ -29,7 +29,7 @@ after checking the evidence.
 ```bash
 set -o pipefail
 docker compose --env-file .env \
-  -f infra/compose/base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml \
+  -f infra/compose/compose-base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml \
   ${INVICTUS_COMPOSE_OVERLAY:+-f "$INVICTUS_COMPOSE_OVERLAY"} \
   --profile apps ps --all --format json |
   node tooling/scripts/deployment-record.mjs staging "$CANDIDATE_SHA" "$CI_RUN_URL" pending > staging-record.md
@@ -55,9 +55,9 @@ observed production backend digests with the approved staging record. Keep both 
    Run the smoke checks and attach the deployment record.
 
 A digest with no signature from CI's workflow on `main` (cosign, keyless: this repository, `ci.yml`, `refs/heads/main`)
-is refused before `.env` changes. For images signed under the current repository path, set
-`DEPLOY_REPO=InvictusLP/app` when running the deploy or rollback command. If an image was signed before the
-repository rename, use the repository path in that signature. Do not bypass verification.
+is refused before `.env` changes. Do not work around a refusal: build and push the image through CI. An image signed
+while the repository had another name carries that path in its signature: set `DEPLOY_REPO` to it (such as
+`DEPLOY_REPO=InvictusLP/app`) for the deploy or rollback command.
 
 ## Roll back
 
