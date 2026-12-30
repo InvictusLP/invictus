@@ -81,14 +81,29 @@ test('a notice opens its row gradually, and at once with reduced motion', async 
   expect(await openedThrough()).toBe(0);
 });
 
+const alert = {
+  id: 'simulated-alert',
+  level: 'critical',
+  message: 'Simulated alert that is much too long for one line of a phone. '.repeat(3).trim(),
+  link: { url: '/alerts/', label: 'Read more' },
+};
+
+test('the keyboard steps through every notice on a phone and keeps its focus in sight', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openDiscover(page, [alert, { ...alert, id: 'simulated-news', level: 'info', message: 'Simulated news.' }]);
+  await page.getByRole('button', { name: 'Next notice, 1 of 3 shown' }).focus();
+  for (const place of [2, 3, 1, 2]) {
+    await page.keyboard.press('Enter');
+    const counter = page.getByRole('button', { name: `Next notice, ${place} of 3 shown` });
+    await expect(counter).toBeFocused();
+    const bar = page.locator('.fold').filter({ has: counter });
+    await expect(bar).toHaveCSS('opacity', '1');
+    await expect(bar.locator('p')).toHaveCSS('animation-play-state', 'paused');
+  }
+});
+
 test('notices take turns in one row on a phone, with all of their text', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  const alert = {
-    id: 'simulated-alert',
-    level: 'critical',
-    message: 'Simulated alert that is much too long for one line of a phone. '.repeat(3).trim(),
-    link: { url: '/alerts/', label: 'Read more' },
-  };
   await openDiscover(page, [alert]);
   expect((await boxOf(page.locator('header').first())).y).toBeLessThanOrEqual(37);
   await page.getByRole('button', { name: 'Next notice, 1 of 2 shown' }).click();

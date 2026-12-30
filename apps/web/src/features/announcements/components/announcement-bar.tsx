@@ -153,8 +153,14 @@ function Bar({
           <button
             type="button"
             aria-label={`Next notice, ${place.replace('/', ' of ')} shown`}
+            data-next-notice
             onFocus={onShow}
-            onClick={onNext}
+            // Focus moves to the counter of the next bar, which shows that bar: it never stays on one that is hidden.
+            onClick={(event) => {
+              const bar = event.currentTarget.closest('.fold');
+              const next = bar?.nextElementSibling ?? bar?.parentElement?.firstElementChild;
+              next?.querySelector<HTMLElement>('[data-next-notice]')?.focus();
+            }}
             className="num inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-seg text-caps text-fg-soft transition-colors duration-200 ease-ui hover:bg-fill-3 hover:text-white md:hidden"
           >
             {place}
