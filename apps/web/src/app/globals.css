@@ -722,6 +722,8 @@
     &:hover,
     .group\/notice:has(:focus-visible) & {
       animation-play-state: paused;
+      /* biome-ignore lint/complexity/noImportantStyles: a pause at either end of the glide would hold its faded frame. */
+      opacity: 1 !important;
     }
     @media (prefers-reduced-motion: reduce) {
       &[data-shown] {

@@ -99,6 +99,7 @@ test('the keyboard steps through every notice on a phone and keeps its focus in 
     const bar = page.locator('.fold').filter({ has: counter });
     await expect(bar).toHaveCSS('opacity', '1');
     await expect(bar.locator('p')).toHaveCSS('animation-play-state', 'paused');
+    await expect(bar.locator('p')).toHaveCSS('opacity', '1');
   }
 });
 
