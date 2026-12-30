@@ -3,13 +3,13 @@
 import { Redo2, Undo2 } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { PanelLabel } from '@/components/ui/panel';
+import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
 import {
   type BinShape,
   binEdge,
   type Grid,
-  type PriceRange,
   priceText,
   SHAPE_ROWS,
   type Shaped,
@@ -19,7 +19,7 @@ import { STRATEGY_HINT, STRATEGY_LABEL } from '../model/zap';
 import { CHIP } from './deposit-fields';
 
 /** The space above the cells for the price marker, and the pitch of a row of cells. */
-const MARKER = 40;
+const MARKER = 30;
 const ROW = 14;
 const GRID_HEIGHT = SHAPE_ROWS * ROW - 2;
 const PRESETS: readonly ShapePreset[] = ['spot', 'curve', 'bid-ask'];
@@ -36,7 +36,6 @@ const shown = (value: number) => {
 
 type BinShaperProps = {
   grid: Extract<Grid, { kind: 'bins' }>;
-  range: PriceRange;
   price: number;
   shape: BinShape;
   onShape: (shape: BinShape) => void;
@@ -63,7 +62,6 @@ const MOST_COLUMNS = 28;
  */
 export function BinShaper({
   grid,
-  range,
   price,
   shape,
   onShape,
@@ -109,7 +107,6 @@ export function BinShaper({
   const pitch = count > 0 ? width / count : width;
   const gap = pitch >= 8 ? 2 : 1;
   const binTotal = binCells.reduce((sum, cell) => sum + cell, 0);
-  const strategy = shaped.custom ? 'custom' : shape.preset;
 
   // Where the price stands across the grid, in pixels from its left edge; outside it when the range is on one side.
   const priceX = count > 0 ? (Math.log(price / binEdge(grid, from)) / Math.log(1 + grid.step) / group) * pitch : 0;
@@ -231,7 +228,6 @@ export function BinShaper({
 
   // The bin the pointer is over, or the one the keys picked, for the line under the grid.
   const shownColumn = hover?.column ?? cursor;
-  const shownCells = shownColumn === null ? null : (cells[shownColumn] ?? null);
   const focusText = (column: number) =>
     `${group > 1 ? `Bins ${firstBin(column) + 1} to ${endBin(column)}` : `Bin ${column + 1}`} of ${binCount} from ${shown(binEdge(grid, from + firstBin(column)))}: ${Math.round(cells[column] ?? 0)} of ${SHAPE_ROWS} cells`;
   // What a column holds: its part of the deposit, and in US dollars and tokens once there is an amount.
@@ -257,8 +253,9 @@ export function BinShaper({
         ? `${formatTokenAmount(String((usd - quoteUsd) / prices.base)) ?? ''} ${baseSymbol}`
         : null,
     ].filter(Boolean);
-    return { share, usd, tokens: tokens.join(' + ') };
+    return { share, usd, tokens: tokens.join(' + '), bins: endBin(column) - firstBin(column) };
   };
+  const held = shownColumn === null || cells[shownColumn] === undefined ? null : holding(shownColumn);
 
   return (
     <div className="flex flex-col gap-2">
@@ -268,20 +265,18 @@ export function BinShaper({
           {PRESETS.map((preset) => {
             const on = !shaped.custom && preset === shape.preset;
             return (
-              <button
-                key={preset}
-                type="button"
-                aria-pressed={on}
-                onClick={() => choose(preset)}
-                className={cn(CHIP, on && 'bg-white/10 text-white hover:bg-white/10')}
-              >
-                {STRATEGY_LABEL[preset]}
-              </button>
+              <Tooltip key={preset} content={STRATEGY_HINT[preset]}>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => choose(preset)}
+                  className={cn(CHIP, on && 'bg-white/10 text-white hover:bg-white/10')}
+                >
+                  {STRATEGY_LABEL[preset]}
+                </button>
+              </Tooltip>
             );
           })}
-          <span className={cn(CHIP, 'pointer-events-none', shaped.custom ? 'bg-white/10 text-white' : 'opacity-40')}>
-            {STRATEGY_LABEL.custom}
-          </span>
           <span aria-hidden className="mx-0.5 h-4 w-px bg-edge" />
           <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={undo} className={ICON_BUTTON}>
             <Undo2 aria-hidden className="size-3.5" />
@@ -301,11 +296,11 @@ export function BinShaper({
             )}
             style={{ '--x': `${markerX}px` } as CSSProperties}
           >
-            <span className="text-caps text-fg-dim">
-              {inside ? 'Current price' : priceX < 0 ? '← Current price' : 'Current price →'}
-            </span>
             <span className="font-semibold text-meta text-white">
+              <span className="sr-only">Price </span>
+              {!inside && priceX < 0 ? '← ' : null}
               {shown(price)} {quoteSymbol}
+              {!inside && priceX >= 0 ? ' →' : null}
             </span>
           </span>
           <svg
@@ -433,41 +428,20 @@ export function BinShaper({
         </div>
       </div>
 
-      <div className="num flex items-center justify-between gap-3 text-fg-dim text-meta">
-        <span>{shown(range.low)}</span>
-        {shownColumn !== null && shownCells !== null ? (
-          <span className="truncate font-sans">
-            {(() => {
-              const held = holding(shownColumn);
-              return held.usd !== null ? (
-                <>
-                  <span className="text-white">{formatUsd(String(held.usd))}</span> {held.tokens}
-                </>
-              ) : (
-                <>
-                  <span className="text-white">{(held.share * 100).toFixed(1)}%</span> of the deposit
-                </>
-              );
-            })()}
-            {group > 1 ? ` in ${endBin(shownColumn) - firstBin(shownColumn)} bins` : ''}
-          </span>
+      <span className="min-h-4 truncate text-fg-dim text-meta">
+        {held ? (
+          <>
+            <span className="num text-white">
+              {held.usd !== null ? formatUsd(String(held.usd)) : `${(held.share * 100).toFixed(1)}%`}
+            </span>{' '}
+            {held.tokens}
+            {held.bins > 1 ? ` in ${held.bins} bins` : ''}
+          </>
+        ) : shaped.custom ? (
+          STRATEGY_LABEL.custom
         ) : (
-          <span className="flex items-center gap-3 font-sans">
-            <span className="inline-flex items-center gap-1.5">
-              <i aria-hidden className="size-2 rounded-tag bg-mix-quote/80" />
-              {quoteSymbol}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <i aria-hidden className="size-2 rounded-tag bg-light/65" />
-              {baseSymbol}
-            </span>
-          </span>
+          'Drag to shape'
         )}
-        <span>{shown(range.high)}</span>
-      </div>
-      <span className="text-fg-dim text-meta">
-        {STRATEGY_HINT[strategy]}.{' '}
-        {shaped.custom ? 'Pick a preset to start again.' : 'Drag over the bins to shape it your way.'}
       </span>
     </div>
   );

@@ -22,11 +22,10 @@ export const STRATEGY_LABEL: Record<ZapStrategy, string> = {
   'bid-ask': 'Bid-ask',
   custom: 'Custom',
 };
-export const STRATEGY_HINT: Record<ZapStrategy, string> = {
+export const STRATEGY_HINT: Record<Exclude<ZapStrategy, 'custom'>, string> = {
   spot: 'Even across every bin',
   curve: 'Most at the price, for a quiet pair',
   'bid-ask': 'Most at the ends, to catch a swing',
-  custom: 'Your own shape, bin by bin',
 };
 
 /** The stable coin a zap may pay with ("Pay with"), by CAIP-2 id: USDC, or USDG on Robinhood Chain. */
@@ -43,10 +42,10 @@ export const STABLE_SYMBOL: Record<string, string> = {
 /** What is wrong with the amounts, in words, or null when they can be quoted: a decimal, worth $1 to $1,000,000. */
 export const amountsProblem = (amounts: { base: string; quote: string }, worthUsd: number | null): string | null => {
   const typed = [amounts.base, amounts.quote].filter((text) => text.trim() !== '');
-  if (typed.length === 0 || typed.every((text) => !(Number(text) > 0))) return 'Type an amount of either token';
-  if (typed.some((text) => !/^\d+(\.\d+)?$/.test(text.trim()))) return 'An amount is digits with one point';
-  if (worthUsd !== null && worthUsd < ZAP_LIMIT_USD.min) return `At least $${ZAP_LIMIT_USD.min} in all`;
-  if (worthUsd !== null && worthUsd > ZAP_LIMIT_USD.max) return 'At most $1,000,000 in one deposit';
+  if (typed.length === 0 || typed.every((text) => !(Number(text) > 0))) return 'Enter an amount';
+  if (typed.some((text) => !/^\d+(\.\d+)?$/.test(text.trim()))) return 'Numbers only';
+  if (worthUsd !== null && worthUsd < ZAP_LIMIT_USD.min) return `Min $${ZAP_LIMIT_USD.min}`;
+  if (worthUsd !== null && worthUsd > ZAP_LIMIT_USD.max) return 'Max $1,000,000';
   return null;
 };
 
@@ -56,11 +55,9 @@ export const amountsProblem = (amounts: { base: string; quote: string }, worthUs
  */
 export const rangeProblem = (grid: Grid, bins: number | null, full: boolean): string | null => {
   if (grid !== 'bins') return null;
-  if (full) return 'A bin pool cannot hold every price: a deposit here takes a range';
-  if (bins === null || bins < 1) return 'A range holds at least one bin';
-  return bins > BIN_WARNING.most
-    ? `A deposit here spans at most ${BIN_WARNING.most} bins; this range is ${bins}.`
-    : null;
+  if (full) return 'Set a range';
+  if (bins === null || bins < 1) return 'At least 1 bin';
+  return bins > BIN_WARNING.most ? `${bins} bins, above the most per deposit: ${BIN_WARNING.most}` : null;
 };
 
 type QuoteRequest = {
