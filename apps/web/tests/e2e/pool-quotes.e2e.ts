@@ -207,10 +207,11 @@ for (const confirm of [true, false]) {
       if (tab === 'Deposit') await page.getByRole('textbox').first().fill('30');
       await expect(terms).toBeVisible();
       await expect(page.locator('footer').getByRole('alert')).toHaveText(
-        `There is no wallet of this chain to ${tab === 'Deposit' ? 'deposit' : 'swap'} from`,
+        tab === 'Deposit' ? 'There is no wallet of this chain to deposit from' : 'Your wallets could not be read',
         { timeout: 15_000 },
       );
-      await expect(action).toBeDisabled();
+      if (tab === 'Deposit') await expect(action).toBeDisabled();
+      else await expect(action).toHaveAccessibleName('Try again');
       await expect(review).toBeEmpty();
     });
   }

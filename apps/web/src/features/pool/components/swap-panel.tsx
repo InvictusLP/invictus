@@ -178,7 +178,9 @@ export function SwapPanel({
   // Signed out or still reading the wallets, a missing wallet is not yet a reason: the button says which it is.
   const walletKnown = balances.status === 'ready' || balances.status === 'failed';
   const blocked = current
-    ? blockedBy(walletKnown ? balances.walletId : '', acknowledgement.missing, current, preferences)
+    ? balances.retry
+      ? 'Your wallets could not be read'
+      : blockedBy(walletKnown ? balances.walletId : '', acknowledgement.missing, current, preferences)
     : null;
   const short = balances.status === 'ready' && typed > (held?.amount ?? 0) + 1e-9;
 
@@ -265,17 +267,21 @@ export function SwapPanel({
               ? { label: 'Enter an amount', run: () => {}, disabled: true }
               : short
                 ? { label: `Not enough ${pay.symbol}`, run: () => {}, disabled: true }
-                : blocked
-                  ? { label: balances.walletId ? 'Over your limits' : 'Swap', run: () => {}, disabled: true }
-                  : stale && !quote.isFetching
-                    ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
-                    : !current
-                      ? quote.error && !quote.isFetching
-                        ? { label: 'No quote', run: () => {}, disabled: true }
-                        : { label: 'Finding the best route', run: () => {}, disabled: true, busy: 'quiet' }
-                      : balances.status === 'loading'
-                        ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
-                        : { label: 'Swap', run: () => void send(), disabled: false };
+                : blocked && balances.retry
+                  ? balances.retrying
+                    ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
+                    : { label: 'Try again', run: balances.retry, disabled: false }
+                  : blocked
+                    ? { label: balances.walletId ? 'Over your limits' : 'Swap', run: () => {}, disabled: true }
+                    : stale && !quote.isFetching
+                      ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
+                      : !current
+                        ? quote.error && !quote.isFetching
+                          ? { label: 'No quote', run: () => {}, disabled: true }
+                          : { label: 'Finding the best route', run: () => {}, disabled: true, busy: 'quiet' }
+                        : balances.status === 'loading'
+                          ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
+                          : { label: 'Swap', run: () => void send(), disabled: false };
 
   const failure = quote.error;
   return (
