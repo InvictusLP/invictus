@@ -7,8 +7,9 @@ WITH due AS (
   FROM market.positions p
   JOIN market.pools pool ON pool.pool_id=p.pool_id
   JOIN network.chains ch ON ch.chain_no=p.chain_no AND ch.enabled AND ch.caip2=ANY($1::text[])
-  JOIN dex.variants v ON v.variant_id=p.variant_id AND v.slug='v3'
-  JOIN dex.protocols pr ON pr.protocol_id=v.protocol_id AND pr.slug='uniswap'
+  JOIN dex.variants v ON v.variant_id=p.variant_id
+  JOIN dex.protocols pr ON pr.protocol_id=v.protocol_id
+    AND (pr.slug,v.slug) IN (('uniswap','v3'),('pancake','v3'),('aerodrome','slipstream'),('velodrome','slipstream'))
   JOIN dex.contracts c ON c.deployment_id=pool.deployment_id AND c.role='position_manager'
   -- A wrapped coin is worth its coin. Only a canonical token shares its group's feed.
   JOIN asset.tokens t0 ON t0.token_id=pool.token0_id

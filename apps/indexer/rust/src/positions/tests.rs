@@ -58,13 +58,16 @@ impl Chain {
                 .filter(move |(_, n)| n.owner.into_word().0 == wallet)
                 .map(|(id, _)| *id as usize)
         };
-        let word = if to == self.factory && is("getPool(address,address,uint24)") {
+        let word = if to == self.factory && is("getPool(address,address,int24)") {
+            assert_eq!(number(2), 60);
+            pool(60).into_word().0
+        } else if to == self.factory && is("getPool(address,address,uint24)") {
             assert_eq!([at(0), at(1)], tokens().map(|t| t.into_word().0));
             pool(number(2) as u32).into_word().0
         } else if to == self.factory && is("feeAmountTickSpacing(uint24)") {
             small(60)
         } else if to != self.manager {
-            assert!([500, 3000].map(pool).contains(&to));
+            assert!([60, 500, 2500, 3000].map(pool).contains(&to));
             // Both ends were set below the first growth, so all of it is inside.
             let words: &[Hash] = if is("slot0()") {
                 &[
@@ -78,6 +81,14 @@ impl Chain {
                 ]
             } else if is("ticks(int24)") {
                 assert!([signed(-120), signed(60)].contains(&at(0)));
+                if to == pool(60) {
+                    // Staked liquidity net is a signed integer, not fee growth outside.
+                    let mut words = [small(0); 10];
+                    if at(0) == signed(-120) {
+                        words[2] = signed(-1);
+                    }
+                    return Some(words.concat());
+                }
                 &[small(0); 8]
             } else if is("feeGrowthGlobal0X128()") {
                 // The checkpoint is one before the counter wraps.
@@ -190,6 +201,7 @@ fn the_newest_positions_are_read_when_a_wallet_holds_too_many() {
         requests: 0,
     };
     let manager = Manager {
+        pair: "uniswap/v3".into(),
         deployment: 1,
         address: MANAGER,
         factory: FACTORY,
@@ -200,7 +212,9 @@ fn the_newest_positions_are_read_when_a_wallet_holds_too_many() {
     let ids = held(
         &mut source,
         &manager,
-        &[owner, Address::repeat_byte(8)],
+        [owner, Address::repeat_byte(8)]
+            .iter()
+            .zip(&[Some(small(5).to_vec()), Some(small(0).to_vec())]),
         limits(),
         2.try_into().unwrap(),
         tip,
@@ -209,6 +223,61 @@ fn the_newest_positions_are_read_when_a_wallet_holds_too_many() {
     .unwrap();
     assert_eq!(ids, [4, 5].map(small).into());
     assert_eq!(report.beyond, 3);
+}
+
+#[test]
+fn only_slipstream_skips_staked_liquidity_in_tick_growth() {
+    for pair in [
+        "uniswap/v3",
+        "pancake/v3",
+        "aerodrome/slipstream",
+        "velodrome/slipstream",
+    ] {
+        let manager = Manager {
+            pair: pair.into(),
+            deployment: 1,
+            address: MANAGER,
+            factory: FACTORY,
+        };
+        let mut chain = Chain {
+            manager: MANAGER,
+            factory: FACTORY,
+            height: 7,
+            nfts: BTreeMap::new(),
+            requests: 0,
+        };
+        let mut source = source(&mut chain);
+        let tip = source.head().unwrap();
+        let key = if pair.ends_with("/slipstream") {
+            60
+        } else {
+            500
+        };
+        let mut positions = vec![];
+        let id = small(1);
+        for liquidity in [0, 1, 10, u128::MAX] {
+            let n = Nft {
+                owner: MANAGER,
+                fee: key,
+                range: [-120, 60],
+                liquidity,
+            };
+            positions.push((&id, decode(&nft(&n)).unwrap(), n.owner));
+        }
+        let pools = pools(
+            &mut source,
+            &manager,
+            [positions[0].1.key].into(),
+            limits(),
+            tip,
+        )
+        .unwrap();
+        let fees = unclaimed(&mut source, &manager, &positions, &pools, limits(), tip).unwrap();
+        for (amounts, (_, p, _)) in fees.iter().zip(positions) {
+            let l = Int::from(p.liquidity.to::<u128>());
+            assert_eq!(*amounts, [&l * 2 + 6, &l * 7 + 7]);
+        }
+    }
 }
 
 /// The registry comes from the seed command and the followed wallet from the test's owner. Nothing else is stored.
@@ -234,7 +303,12 @@ async fn followed_wallets_from_an_empty_database() {
     .unwrap();
     assert_eq!(role, "indexer");
     let mut conn = db.acquire().await.unwrap();
-    let manager = manager(&mut conn, no).await.unwrap().unwrap();
+    let managers = managers(&mut conn, no).await.unwrap();
+    let [aero, pancake, manager] = &managers[..] else {
+        panic!("expected three Base managers")
+    };
+    assert_eq!(aero.pair, "aerodrome/slipstream");
+    assert_eq!(pancake.pair, "pancake/v3");
     let wallets = tracked(&mut conn)
         .await
         .unwrap()
@@ -276,7 +350,7 @@ async fn followed_wallets_from_an_empty_database() {
                 &db,
                 &mut source(&mut chain),
                 no,
-                &manager,
+                std::slice::from_ref(manager),
                 &wallets,
                 limits(),
                 9.try_into().unwrap(),
@@ -325,5 +399,37 @@ async fn followed_wallets_from_an_empty_database() {
     assert_eq!(
         rows().await[0],
         "01 f 3000000 verified -120 60 70 open 13 7 1 146 917 13"
+    );
+
+    // The very same NFT id on two more managers must not overwrite the original.
+    for (m, key) in [(aero, 60), (pancake, 2500)] {
+        chain.manager = m.address;
+        chain.factory = m.factory;
+        chain.nfts = [(1, nft(key, 10))].into();
+        let report = read(
+            &db,
+            &mut source(&mut chain),
+            no,
+            std::slice::from_ref(m),
+            &wallets,
+            limits(),
+            NonZeroUsize::MIN,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.written, 1);
+    }
+    let pools: Vec<(String, Option<i64>, i32, String)> = sqlx::query_as(
+        "SELECT d.slug,pl.fee_ppb::bigint,pl.tick_spacing::integer,p.state#>>'{unclaimed,amounts,0}'
+         FROM market.positions p JOIN market.pools pl USING(pool_id) JOIN dex.deployments d USING(deployment_id)
+         WHERE p.position_ref=decode('01','hex') ORDER BY d.slug")
+        .fetch_all(&db).await.unwrap();
+    assert_eq!(
+        pools,
+        [
+            ("aerodrome-slipstream".into(), None, 60, "26".into()),
+            ("pancake-v3".into(), Some(2500000), 60, "26".into()),
+            ("uniswap-v3".into(), Some(3000000), 60, "146".into()),
+        ]
     );
 }

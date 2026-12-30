@@ -3,5 +3,9 @@
   { "chain": "eip155:56", "pair": "uniswap/v3", "address": "0x7b8a01b39d58278b5de7e48c8449c9f4f5170613" },
   { "chain": "eip155:8453", "pair": "uniswap/v3", "address": "0x03a520b32c04bf3beef7beb72e919cf822ed34f1" },
   { "chain": "eip155:4663", "pair": "uniswap/v3", "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3" },
-  { "chain": "eip155:5042", "pair": "uniswap/v3", "address": "0x39654a85a4c05127f5fd6ed22caec077a0fb1377" }
+  { "chain": "eip155:5042", "pair": "uniswap/v3", "address": "0x39654a85a4c05127f5fd6ed22caec077a0fb1377" },
+  { "chain": "eip155:1", "pair": "pancake/v3", "address": "0x46a15b0b27311cedf172ab29e4f4766fbe7f4364" },
+  { "chain": "eip155:56", "pair": "pancake/v3", "address": "0x46a15b0b27311cedf172ab29e4f4766fbe7f4364" },
+  { "chain": "eip155:8453", "pair": "pancake/v3", "address": "0x46a15b0b27311cedf172ab29e4f4766fbe7f4364" },
+  { "chain": "eip155:8453", "pair": "aerodrome/slipstream", "address": "0x827922686190790b37229fd06084350e74485b72" }
 ]
