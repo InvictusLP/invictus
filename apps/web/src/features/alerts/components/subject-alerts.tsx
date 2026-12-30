@@ -14,6 +14,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useReturnFocus } from '@/hooks';
 import { preloadSignIn, useAuth } from '@/providers/auth';
 import { useAlertRules, useRuleChanges } from '../hooks/use-alert-rules';
 import {
@@ -57,6 +58,7 @@ export function SubjectAlerts({ type, id, name }: { type: keyof typeof SUBJECT_K
   const subject: Subject = { type, id };
   const auth = useAuth();
   const [open, setOpen] = useState(false);
+  useReturnFocus(open);
   const rules = useAlertRules(open);
   const { create, switchOn, remove } = useRuleChanges();
   const [kind, setKind] = useState<AlertRule['kind'] | null>(null);

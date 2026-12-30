@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Tag } from '@/components/ui/tag';
+import { useReturnFocus } from '@/hooks';
 import { formatMoment, shortAddress } from '@/lib/format';
 import { unitsText } from '@/lib/units';
 import { useApprovals } from '../hooks/use-approvals';
-import { useReturnFocus } from '../hooks/use-return-focus';
 import { Usd, useHidden } from './values';
 
 const VIA = { direct: 'Allowance', permit2: 'Permit2', 'spl-delegate': 'SPL delegate' } as const;
