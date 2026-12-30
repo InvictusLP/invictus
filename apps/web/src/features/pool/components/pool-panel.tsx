@@ -3,7 +3,7 @@
 import type { Measured, PoolDetail, PoolPathIdentity } from '@invictus/schemas';
 import { Check, ChevronDown, Copy, ExternalLink, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { type ReactNode, type Ref, useRef, useState } from 'react';
 import type { LiveStatus } from '@/api';
 import { Logo } from '@/components/identity/logo';
 import { PoolCell } from '@/components/identity/pool-cell';
@@ -47,19 +47,38 @@ const amount = (value: string) => formatUsd(value)?.replace('$', '') ?? null;
 
 /** How the live stream stands, in a word and a dot: a figure that stopped moving is never shown as current. */
 function LiveBadge({ status, onReconnect }: { status: LiveStatus; onReconnect: () => void }) {
-  if (status === 'live')
-    return (
-      <StatusPill tone="pos" live>
-        Live
+  const badge = useRef<HTMLSpanElement>(null);
+  const offline = status === 'disconnected';
+  const live = status === 'live';
+  return (
+    <div className="flex flex-1 flex-wrap items-center gap-x-1 @min-[31rem]/card:flex-none">
+      <StatusPill
+        ref={badge}
+        role="status"
+        tabIndex={-1}
+        tone={live ? 'pos' : offline ? 'neg' : 'caution'}
+        className={
+          offline
+            ? 'gap-1 bg-transparent px-0'
+            : '@max-[10rem]/card:gap-1 @max-[10rem]/card:bg-transparent @max-[10rem]/card:px-0'
+        }
+      >
+        {live ? 'Live' : offline ? 'Offline' : 'Connecting'}
       </StatusPill>
-    );
-  if (status === 'disconnected')
-    return (
-      <button type="button" onClick={onReconnect} className="rounded-pill">
-        <StatusPill tone="neg">Offline · Reconnect</StatusPill>
-      </button>
-    );
-  return <StatusPill tone="caution">Connecting</StatusPill>;
+      {offline ? (
+        <button
+          type="button"
+          onClick={() => {
+            badge.current?.focus();
+            onReconnect();
+          }}
+          className="min-h-6 rounded-tag font-medium text-fg-soft text-meta underline decoration-fg-faint underline-offset-2 hover:text-white"
+        >
+          Reconnect
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 type PoolPanelProps = {
@@ -68,6 +87,7 @@ type PoolPanelProps = {
   live: PoolLive | null;
   status: LiveStatus;
   onReconnect: () => void;
+  collapse: ReactNode;
 };
 
 /** A short address with a button that copies it in full and, when the chain has one, a link to its explorer. */
@@ -139,6 +159,7 @@ function Reserve({
 }
 
 const POOL_TABS = ['overview', 'token', 'metrics'] as const;
+const TAB_HEIGHT = 'h-11 @max-[14.5rem]/pane:h-8';
 type Tab = (typeof POOL_TABS)[number];
 
 /**
@@ -147,39 +168,66 @@ type Tab = (typeof POOL_TABS)[number];
  * how each window traded) and Metrics (active liquidity, providers, fee). Every figure is in the state it arrived in;
  * a missing one is a dash with its reason, and a tab whose figures failed says so with a retry.
  */
-export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolPanelProps) {
+export function PoolPanel({ identity, detail, live, status, onReconnect, collapse }: PoolPanelProps) {
   const [tab, setTab] = useLastTab<Tab>('pool-info', POOL_TABS, 'overview');
   // The other pools of the token open in place of the tabs, as wide as the card above them.
   const [others, setOthers] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOthers(false);
+    trigger.current?.focus();
+  };
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PoolHeader
-        detail={detail}
-        status={status}
-        onReconnect={onReconnect}
-        expanded={others}
-        onExpand={() => setOthers((open) => !open)}
-      />
-      {others ? (
-        <SiblingList detail={detail} onClose={() => setOthers(false)} />
-      ) : (
-        <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="flex min-h-0 flex-1 flex-col">
-          <div className="h-11 shrink-0 border-line border-b px-4">
-            <TabsList aria-label="Pool">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="token">Token</TabsTrigger>
-              <TabsTrigger value="metrics">Metrics</TabsTrigger>
+    <Tabs
+      value={tab}
+      onValueChange={(next) => setTab(next as Tab)}
+      onKeyDown={(event) => {
+        if (others && event.key === 'Escape' && event.currentTarget.contains(event.target as Node)) close();
+      }}
+      className="@container-size/pane flex min-h-0 flex-1 flex-col"
+    >
+      <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [@container_pane_(height<32rem)]:block">
+        <PoolHeader
+          detail={detail}
+          status={status}
+          onReconnect={onReconnect}
+          expanded={others}
+          onExpand={others ? close : () => setOthers(true)}
+          triggerRef={trigger}
+        />
+        <div className="flex min-h-11 shrink-0 items-center gap-2 border-line border-b px-3 @max-[15rem]/pane:px-2">
+          {others ? (
+            <span className="min-w-0 flex-1 py-1 text-fg-soft text-meta">{siblingLabel(detail)}</span>
+          ) : (
+            <TabsList
+              aria-label="Pool"
+              className="h-auto min-w-0 flex-1 flex-wrap gap-x-2 gap-y-0 @min-[16rem]/pane:gap-x-4 @min-[17rem]/pane:gap-x-6"
+            >
+              <TabsTrigger value="overview" className={TAB_HEIGHT}>
+                Overview
+              </TabsTrigger>
+              <TabsTrigger value="token" className={TAB_HEIGHT}>
+                Token
+              </TabsTrigger>
+              <TabsTrigger value="metrics" className={TAB_HEIGHT}>
+                Metrics
+              </TabsTrigger>
             </TabsList>
-          </div>
-          <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          )}
+          {collapse}
+        </div>
+        {others ? (
+          <SiblingList detail={detail} />
+        ) : (
+          <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
             <TabsContent value={tab}>
               <PoolSection identity={identity} detail={detail} live={live} status={status} section={tab} />
             </TabsContent>
           </div>
-        </Tabs>
-      )}
+        )}
+      </div>
       {/* The one way to start a pool of this token, at the foot of the card as the trade card has its button. */}
-      <footer className="flex shrink-0 items-center gap-2 border-line border-t p-4">
+      <footer className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 border-line border-t p-4 @max-[14rem]/pane:px-2">
         <SubjectAlerts
           type="pool"
           id={poolKeyOf(identity)}
@@ -188,14 +236,14 @@ export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolP
         <CreatePool
           detail={detail}
           trigger={(triggerProps) => (
-            <Button variant="commit" size="full" {...triggerProps}>
-              <Plus aria-hidden />
+            <Button variant="commit" size="full" className="@max-[14rem]/pane:px-1.5" {...triggerProps}>
+              <Plus aria-hidden className="@max-[12rem]/pane:hidden" />
               Create pool
             </Button>
           )}
         />
       </footer>
-    </div>
+    </Tabs>
   );
 }
 
@@ -203,33 +251,21 @@ export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolP
  * The other pools of the base token on this chain, deepest first, in place of the tabs: each drawn as the card above
  * it, and as wide. Escape closes it, as the card's arrow does.
  */
-function SiblingList({ detail, onClose }: { detail: PoolDetail; onClose: () => void }) {
+function SiblingList({ detail }: { detail: PoolDetail }) {
   const { pool, siblings } = detail;
-  useEffect(() => {
-    const leave = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', leave);
-    return () => window.removeEventListener('keydown', leave);
-  }, [onClose]);
   return (
-    <section aria-label={`Pools of ${pool.base.symbol}`} className="content-enter flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center border-line border-b pr-10 pl-4">
-        <span className="truncate text-fg-soft text-meta">
-          {siblings.length === 0
-            ? `${pool.base.symbol} trades in this pool only`
-            : `Pools of ${pool.base.symbol} on ${chainOf(pool.identity.chain)?.name ?? 'this chain'}, deepest first`}
-        </span>
-      </div>
-      <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-3 py-3">
+    <section aria-label={`Pools of ${pool.base.symbol}`} className="flex min-h-0 flex-1 flex-col">
+      <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 @max-[17rem]/pane:px-2">
         <li>
-          <PoolOption pool={pool} current />
+          <PoolCard pool={pool} current />
         </li>
         {siblings.map((sibling) => (
-          <li key={sibling.identity.poolKey.value}>
+          <li key={poolRoute(sibling.identity)}>
             <Link
               href={poolRoute(sibling.identity)}
               className="block rounded-frame outline-none transition-colors duration-200 ease-ui hover:bg-fill-1 focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <PoolOption pool={sibling} />
+              <PoolCard pool={sibling} />
             </Link>
           </li>
         ))}
@@ -238,100 +274,65 @@ function SiblingList({ detail, onClose }: { detail: PoolDetail; onClose: () => v
   );
 }
 
-/**
- * The pool identity and live state, shared by the desktop card and the mobile page header. The card is one control
- *: pressed anywhere but its own buttons, it opens the other pools of the base token on this chain,
- * in place of the tabs under it on the desktop (`onExpand`), or as a menu as wide as the card on a phone.
- */
+function siblingLabel({ pool, siblings }: PoolDetail) {
+  const chain = chainOf(pool.identity.chain)?.name ?? pool.identity.chain;
+  if (!siblings.length) return `No other pools on ${chain}`;
+  return siblings.length === 1 ? `Pools on ${chain}` : `${chain} · Most liquid first`;
+}
+
 export function PoolHeader({
   detail,
   status,
   onReconnect,
   expanded = false,
   onExpand,
-}: Pick<PoolPanelProps, 'detail' | 'status' | 'onReconnect'> & { expanded?: boolean; onExpand?: () => void }) {
+  triggerRef,
+}: Pick<PoolPanelProps, 'detail' | 'status' | 'onReconnect'> & {
+  expanded?: boolean;
+  onExpand?: () => void;
+  triggerRef?: Ref<HTMLButtonElement>;
+}) {
   const { pool, siblings } = detail;
-  const fee = shownValue(pool.feePercent);
   const toggle = (
     <button
       type="button"
+      ref={triggerRef}
       aria-label={`Other pools of ${pool.base.symbol}`}
-      aria-expanded={onExpand ? expanded : undefined}
-      onClick={onExpand}
-      className="absolute inset-0 z-10 rounded-frame outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    />
+      {...(onExpand && { 'aria-expanded': expanded, onClick: onExpand })}
+      className="group/pools inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-control bg-fill-2 px-1.5 font-medium text-fg-soft text-meta transition-colors duration-150 ease-ui hover:bg-fill-4 hover:text-white aria-expanded:bg-fill-4 aria-expanded:text-white @max-[10rem]/card:gap-0.5 @max-[10rem]/card:px-1"
+    >
+      <span className="hidden @min-[14rem]/card:inline">
+        {siblings.length ? `${siblings.length} other ${siblings.length === 1 ? 'pool' : 'pools'}` : 'Pools'}
+      </span>
+      {siblings.length ? <span className="@min-[14rem]/card:hidden">+{siblings.length}</span> : null}
+      <ChevronDown
+        aria-hidden
+        className="size-3.5 group-aria-expanded/pools:rotate-180 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui"
+      />
+    </button>
   );
   const card = (
-    <div
-      className={cn(
-        'group relative flex flex-col gap-3 rounded-frame border px-2.5 py-2.5 transition-colors duration-200 ease-ui hover:border-line-hover hover:bg-fill-1',
-        expanded ? 'border-line-hover bg-fill-1' : 'border-line',
-      )}
-    >
-      {onExpand ? toggle : <DropdownMenuTrigger asChild>{toggle}</DropdownMenuTrigger>}
-      {/* The pair's line leaves room for the corner; the fee line under it runs the card's whole width. */}
-      <div className="relative">
-        <div className="min-w-0 [&>div>div>div:first-child]:pr-24">
-          <PoolCell
-            base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
-            quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
-            chain={pool.identity.chain}
-            protocol={pool.identity.protocol}
-            version={pool.identity.variant}
-            poolKey={pool.identity.poolKey}
-            fee={(fee === null ? null : formatFee(fee)) ?? 'Fee unknown'}
-            spacing={
-              pool.spacing
-                ? {
-                    label: pool.spacing.kind === 'bin-step' ? 'Bin step' : 'Tick spacing',
-                    value: pool.spacing.value,
-                  }
-                : null
-            }
-            launchpad={pool.launchpad}
-            hook={pool.hook?.address ?? null}
-          />
-        </div>
-        {/* The stream's state, then the way to the other pools at the corner. */}
-        <div className="absolute top-0 right-0 flex h-5 items-center gap-2">
-          <span className="relative z-20">
-            <LiveBadge status={status} onReconnect={onReconnect} />
-          </span>
-          <span className="flex items-center gap-1 text-fg-dim text-meta group-hover:text-fg-soft">
-            {siblings.length === 0 ? null : `+${siblings.length}`}
-            <ChevronDown
-              aria-hidden
-              className={cn('size-3.5 transition-transform duration-200 ease-ui', expanded && 'rotate-180')}
-            />
-          </span>
-        </div>
+    <PoolCard pool={pool}>
+      <div className="flex flex-wrap items-center justify-between gap-1 @min-[31rem]/card:shrink-0 @min-[31rem]/card:gap-2">
+        <LiveBadge status={status} onReconnect={onReconnect} />
+        {onExpand ? toggle : <DropdownMenuTrigger asChild>{toggle}</DropdownMenuTrigger>}
       </div>
-      {/* The figures the Discover list leads with, as the list shows them for every pool of the token. */}
-      <span className="grid grid-cols-4 gap-2">
-        <OptionFigure label="TVL" value={figure(pool.tvlUsd, formatUsd)} />
-        <OptionFigure label="Vol 24h" value={figure(pool.volumeUsd, formatUsd)} />
-        <OptionFigure label="APR" value={figure(pool.feeAprPercent, formatApr)} />
-        <OptionFigure label="MCap" value={figure(pool.marketCapUsd, formatUsd)} />
-      </span>
-    </div>
+    </PoolCard>
   );
-  if (onExpand) return <header className="shrink-0 px-3 pt-3 pb-2">{card}</header>;
+  const layout = 'shrink-0 px-3 pt-3 pb-2 @max-[17rem]/pane:px-2 @max-[12rem]/pane:px-1.5';
+  if (onExpand) return <header className={layout}>{card}</header>;
   return (
-    <header className="shrink-0 px-3 pt-3 pb-2">
+    <header className={layout}>
       <DropdownMenu>
         {card}
-        <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
-          <DropdownMenuLabel>
-            {siblings.length === 0
-              ? `${pool.base.symbol} trades in this pool only`
-              : `Pools of ${pool.base.symbol} on ${chainOf(pool.identity.chain)?.name ?? 'this chain'}, deepest first`}
-          </DropdownMenuLabel>
+        <DropdownMenuContent align="end" collisionPadding={12} className="w-[calc(100vw-1.5rem)]">
+          <DropdownMenuLabel>{siblingLabel(detail)}</DropdownMenuLabel>
           <div className="flex flex-col gap-1">
-            <PoolOption pool={pool} current />
+            <PoolCard pool={pool} current />
             {siblings.map((sibling) => (
-              <DropdownMenuItem key={sibling.identity.poolKey.value} asChild className="h-auto">
+              <DropdownMenuItem key={poolRoute(sibling.identity)} asChild className="h-auto px-0">
                 <Link href={poolRoute(sibling.identity)}>
-                  <PoolOption pool={sibling} />
+                  <PoolCard pool={sibling} />
                 </Link>
               </DropdownMenuItem>
             ))}
@@ -359,30 +360,29 @@ function OptionFigure({ label, value }: { label: string; value: string | null })
   return (
     <span className="flex min-w-0 flex-col">
       <span className="text-caps text-fg-dim uppercase">{label}</span>
-      <span className="num truncate font-medium text-meta text-white">{value ?? '—'}</span>
+      <span className="num wrap-anywhere font-medium text-meta text-white">{value ?? '—'}</span>
     </span>
   );
 }
 
-/**
- * One pool of the base token in the menu of the header, drawn as the header's own card: the pair
- * with its protocol, fee and tick spacing or bin step, the price and the day's change, then the figures the Discover
- * list leads with. The pool open now is marked and is not a link.
- */
-function PoolOption({ pool, current }: { pool: PoolDetail['pool']; current?: boolean }) {
+function PoolCard({ pool, current, children }: { pool: PoolDetail['pool']; current?: boolean; children?: ReactNode }) {
   const fee = shownValue(pool.feePercent);
   const change = shownValue(pool.priceChangePercent);
   return (
-    <span
+    <div
+      aria-current={current ? 'page' : undefined}
       className={cn(
-        'flex w-full min-w-0 flex-col gap-3 rounded-frame border px-2.5 py-2.5',
-        current ? 'border-line-hover bg-fill-1' : 'border-line',
+        'group @container/card flex w-full min-w-0 flex-col gap-2 rounded-frame border p-2.5 transition-colors duration-200 ease-ui @max-[17rem]/pane:p-2 @max-[12rem]/pane:px-1.5',
+        current
+          ? 'border-line-hover bg-fill-1'
+          : 'border-line has-aria-expanded:border-line-hover has-aria-expanded:bg-fill-1',
       )}
     >
-      <span className="flex min-w-0 items-start justify-between gap-2">
-        <span className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-col gap-2 @min-[31rem]/card:flex-row @min-[31rem]/card:items-start">
+        <div className="min-w-0 flex-1">
           <PoolCell
-            plain
+            wrap
+            plain={!children}
             base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
             quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
             chain={pool.identity.chain}
@@ -398,20 +398,27 @@ function PoolOption({ pool, current }: { pool: PoolDetail['pool']; current?: boo
             launchpad={pool.launchpad}
             hook={pool.hook?.address ?? null}
           />
-        </span>
-        {/* As the header's own corner: what this one is, and how its price moved in a day. */}
-        <span className="num flex shrink-0 flex-col items-end gap-2 text-meta">
-          {current ? <span className="font-sans text-caps text-fg-dim uppercase">This pool</span> : null}
-          {change === null ? <span className="text-fg-dim">—</span> : <Change percent={change} />}
-        </span>
-      </span>
-      <span className="grid grid-cols-4 gap-2">
+        </div>
+        {children ?? (
+          <div className="flex flex-wrap items-center justify-between gap-1 text-fg-soft text-meta @min-[31rem]/card:flex-col @min-[31rem]/card:items-end">
+            {current ? (
+              <span className="inline-flex items-center gap-1 font-medium text-white">
+                <Check aria-hidden className="size-3.5" /> Current pool
+              </span>
+            ) : (
+              <span className="num">{shortAddress(pool.identity.poolKey.value)}</span>
+            )}
+            {change === null ? <span className="text-fg-dim">—</span> : <Change percent={change} />}
+          </div>
+        )}
+      </div>
+      <span className="grid grid-cols-2 justify-between gap-1 @min-[12rem]/card:grid-cols-[repeat(4,auto)] @min-[15rem]/card:grid-cols-4 @min-[15rem]/card:gap-2">
         <OptionFigure label="TVL" value={figure(pool.tvlUsd, formatUsd)} />
         <OptionFigure label="Vol 24h" value={figure(pool.volumeUsd, formatUsd)} />
         <OptionFigure label="APR" value={figure(pool.feeAprPercent, formatApr)} />
         <OptionFigure label="MCap" value={figure(pool.marketCapUsd, formatUsd)} />
       </span>
-    </span>
+    </div>
   );
 }
 
@@ -421,7 +428,7 @@ export function PoolSection({
   live,
   status,
   section,
-}: Omit<PoolPanelProps, 'onReconnect'> & { section: Tab }) {
+}: Pick<PoolPanelProps, 'identity' | 'detail' | 'live' | 'status'> & { section: Tab }) {
   return section === 'overview' ? (
     <Overview detail={detail} live={live} status={status} />
   ) : (
