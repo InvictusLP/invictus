@@ -26,6 +26,15 @@ pub async fn rollback(
     for row in &deleted {
         affected.insert(row.try_get("pool_id")?);
     }
+    // Count the logs of the new branch too.
+    sqlx::query(
+        "UPDATE network.quarantine SET raw=raw||jsonb_build_object('lastBlock',$2::bigint)
+        WHERE chain_no=$1 AND reason='emitter-unanswered' AND (raw->>'lastBlock')::bigint>$2",
+    )
+    .bind(chain)
+    .bind(height)
+    .execute(&mut *tx)
+    .await?;
     let known: BTreeSet<i64> = directory.values().map(|p| p.id).collect();
     if !affected.is_subset(&known) {
         return Err("unknown pool during rollback".into());

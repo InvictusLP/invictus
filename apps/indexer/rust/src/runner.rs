@@ -411,10 +411,12 @@ struct Plan {
     quarantined: usize,
     creators: BTreeMap<String, Address>,
     observed: Vec<store::Observation>,
+    skipped: store::Skipped,
 }
 impl Runner {
-    /// Chain reads only. An emitter that could not be told apart from a pool ends
-    /// the run before the cursor moves past its events.
+    /// Chain reads only. A read the node failed ends the run before the cursor
+    /// moves past its events. A contract that gives no usable answer is skipped,
+    /// and its logs are counted.
     fn prepare(
         &mut self,
         source: &mut Source<impl Endpoint>,
@@ -428,6 +430,7 @@ impl Runner {
             .map_err(|_| "curve read failed")?;
         let mut decoded = decode(self.loaded.sources.clone(), logs, &curves)?;
         let mut found = BTreeMap::new();
+        let mut skipped = store::Skipped::new();
         if !decoded.unknown.is_empty() {
             let asked = decoded.unknown.iter().map(|l| l.emitter).collect();
             let resolution = source
@@ -446,6 +449,11 @@ impl Runner {
             decoded.sources = verified.sources;
             decoded.events.extend(verified.events);
             decoded.quarantine.extend(verified.quarantine);
+            for log in verified.unknown {
+                if resolution.unanswered.contains(&log.emitter) {
+                    *skipped.entry((log.emitter, log.at.height)).or_default() += 1;
+                }
+            }
         }
         let mut first = BTreeMap::<&str, &Position>::new();
         for event in &decoded.events {
@@ -496,6 +504,7 @@ impl Runner {
             quarantined: decoded.quarantine.len(),
             creators: decoded.creators,
             observed,
+            skipped,
         })
     }
 
@@ -513,6 +522,7 @@ impl Runner {
             mut batch,
             creators,
             observed,
+            skipped,
             ..
         } = plan;
         self.check(now(), self.stop_ms)?;
@@ -529,6 +539,8 @@ impl Runner {
             store::observe(&mut tx, self.cursor, &observed).await?;
             self.refresh(&mut tx).await?;
         }
+        store::skip(&mut tx, self.cursor.chain, &skipped).await?;
+        batch.skipped += skipped.values().sum::<usize>();
         let known = &self.loaded.directory;
         let offered = batch.swaps.len();
         batch.swaps.retain(|e| known.contains_key(&e.pool));

@@ -46,6 +46,8 @@ enum Answer {
     Word([u8; 32]),
     /// Spends all the gas the call was given.
     Burn,
+    /// Returns so much that a Multicall copying it runs out of gas as a whole.
+    Flood,
 }
 struct Chain {
     head: u64,
@@ -127,22 +129,49 @@ impl Chain {
         log["logIndex"] = json!(format!("{index:#x}"));
         self.logs.push(log);
     }
-    fn aggregate(&self, data: &[u8]) -> (Vec<u8>, bool) {
+    fn getter(&self, to: Address, data: &[u8]) -> Option<Answer> {
+        self.contracts
+            .get(&to)?
+            .iter()
+            .find(|(name, _)| data[..4] == keccak256(name)[..4])
+            .map(|(_, a)| *a)
+    }
+    /// The creation-code read: a table of address and selector after the program,
+    /// answered with a flag and one word each. No entry can touch another.
+    fn fields(&self, call: &Value) -> Vec<u8> {
+        let data = hex::decode(call["data"].as_str().unwrap()).unwrap();
+        let entries = data[76..].chunks_exact(24);
+        assert!(entries.remainder().is_empty() && entries.len() <= 120);
+        assert_eq!(
+            height(&call["gas"]),
+            200_000 + 125_000 * entries.len() as u64
+        );
+        entries
+            .flat_map(
+                |e| match self.getter(Address::from_slice(&e[..20]), &e[20..]) {
+                    Some(Answer::Word(w)) => [number(1), w].concat(),
+                    _ => vec![0; 64],
+                },
+            )
+            .collect()
+    }
+    /// The answers, and whether the gas ran out. `None` fails the whole request.
+    fn aggregate(&self, data: &[u8]) -> Option<(Vec<u8>, bool)> {
         let calls = Vec::<(Address, bool, Bytes)>::abi_decode_validate(&data[4..]).unwrap();
         let mut drained = false;
         let answers = calls
             .iter()
             .map(|(to, _, data)| {
                 if drained {
-                    return (false, Bytes::new());
+                    return Some((false, Bytes::new()));
                 }
                 if *to == MULTICALL {
-                    let (inner, burned) = self.aggregate(data);
-                    return if burned {
+                    let (inner, burned) = self.aggregate(data)?;
+                    return Some(if burned {
                         (false, Bytes::new())
                     } else {
                         (true, inner.into())
-                    };
+                    });
                 }
                 let is = |signature: &str| data[..4] == keccak256(signature)[..4];
                 let known = |a: Address| self.contracts.contains_key(&a);
@@ -155,21 +184,20 @@ impl Chain {
                     (self.node != Node::NoListing)
                         .then(|| word(if listed { POOL } else { Address::ZERO }))
                 } else {
-                    self.contracts
-                        .get(to)
-                        .and_then(|c| c.iter().find(|(name, _)| is(name)).map(|(_, a)| *a))
+                    self.getter(*to, data)
                 };
-                match answer {
+                Some(match answer {
+                    Some(Answer::Flood) => return None,
                     Some(Answer::Word(w)) => (true, Bytes::copy_from_slice(&w)),
                     Some(Answer::Burn) => {
                         drained = true;
                         (false, Bytes::new())
                     }
                     None => (false, Bytes::new()),
-                }
+                })
             })
-            .collect::<Vec<_>>();
-        (answers.abi_encode(), drained)
+            .collect::<Option<Vec<_>>>()?;
+        Some((answers.abi_encode(), drained))
     }
 }
 impl Endpoint for Handle {
@@ -213,8 +241,12 @@ impl Endpoint for Handle {
                     Node::Pruned if params[1] != head => return Err(Failure::Unavailable),
                     _ => (),
                 }
+                if params[0].get("to").is_none() {
+                    return Ok(json!(hex::encode_prefixed(chain.fields(&params[0]))));
+                }
                 let data = hex::decode(params[0]["data"].as_str().unwrap()).unwrap();
-                Ok(json!(hex::encode_prefixed(chain.aggregate(&data).0)))
+                let (answer, _) = chain.aggregate(&data).ok_or(Failure::TooLarge)?;
+                Ok(json!(hex::encode_prefixed(answer)))
             }
             _ => panic!("unexpected {method}"),
         }
@@ -261,6 +293,7 @@ struct World {
     chain: Rc<RefCell<Chain>>,
     source: Source<Handle>,
     settings: Settings,
+    now: u64,
 }
 impl World {
     async fn new() -> Self {
@@ -284,6 +317,7 @@ impl World {
             chain,
             source,
             settings: settings(no),
+            now: 1,
         }
     }
     /// A process that starts at the committed cursor, or at the head without one.
@@ -299,8 +333,9 @@ impl World {
             .unwrap()
     }
     async fn step(&mut self, runner: &mut Runner) -> Result<Step, Error> {
+        let now = self.now;
         runner
-            .step(&mut self.db, &mut self.source, &self.settings, || 1)
+            .step(&mut self.db, &mut self.source, &self.settings, || now)
             .await
     }
     fn advance(&self, head: u64) {
@@ -322,6 +357,30 @@ impl World {
             .fetch_one(&mut self.db)
             .await
             .unwrap()
+    }
+    /// Emitter, count, first and last block of the logs passed over.
+    async fn skipped(&mut self) -> Vec<(String, i64, i64, i64)> {
+        let mut owner = connect("postgres").await;
+        sqlx::query_as(
+            "SELECT raw->>'emitter',(raw->>'logs')::bigint,(raw->>'firstBlock')::bigint,(raw->>'lastBlock')::bigint
+            FROM network.quarantine WHERE reason='emitter-unanswered' ORDER BY key",
+        )
+        .fetch_all(&mut owner)
+        .await
+        .unwrap()
+    }
+    /// A new process that has to read everything from the first block again.
+    async fn rewind(&mut self) -> Runner {
+        let start = self.chain.borrow().hash(FIRST - 1);
+        sqlx::query(
+            "UPDATE network.checkpoints SET cursor_block=$1,cursor_hash=$2 WHERE dataset='swaps'",
+        )
+        .bind(FIRST as i64 - 1)
+        .bind(hex::decode(start).unwrap())
+        .execute(&mut self.db)
+        .await
+        .unwrap();
+        self.start().await
     }
     async fn swaps(&mut self) -> Vec<(i64, i32, String, String, i32)> {
         sqlx::query_as(
@@ -664,4 +723,151 @@ async fn reorg_keeps_named_pool() {
     assert_eq!(pool["pool_ref_hex"], hex::encode(POOL));
     assert_eq!(pool["observed_block"], Value::Null);
     assert_eq!(pool["verified_block"], Value::Null);
+}
+
+/// Every getter of this contract floods its caller.
+fn flood() -> BTreeMap<&'static str, Answer> {
+    [
+        "factory()",
+        "token0()",
+        "token1()",
+        "fee()",
+        "tickSpacing()",
+        "stable()",
+    ]
+    .map(|name| (name, Answer::Flood))
+    .into()
+}
+/// `n` such contracts, each with a log in the first swap's block and in the sixth's.
+fn crowd(chain: &mut Chain, n: u64) -> Vec<Address> {
+    let emitters = (0..n)
+        .map(|i| Address::from_word(number(0x1000 + i).into()))
+        .collect::<Vec<_>>();
+    for (i, &emitter) in emitters.iter().enumerate() {
+        chain.contracts.insert(emitter, flood());
+        chain.copy(emitter, 0, 100 + i as u64);
+        chain.copy(emitter, 5, 100 + i as u64);
+    }
+    emitters
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/pools.mjs in an isolated Testcontainer"]
+async fn unanswered_beside_pool() {
+    let mut w = World::new().await;
+    let emitter = crowd(&mut w.chain.borrow_mut(), 1)[0]
+        .to_string()
+        .to_lowercase();
+    let mut runner = w.begin().await;
+    w.advance(FIRST);
+    let Step::Committed { batch, .. } = w.step(&mut runner).await.unwrap() else {
+        panic!("expected a commit")
+    };
+    assert_eq!((batch.swaps.len(), batch.skipped), (1, 1));
+    let first = FIRST as i64;
+    assert_eq!(w.skipped().await, [(emitter.clone(), 1, first, first)]);
+    let reads = w.chain.borrow().state_reads;
+    w.advance(LAST);
+    w.step(&mut runner).await.unwrap();
+    // Neither contract is asked again.
+    assert_eq!(w.chain.borrow().state_reads, reads);
+    assert_eq!(w.swaps().await, expected(8));
+    assert_eq!(w.count("market.pools").await, 1);
+    assert_eq!(w.pool().await["pool_ref_hex"], hex::encode(POOL));
+    assert_eq!(w.cursor().await, LAST as i64);
+    let all = [(emitter.clone(), 2, first, 149476680)];
+    assert_eq!(w.skipped().await, all);
+    // The same blocks again count nothing twice.
+    let mut runner = w.rewind().await;
+    w.step(&mut runner).await.unwrap();
+    assert_eq!(w.cursor().await, LAST as i64);
+    assert_eq!(w.skipped().await, all);
+    // A log of the branch that replaces them is counted.
+    {
+        let mut chain = w.chain.borrow_mut();
+        chain.fork = 149_476_650;
+        chain.head = LAST + 1;
+        let hash = chain.hash(149_476_680);
+        chain
+            .logs
+            .retain(|l| height(&l["blockNumber"]) < 149_476_650);
+        chain.copy(emitter.parse().unwrap(), 0, 100);
+        let log = chain.logs.last_mut().unwrap();
+        log["blockNumber"] = json!(format!("{:#x}", 149_476_680));
+        log["blockTimestamp"] = json!(format!("{:#x}", Chain::time(149_476_680)));
+        log["blockHash"] = json!(hash);
+    }
+    assert!(matches!(
+        w.step(&mut runner).await.unwrap(),
+        Step::RolledBack(_)
+    ));
+    w.step(&mut runner).await.unwrap();
+    assert_eq!(w.swaps().await, expected(5));
+    assert_eq!(w.skipped().await, [(emitter, 3, first, 149476680)]);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/pools.mjs in an isolated Testcontainer"]
+async fn unanswered_and_node_failure() {
+    let mut w = World::new().await;
+    crowd(&mut w.chain.borrow_mut(), 1);
+    let mut runner = w.begin().await;
+    // Down, limited, or without the state of the block: none is held against a contract.
+    for node in [Node::Silent, Node::Refusing, Node::NoListing] {
+        w.chain.borrow_mut().node = node;
+        assert!(w.step(&mut runner).await.is_err());
+        assert_eq!(w.cursor().await, FIRST as i64 - 1);
+        assert_eq!(w.count("market.pools").await, 0);
+        assert_eq!(w.skipped().await, []);
+        runner = w.start().await;
+    }
+    w.chain.borrow_mut().node = Node::Healthy;
+    w.step(&mut runner).await.unwrap();
+    assert_eq!(w.swaps().await, expected(8));
+    assert_eq!(w.skipped().await.len(), 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/pools.mjs in an isolated Testcontainer"]
+async fn unanswered_asked_again() {
+    let mut w = World::new().await;
+    w.settings.verification.ttl_ms = 1000.try_into().unwrap();
+    let real = w.chain.borrow().contracts[&POOL].clone();
+    w.chain.borrow_mut().contracts.insert(POOL, flood());
+    let mut runner = w.begin().await;
+    w.advance(FIRST + 3);
+    w.step(&mut runner).await.unwrap();
+    assert_eq!(w.count("market.pools").await, 0);
+    let skipped = [(
+        hex::encode_prefixed(POOL),
+        5,
+        FIRST as i64,
+        FIRST as i64 + 3,
+    )];
+    assert_eq!(w.skipped().await, skipped);
+    w.chain.borrow_mut().contracts.insert(POOL, real);
+    w.now = 2000;
+    w.advance(LAST);
+    w.step(&mut runner).await.unwrap();
+    assert_eq!(w.swaps().await, expected(8)[5..]);
+    assert_eq!(w.pool().await["observed_block"], json!(149476680));
+    // What was passed over before stays on record.
+    assert_eq!(w.skipped().await, skipped);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/pools.mjs in an isolated Testcontainer"]
+async fn many_unanswered() {
+    let mut w = World::new().await;
+    crowd(&mut w.chain.borrow_mut(), 449);
+    let mut runner = w.begin().await;
+    w.step(&mut runner).await.unwrap();
+    // 450 emitters at 20 a request, in groups of 200, then the listing and the balances.
+    assert_eq!(w.chain.borrow().state_reads, 10 + 10 + 3 + 1 + 1);
+    assert_eq!(w.swaps().await, expected(8));
+    assert_eq!(w.count("market.pools").await, 1);
+    assert_eq!(w.cursor().await, LAST as i64);
+    let skipped = w.skipped().await;
+    assert_eq!(skipped.len(), 449);
+    assert!(skipped.iter().all(|s| s.1 == 2));
 }

@@ -6,7 +6,7 @@ use crate::{
     adapters::Snapshot,
     batch::{Currency, Draft, Registration},
 };
-use alloy_primitives::{Bytes, address as literal};
+use alloy_primitives::Bytes;
 use alloy_sol_types::SolValue;
 use std::num::NonZeroU32;
 
@@ -32,18 +32,14 @@ pub(crate) fn address(word: Hash) -> Option<Address> {
         .all(|&b| b == 0)
         .then(|| Address::from_slice(&word[12..]))
 }
-const MULTICALL: Address = literal!("cA11bde05977b3631167028862bE2a173976CA11");
-fn aggregate(calls: &[Call]) -> Vec<u8> {
+fn packed(calls: &[Call], gas: u64, block: &Value) -> Value {
     let mut data = keccak256("aggregate3((address,bool,bytes)[])")[..4].to_vec();
     let members = calls
         .iter()
         .map(|Call(a, d)| (*a, true, Bytes::copy_from_slice(d)))
         .collect::<Vec<_>>();
     data.extend(members.abi_encode());
-    data
-}
-fn packed(calls: &[Call], gas: u64, block: &Value) -> Value {
-    json!([{"to":MULTICALL,"gas":format!("{gas:#x}"),"data":hex::encode_prefixed(aggregate(calls))},block])
+    json!([{"to":"0xcA11bde05977b3631167028862bE2a173976CA11","gas":format!("{gas:#x}"),"data":hex::encode_prefixed(data)},block])
 }
 fn canonical(block: Block) -> Value {
     json!({"blockHash":hex::encode_prefixed(block.hash),"requireCanonical":true})
@@ -58,11 +54,9 @@ fn number(data: &[u8], at: usize) -> Result<usize> {
 // Inspect only fixed words, never allocate based on a dynamic ABI length.
 // A revert is a failed member.
 fn answers(value: &Value, count: usize) -> Result<Vec<Option<Vec<u8>>>> {
-    members(&hex::decode(raw(value)?).map_err(|_| Invalid)?, count)
-}
-fn members(data: &[u8], count: usize) -> Result<Vec<Option<Vec<u8>>>> {
-    let array = number(data, 0)?;
-    if array != 32 || number(data, array)? != count {
+    let data = hex::decode(raw(value)?).map_err(|_| Invalid)?;
+    let array = number(&data, 0)?;
+    if array != 32 || number(&data, array)? != count {
         return Err(Invalid);
     }
     let head = array.checked_add(32).ok_or(Invalid)?;
@@ -76,17 +70,17 @@ fn members(data: &[u8], count: usize) -> Result<Vec<Option<Vec<u8>>>> {
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let start = head
-            .checked_add(number(data, head + i * 32)?)
+            .checked_add(number(&data, head + i * 32)?)
             .ok_or(Invalid)?;
         if start != next {
             return Err(Invalid);
         }
-        let success = number(data, start)?;
-        if success > 1 || number(data, start + 32)? != 64 {
+        let success = number(&data, start)?;
+        if success > 1 || number(&data, start + 32)? != 64 {
             return Err(Invalid);
         }
         let offset = start + 64;
-        let len = number(data, offset)?;
+        let len = number(&data, offset)?;
         let bytes = data
             .get(offset + 32..)
             .and_then(|tail| tail.get(..len))
@@ -193,8 +187,9 @@ impl<E: Endpoint> Source<E> {
     /// Name each unknown emitter from the state of one canonical block: `at`, or
     /// the last head seen when a node no longer holds the state of `at`. Both
     /// getters are immutable, so a later block proves the same identity.
-    /// Two Multicall rounds per group, and one batch for the pools whose own
-    /// answers were missing.
+    /// Requests grow with distinct emitters only: one per `getters::per_request`
+    /// for their fields and one Multicall per group for the listings, asked
+    /// again at the head when a node could not answer.
     pub fn resolve(
         &mut self,
         unknown: &BTreeSet<Address>,
@@ -210,9 +205,17 @@ impl<E: Endpoint> Source<E> {
             self.rejected.remove(&a);
             self.expiry.pop_front();
         }
+        let mut out = Resolution {
+            unanswered: unknown
+                .iter()
+                .filter(|a| self.rejected.get(*a) == Some(&true))
+                .copied()
+                .collect(),
+            ..Default::default()
+        };
         let asked = unknown
             .iter()
-            .filter(|a| !sources.contains_key(*a) && !self.rejected.contains(*a))
+            .filter(|a| !sources.contains_key(*a) && !self.rejected.contains_key(*a))
             .copied()
             .collect::<Vec<_>>();
         let factories = sources
@@ -220,7 +223,6 @@ impl<E: Endpoint> Source<E> {
             .filter_map(|(a, s)| Some((*a, s.strip_suffix("/factory")?.to_owned())))
             .collect::<BTreeMap<_, _>>();
         let head = self.last_head.filter(|h| h.height > at.height);
-        let mut out = Resolution::default();
         for batch in asked.chunks(limits.batch.get()) {
             let mut verdicts = self.identify(batch, &factories, limits, at);
             if let Some(head) = head {
@@ -244,8 +246,12 @@ impl<E: Endpoint> Source<E> {
                     Verdict::Unresolved(reason) => {
                         out.unresolved.insert(a, reason);
                     }
-                    Verdict::Foreign | Verdict::Uncheckable => {
-                        self.rejected.insert(a);
+                    Verdict::Foreign | Verdict::Uncheckable | Verdict::Unanswered => {
+                        let unanswered = matches!(verdict, Verdict::Unanswered);
+                        if unanswered {
+                            out.unanswered.insert(a);
+                        }
+                        self.rejected.insert(a, unanswered);
                         self.expiry.push_back((a, now));
                         if self.rejected.len() > limits.rejected.get()
                             && let Some((old, _)) = self.expiry.pop_front()
@@ -269,38 +275,20 @@ impl<E: Endpoint> Source<E> {
         if factories.is_empty() {
             return batch.iter().map(|_| Verdict::Foreign).collect();
         }
-        let calls = batch.iter().flat_map(|&a| getters(a)).collect::<Vec<_>>();
-        if calls.is_empty() {
-            return vec![];
-        }
-        let Ok(first) = self.pinned(&calls, limits, at) else {
-            return batch
-                .iter()
-                .map(|_| Verdict::Unresolved("pool identity read failed"))
-                .collect();
-        };
-        let mut claims = words(first)
-            .chunks_exact(GETTERS.len())
-            .map(|w| claim(w, factories))
-            .collect::<Vec<_>>();
-        // A neighbour in the same call can use up its gas, so silence counts only
-        // from a pool asked on its own.
-        let silent = (0..batch.len())
-            .filter(|&i| matches!(claims[i], Claim::Silent))
-            .collect::<Vec<_>>();
-        let alone = silent.iter().map(|&i| batch[i]).collect::<Vec<_>>();
-        match self.alone(&alone, limits, at) {
-            Ok(answers) => {
-                for (&i, w) in silent.iter().zip(answers) {
-                    claims[i] = match claim(&w, factories) {
-                        Claim::Silent => Claim::Settled(Verdict::Foreign),
-                        settled => settled,
+        let block = canonical(at);
+        let mut claims = Vec::with_capacity(batch.len());
+        for pools in batch.chunks(getters::per_request(limits).get()) {
+            match self.fields(pools, &block) {
+                Ok(fields) => claims.extend(fields.iter().map(|f| claim(f, factories))),
+                Err(e) => {
+                    // The node's failure. The rest would meet it too.
+                    let reason = if e == TooLarge {
+                        "pool did not answer"
+                    } else {
+                        "pool identity read failed"
                     };
-                }
-            }
-            Err(_) => {
-                for &i in &silent {
-                    claims[i] = Claim::Settled(Verdict::Unresolved("pool did not answer"));
+                    claims.resize_with(batch.len(), || Err(Verdict::Unresolved(reason)));
+                    break;
                 }
             }
         }
@@ -308,8 +296,8 @@ impl<E: Endpoint> Source<E> {
             .iter()
             .zip(&claims)
             .filter_map(|(&a, c)| match c {
-                Claim::Key(key) => Some(key.listing(a)),
-                _ => None,
+                Ok(key) => Some(key.listing(a)),
+                Err(_) => None,
             })
             .collect::<Vec<_>>();
         let mut listed = self
@@ -321,9 +309,8 @@ impl<E: Endpoint> Source<E> {
             .iter()
             .zip(claims)
             .map(|(&a, c)| match c {
-                Claim::Settled(verdict) => verdict,
-                Claim::Silent => Verdict::Foreign,
-                Claim::Key(key) => match listed.next().flatten() {
+                Err(verdict) => verdict,
+                Ok(key) => match listed.next().flatten() {
                     None => Verdict::Unresolved("factory did not answer"),
                     Some(word) if word == key.expected(a) => key.identity(at),
                     Some(_) => Verdict::Foreign,
@@ -331,42 +318,8 @@ impl<E: Endpoint> Source<E> {
             })
             .collect()
     }
-
-    /// One call per pool. Each runs inside a call of its own, so whatever the
-    /// contract does with its gas the outer call still answers: a failure of the
-    /// request itself is the node's, never the pool's.
-    fn alone(
-        &mut self,
-        pools: &[Address],
-        limits: Limits,
-        at: Block,
-    ) -> Result<Vec<Vec<Option<Hash>>>> {
-        let gas = u64::from(limits.gas.get()) * GETTERS.len() as u64;
-        let block = canonical(at);
-        let params = pools
-            .iter()
-            .map(|&a| packed(&[Call(MULTICALL, aggregate(&getters(a)))], gas, &block))
-            .collect::<Vec<_>>();
-        self.many("eth_call", &params, |_, v| {
-            Ok(match answers(v, 1)?.pop().flatten() {
-                Some(inner) => words(members(&inner, GETTERS.len())?),
-                None => vec![None; GETTERS.len()],
-            })
-        })
-    }
 }
 
-const GETTERS: [&str; 6] = [
-    "factory()",
-    "token0()",
-    "token1()",
-    "fee()",
-    "tickSpacing()",
-    "stable()",
-];
-fn getters(pool: Address) -> [Call; 6] {
-    GETTERS.map(|name| ask(pool, name, &[]))
-}
 /// A pool its factory lists back, read at block `at`.
 #[derive(Clone, Debug)]
 pub struct Identity {
@@ -375,12 +328,16 @@ pub struct Identity {
     pub info: Registration,
     pub at: Block,
 }
-/// What a set of unknown emitters is. An emitter in neither map is not followed:
-/// it is foreign, or its factory has no reverse listing to check.
+/// What a set of unknown emitters is. An emitter in none of the three is not
+/// followed: it is foreign, or its factory has no reverse listing to check.
 #[derive(Default, Debug)]
 pub struct Resolution {
     pub found: BTreeMap<Address, Identity>,
+    /// The node gave no evidence. Nothing may be concluded from these.
     pub unresolved: BTreeMap<Address, &'static str>,
+    /// The contract itself gave no usable answer, where a real pool always does.
+    /// Skipped until the rejection expires, then asked again.
+    pub unanswered: BTreeSet<Address>,
 }
 impl Identity {
     /// Every field its family is registered by was readable.
@@ -394,14 +351,10 @@ enum Verdict {
     Listed(Box<Identity>),
     Foreign,
     Uncheckable,
+    Unanswered,
     Unresolved(&'static str),
 }
 /// What a pool says of itself, before its factory is asked.
-enum Claim {
-    Settled(Verdict),
-    Silent,
-    Key(Key),
-}
 struct Key {
     pair: String,
     factory: Address,
@@ -414,28 +367,30 @@ struct Key {
 fn by_fee(pair: &str) -> bool {
     matches!(pair, "uniswap/v3" | "pancake/v3")
 }
-fn claim(words: &[Option<Hash>], factories: &BTreeMap<Address, String>) -> Claim {
-    let foreign = Claim::Settled(Verdict::Foreign);
+fn claim(
+    words: &getters::Fields,
+    factories: &BTreeMap<Address, String>,
+) -> std::result::Result<Key, Verdict> {
     let Some(owner) = words[0] else {
-        return Claim::Silent;
+        return Err(Verdict::Unanswered);
     };
     let Some((factory, pair)) = address(owner).and_then(|a| factories.get_key_value(&a)) else {
-        return foreign;
+        return Err(Verdict::Foreign);
     };
     let tick = match pair.as_str() {
         "uniswap/v3" | "pancake/v3" | "aerodrome/slipstream" | "ramses/v3" => true,
         "aerodrome/v2" => match words[5] {
-            None => return Claim::Silent,
+            None => return Err(Verdict::Unanswered),
             Some(word) if word == [0; 32] => false,
-            Some(_) => return Claim::Settled(Verdict::Uncheckable),
+            Some(_) => return Err(Verdict::Uncheckable),
         },
-        _ => return Claim::Settled(Verdict::Uncheckable),
+        _ => return Err(Verdict::Uncheckable),
     };
     let (Some(x), Some(y)) = (words[1], words[2]) else {
-        return Claim::Silent;
+        return Err(Verdict::Unanswered);
     };
     if address(x).is_none() || address(y).is_none() {
-        return foreign;
+        return Err(Verdict::Foreign);
     }
     let mut key = Key {
         pair: pair.clone(),
@@ -447,7 +402,7 @@ fn claim(words: &[Option<Hash>], factories: &BTreeMap<Address, String>) -> Claim
     };
     if tick {
         let (Some(fee), Some(spacing)) = (words[3], words[4]) else {
-            return Claim::Silent;
+            return Err(Verdict::Unanswered);
         };
         let tier = if by_fee(pair) { fee } else { spacing };
         let sign = if !by_fee(pair) && tier[29] & 128 != 0 {
@@ -456,7 +411,7 @@ fn claim(words: &[Option<Hash>], factories: &BTreeMap<Address, String>) -> Claim
             0
         };
         if tier[..29] != [sign; 29] {
-            return foreign;
+            return Err(Verdict::Foreign);
         }
         key.tier = Some(tier);
         if by_fee(pair) {
@@ -466,7 +421,7 @@ fn claim(words: &[Option<Hash>], factories: &BTreeMap<Address, String>) -> Claim
             .then(|| i32::from_be_bytes([0, spacing[29], spacing[30], spacing[31]]))
             .filter(|n| (1..1 << 23).contains(n));
     }
-    Claim::Key(key)
+    Ok(key)
 }
 impl Key {
     fn listing(&self, pool: Address) -> Call {
@@ -546,7 +501,9 @@ fn only_factory_confirmed_claims_enter_the_snapshot() {
         fn call(&mut self, method: &str, params: &Value) -> Result<Value> {
             assert_eq!(method, "eth_call");
             assert_eq!(params[1], canonical(PIN));
-            assert!(raw(&params[0]["data"])?.starts_with("82ad56cb"));
+            if params[0].get("to").is_some() {
+                assert!(raw(&params[0]["data"])?.starts_with("82ad56cb"));
+            }
             self.0.pop_front().ok_or(Unavailable)
         }
     }
@@ -556,6 +513,17 @@ fn only_factory_confirmed_claims_enter_the_snapshot() {
             .map(|w| (true, Bytes::copy_from_slice(w)))
             .collect::<Vec<_>>();
         json!(hex::encode_prefixed(items.abi_encode()))
+    }
+    fn fields(words: &[Hash]) -> Value {
+        let mut yes = [0; 32];
+        yes[31] = 1;
+        json!(hex::encode_prefixed(
+            words
+                .iter()
+                .flat_map(|w| [yes, *w])
+                .collect::<Vec<_>>()
+                .concat()
+        ))
     }
     let limits = Limits {
         members: 12.try_into().unwrap(),
@@ -578,9 +546,9 @@ fn only_factory_confirmed_claims_enter_the_snapshot() {
     ];
     let answers = Replies(
         [
-            replies(&claim.repeat(2)),
+            fields(&claim.repeat(2)),
             replies(&[word, word]),
-            replies(&claim),
+            fields(&claim),
             replies(&[fake.into_word().0]),
         ]
         .into(),

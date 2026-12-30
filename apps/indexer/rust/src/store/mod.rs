@@ -22,6 +22,8 @@ pub(crate) use register::{Observation, observe, persist};
 mod remove;
 pub(crate) use remove::{positions, remove};
 mod rollback;
+mod skipped;
+pub(crate) use skipped::{Skipped, skip};
 pub mod slots;
 pub use rollback::rollback;
 async fn depth(db: &mut PgConnection, changes: &str, fork: Option<i64>) -> Result<()> {

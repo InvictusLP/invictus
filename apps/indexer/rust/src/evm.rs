@@ -23,6 +23,7 @@ use Failure::*;
 #[cfg(feature = "live-store")]
 pub(crate) mod budget;
 pub(crate) mod config;
+mod getters;
 mod range;
 mod verify;
 pub use config::{Plan, plan};
@@ -62,7 +63,8 @@ pub struct Source<E> {
     capacity: NonZeroUsize,
     order: VecDeque<u64>,
     ring: BTreeMap<u64, Full>,
-    rejected: BTreeSet<Address>,
+    /// Emitters not followed for now, and whether they failed to answer.
+    rejected: BTreeMap<Address, bool>,
     expiry: VecDeque<(Address, u64)>,
 }
 #[derive(Debug, Clone)]
@@ -228,7 +230,7 @@ impl<E: Endpoint> Source<E> {
             capacity: ring,
             order: VecDeque::new(),
             ring: BTreeMap::new(),
-            rejected: BTreeSet::new(),
+            rejected: BTreeMap::new(),
             expiry: VecDeque::new(),
         })
     }
