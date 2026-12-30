@@ -266,12 +266,12 @@ export function PortfolioWalletsSkeleton() {
                 <Skeleton circle className="size-8" />
                 <div className="flex flex-col gap-1">
                   <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-3 w-28" />
+                  <Skeleton className="h-3 w-20 md:w-28" />
                 </div>
               </div>
             ) : (
               <span className="flex justify-end">
-                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 w-12 md:w-20" />
               </span>
             ),
         }))}
