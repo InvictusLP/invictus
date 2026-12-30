@@ -15,6 +15,7 @@ import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
 import { CalendarTab } from './calendar-tab';
 import { PerformanceTab } from './performance-tab';
+import { SimpleTable } from './simple-table';
 import { SummaryTab } from './summary-tab';
 import { WalletsTab } from './wallets-tab';
 
@@ -62,6 +63,36 @@ it('keeps what the returns are measured against, and the return itself once', ()
   expect(text).toContain('On deposits');
   expect(text).toMatch(/%\s+return/);
   expect(times(text, 'Won')).toBe(1);
+});
+
+it('lists the history on a phone with every figure under its name, and no table to scroll', () => {
+  const html = show(<PerformanceTab period="30d" />);
+  const list = html.slice(html.lastIndexOf('<ul'));
+  expect(html).not.toContain('<table');
+  const rows = times(list, '<li');
+  expect(rows).toBeGreaterThan(1);
+  for (const label of ['Net PnL', 'Capital', 'Fees'])
+    expect(times(textOf(list), ` ${label} `)).toBeGreaterThanOrEqual(rows);
+});
+
+it('keeps a zero and the action of the total in the phone list', () => {
+  const column = (id: string, total: ReactNode) => ({ id, label: id, cell: () => 0, total });
+  const html = show(
+    <SimpleTable
+      aria-label="Results"
+      columns={[
+        column('Pool', 'Total'),
+        column('Wins', 0),
+        column('Fees', 1),
+        { ...column('', 'Share total'), id: 'x' },
+      ]}
+      rows={['row']}
+      rowKey={(row) => row}
+      total
+    />,
+  );
+  expect(html.match(/<dd[^>]*>0<\/dd>/g)).toHaveLength(3);
+  expect(html).toContain('Share total');
 });
 
 it('names a day by its date, its result and how many positions closed', () => {

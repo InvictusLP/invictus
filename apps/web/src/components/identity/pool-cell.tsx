@@ -223,12 +223,13 @@ export function PoolCell(props: PoolCellProps) {
   const pairName = `${base.symbol.trim() || 'Unnamed'} / ${quote.symbol.trim() || 'Unnamed'}`;
   const keyName = POOL_KEY_NAME[poolKey.kind];
   const logos = useCopied(() => copyText(poolKey.value, poolKey.kind === 'id' ? 'Pool ID' : 'Address'));
-  const row = cn('flex w-full min-w-0 items-center gap-3.5', wrap && 'flex-wrap gap-x-2.5 gap-y-2');
+  // On a phone the parts of a cell stand closer, so the last label of the longest line is not cut.
+  const row = cn('flex w-full min-w-0 items-center gap-3.5', wrap ? 'flex-wrap gap-x-2.5 gap-y-2' : 'max-md:gap-2.5');
   const labels = cn('flex min-w-0 flex-1 flex-col gap-1', wrap && 'basis-32');
-  const firstLine = cn('flex min-w-0 items-center gap-1.5', wrap && 'flex-wrap');
+  const firstLine = cn('flex min-w-0 items-center gap-1.5', wrap ? 'flex-wrap' : 'max-md:gap-1');
   const secondLine = cn(
     'num flex items-center font-medium text-fg-soft text-meta',
-    wrap ? 'flex-wrap gap-1' : 'gap-1.5 overflow-hidden',
+    wrap ? 'flex-wrap gap-1' : 'gap-1.5 overflow-hidden max-md:gap-1',
   );
   const pair = (
     <span
@@ -259,7 +260,7 @@ export function PoolCell(props: PoolCellProps) {
       {fee}
       {spacing ? (
         <>
-          <span aria-hidden className="text-fg-faint">
+          <span aria-hidden className={cn('text-fg-faint', !wrap && 'max-md:-mx-1')}>
             {' · '}
           </span>
           <span className="sr-only">, {spacing.label.toLowerCase()} </span>

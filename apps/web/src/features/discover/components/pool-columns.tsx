@@ -304,7 +304,7 @@ export const poolColumnHints = (timeframe: PoolTimeframe): Record<string, string
 
 /** The width and alignment of each column. From `lg` the width that is left is shared by the columns. */
 export const POOL_COLUMN_CLASS: Record<string, string> = {
-  pool: 'w-60 shrink-0 lg:w-auto lg:min-w-74 lg:flex-1',
+  pool: 'w-60 shrink-0 min-[360px]:w-63 md:w-60 lg:w-auto lg:min-w-74 lg:flex-1',
   price: 'w-28 shrink-0 justify-end lg:w-30',
   // Wide enough for the word "Unknown".
   age: 'w-26 shrink-0 justify-end',
