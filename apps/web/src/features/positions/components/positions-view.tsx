@@ -3,7 +3,6 @@
 import type { OpenPosition } from '@invictus/schemas';
 import { RANGE_STATES } from '@invictus/schemas';
 import { ArrowDownToLine, Eye, EyeOff, LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
-import Link from 'next/link';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type ComponentType, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/states/empty-state';
@@ -12,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
 import { useBusyAny } from '@/features/actions/hooks/use-operations';
-import { ViewState } from '@/features/portfolio/components/view-state';
+import { FindPool, ViewState } from '@/features/portfolio/components/view-state';
 import { PageBody, SubBar } from '@/features/shell/components/frame';
 import { useChainScope } from '@/features/shell/hooks/use-chain-scope';
 import { useRememberTab } from '@/hooks';
@@ -154,19 +153,11 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
       <TabsContent value={filter} className="flex min-h-0 flex-1 flex-col">
         <ViewState
           query={query}
-          name="The positions"
+          view="positions"
           fill
           isEmpty={(data) => data.positions.length === 0}
-          empty={
-            <span className="flex flex-col items-center gap-4">
-              No active liquidity positions
-              <Button asChild variant="chip">
-                <Link prefetch={false} href={routes.discover}>
-                  Find a pool
-                </Link>
-              </Button>
-            </span>
-          }
+          empty="No open positions"
+          action={<FindPool />}
         >
           {() => (
             <PageBody>
@@ -198,9 +189,9 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
                   <EmptyState>
                     {positions.length === 0
                       ? scope.all
-                        ? 'Every position is closed'
-                        : 'No open position on the chains chosen in the top bar'
-                      : `No position is ${FILTER_LABEL[filter].toLowerCase()}`}
+                        ? 'No open positions'
+                        : 'No positions on these chains'
+                      : `None ${FILTER_LABEL[filter].toLowerCase()}`}
                   </EmptyState>
                 ) : (
                   <ul aria-label="Open positions">

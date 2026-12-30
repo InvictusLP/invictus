@@ -281,15 +281,10 @@ export function PerformanceTab({ period }: { period: Period }) {
   return (
     <ViewState
       query={query}
-      name="The performance"
-      skeleton="performance"
+      view="performance"
       isEmpty={performanceEmpty}
-      empty={
-        <span className="flex flex-col items-center gap-4">
-          No result yet. Once a position is closed, its result shows here.
-          <FindPool />
-        </span>
-      }
+      empty="No closed positions yet"
+      action={<FindPool />}
     >
       {(data) => (
         <>

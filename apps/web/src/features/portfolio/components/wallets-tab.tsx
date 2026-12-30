@@ -810,13 +810,7 @@ function Wallets({ data }: { data: WalletList }) {
 export function WalletsTab() {
   const query = useWallets();
   return (
-    <ViewState
-      fill
-      query={query}
-      name="The wallets"
-      isEmpty={(data) => data.wallets.length === 0}
-      empty="No wallet yet. Sign in to get one, or link your own."
-    >
+    <ViewState fill query={query} view="wallets" isEmpty={(data) => data.wallets.length === 0} empty="No wallets">
       {(data) => <Wallets data={data} />}
     </ViewState>
   );

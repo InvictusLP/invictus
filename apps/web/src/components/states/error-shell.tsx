@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { LogoMark } from '@/components/identity/logo-mark';
 
 /** A root-layout failure cannot depend on the router, auth or query provider that may have failed. */
-export function ErrorShell({ children, reconnect = true }: { children: ReactNode; reconnect?: boolean }) {
+export function ErrorShell({ children }: { children: ReactNode }) {
   return (
     <div className="mobile-shell relative isolate flex h-dvh flex-col overflow-hidden bg-app">
       <header className="flex h-16 shrink-0 items-center gap-6 overflow-x-auto border-line border-b px-5">
@@ -29,11 +29,6 @@ export function ErrorShell({ children, reconnect = true }: { children: ReactNode
         </nav>
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-      {reconnect && (
-        <footer className="flex h-8 shrink-0 items-center border-line border-t px-5 text-fg-dim text-meta">
-          Reload to reconnect to the terminal
-        </footer>
-      )}
     </div>
   );
 }

@@ -21,7 +21,9 @@ export type ErrorCase = {
   display: string;
   /** The standard reason phrase of a status, or a few words for a code of our own. */
   reason: string;
+  /** What happened, in a few words: what a state screen shows. */
   title: string;
+  /** The same in full, with what to do: for a panel or a toast that has no button of its own. */
   message: string;
   step: Step;
   /** A failure, or a state that is nobody's fault. */
@@ -101,30 +103,24 @@ const HTTP_CASES: Record<number, ErrorCase> = {
     'You are going a little fast for us. Wait a moment, then try again.',
     'retry',
   ),
-  500: http(
-    500,
-    'Internal Server Error',
-    'Something went wrong on our side',
-    `${SAFE} Try again in a moment.`,
-    'retry',
-  ),
+  500: http(500, 'Internal Server Error', 'Failed on our side', `${SAFE} Try again in a moment.`, 'retry'),
   501: http(
     501,
     'Not Implemented',
-    'Coming soon',
+    'Not available yet',
     'This part of the terminal is not available yet.',
     'none',
     'neutral',
   ),
-  502: http(502, 'Bad Gateway', 'A service behind the terminal failed', `${SAFE} Try again in a moment.`, 'retry'),
+  502: http(502, 'Bad Gateway', 'A service failed', `${SAFE} Try again in a moment.`, 'retry'),
   503: http(
     503,
     'Service Unavailable',
-    'The terminal is briefly unavailable',
+    'Unavailable right now',
     `We are under maintenance or heavy load. ${SAFE}`,
     'retry',
   ),
-  504: http(504, 'Gateway Timeout', 'A service took too long to answer', `${SAFE} Try again in a moment.`, 'retry'),
+  504: http(504, 'Gateway Timeout', 'A service took too long', `${SAFE} Try again in a moment.`, 'retry'),
 };
 
 /** No answer came back at all: the device is offline, or the terminal cannot be reached. */
@@ -157,7 +153,7 @@ const APP: ErrorCase = {
   // A failure inside the terminal, as the server's own failure is named.
   display: '500',
   reason: 'Page error',
-  title: 'This page ran into a problem',
+  title: 'This page failed',
   message: `${SAFE} Try again, or reload the page.`,
   step: 'retry',
   tone: 'neg',
