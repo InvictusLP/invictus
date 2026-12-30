@@ -85,7 +85,7 @@ export function ChartPanel({
           <ContentSkeleton variant="chart" label="Loading the price chart" />
         </div>
       ) : state.kind === 'failed' ? (
-        <div className="absolute inset-0 flex flex-col items-center overflow-y-auto bg-panel max-md:[&>[role=alert]]:gap-3 max-md:[&>[role=alert]]:py-2">
+        <div className="absolute inset-0 z-20 flex flex-col items-center overflow-y-auto bg-panel max-md:[&>[role=alert]]:gap-3 max-md:[&>[role=alert]]:py-2">
           <ErrorState
             title="The chart could not be loaded"
             error={state.error}
