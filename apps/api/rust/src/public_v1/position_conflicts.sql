@@ -3,7 +3,7 @@ WITH visible AS (
   UNION
   SELECT pos.position_id
   FROM wallet.wallets w JOIN market.positions pos ON pos.owner = w.address AND pos.status = 'open'
-  WHERE w.vm = 'evm' AND w.removed_at IS NULL
+  WHERE w.vm = 'evm' AND w.removed_at IS NULL AND pos.liquidity IS DISTINCT FROM 0
 ), expected AS MATERIALIZED (
   SELECT pos.position_id, ltrim(encode(pos.position_ref, 'hex'), '0') AS ref, pos.chain_no, p.deployment_id, m.address AS manager,
     pos.status = 'open' AND w.removed_at IS NULL AND w.vm = 'evm' AND w.address = pos.owner

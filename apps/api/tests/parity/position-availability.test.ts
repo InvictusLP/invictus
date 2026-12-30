@@ -95,3 +95,22 @@ it('refuses competing pool bindings even without a second holding, then a holdin
   await read(first, 503);
   await read(summary, 503);
 });
+
+it('leaves out a withdrawn position whose token was kept, and refuses once its row holds liquidity again', async () => {
+  const add = (liquidity: number) =>
+    owner.query(
+      `INSERT INTO market.positions
+      (chain_no,variant_id,position_model,pool_id,position_ref,owner,status,range_lower,range_upper,liquidity,block_number)
+      SELECT chain_no,variant_id,position_model,pool_id,decode('7e01','hex'),owner,'open',-60,60,$1,2
+      FROM market.positions WHERE position_id = 2
+      ON CONFLICT (pool_id,position_ref) DO UPDATE SET liquidity = excluded.liquidity`,
+      [liquidity],
+    );
+  const [page, totals] = [await read(first, 200), await read(summary, 200)];
+  await add(0);
+  expect(await read(first, 200)).toEqual(page);
+  expect(await read(summary, 200)).toEqual(totals);
+  await add(1);
+  await read(first, 503);
+  await read(summary, 503);
+});
