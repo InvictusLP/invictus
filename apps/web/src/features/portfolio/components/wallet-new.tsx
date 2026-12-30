@@ -7,10 +7,11 @@ import { CHAINS } from '@/components/identity/registry';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverHeader, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip } from '@/components/ui/tooltip';
+import { MOST_WALLETS } from '../model/wallet-rules';
 
 const FAMILIES = [
-  { family: 'evm', name: 'EVM wallet', chains: CHAINS.filter((chain) => chain.id !== 'solana') },
-  { family: 'solana', name: 'Solana wallet', chains: CHAINS.filter((chain) => chain.id === 'solana') },
+  { family: 'evm', name: 'EVM', chains: CHAINS.filter((chain) => chain.id !== 'solana') },
+  { family: 'solana', name: 'Solana', chains: CHAINS.filter((chain) => chain.id === 'solana') },
 ] as const;
 
 type WalletNewProps = {
@@ -30,10 +31,10 @@ export function WalletNew({ full, onCreate, compact = false }: WalletNewProps) {
   const room = full.evm === null || full.solana === null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip content={room ? 'Create a wallet' : 'Up to 5 wallets of each family'}>
+      <Tooltip content={room ? 'New wallet' : `Limit: ${MOST_WALLETS} per family`}>
         <span className="flex">
           <PopoverTrigger asChild>
-            <Button variant="chip" size={compact ? 'icon' : 'lg'} aria-label="New" disabled={!room}>
+            <Button variant="chip" size={compact ? 'icon' : 'lg'} aria-label="New wallet" disabled={!room}>
               <Plus aria-hidden />
               {compact ? null : 'New'}
             </Button>

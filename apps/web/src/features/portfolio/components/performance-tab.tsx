@@ -4,6 +4,7 @@ import type { PortfolioPerformance } from '@invictus/schemas';
 import { LoaderCircle } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type CSSProperties, useMemo, useState } from 'react';
+import { Change } from '@/components/states/change';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { useChainScope } from '@/features/shell/hooks/use-chain-scope';
@@ -24,11 +25,19 @@ const GROUP_LABEL = { token: 'Token', pool: 'Pool', position: 'Position' } as co
 
 /** The figures of the period as cards of one size, the realized result first. */
 function Top({ data }: { data: PortfolioPerformance }) {
-  const roi = isExact(data.roiPercent) ? formatChange(data.roiPercent.value) : null;
   const none = <span className="text-fg-dim">—</span>;
   return (
     <Figures columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-      <Figure label="Realized PnL" under={roi ? `${roi} return` : null}>
+      <Figure
+        label="Realized PnL"
+        under={
+          isExact(data.roiPercent) ? (
+            <>
+              <Change percent={data.roiPercent.value} /> return
+            </>
+          ) : null
+        }
+      >
         <MeasuredResult value={data.netPnlUsd} asOf={data.asOf} />
       </Figure>
       <Figure label="Fees">
@@ -134,7 +143,7 @@ function Wins({ data }: { data: PortfolioPerformance }) {
     <Region
       title="Win rate"
       lead={<span className="num font-medium text-white">{won ? formatApr(won.percent) : '—'}</span>}
-      caption={won ? `${won.wins} of ${won.closed}` : 'None closed'}
+      caption={won ? '' : 'None closed'}
     >
       <ul className="flex flex-col gap-4">
         <Meter mark={<span aria-hidden className="size-2 rounded-full bg-bull" />} name="Won" value={figure(won?.wins)}>
@@ -151,9 +160,7 @@ function Wins({ data }: { data: PortfolioPerformance }) {
           mark={<span aria-hidden className="size-2 rounded-full bg-fill-5" />}
           name="Opened"
           value={figure(data.openedPositions)}
-        >
-          <ShareBar percent={0} />
-        </Meter>
+        />
       </ul>
     </Region>
   );
@@ -180,13 +187,8 @@ function Returns({ data }: { data: PortfolioPerformance }) {
     counts[band] = (counts[band] ?? 0) + 1;
   }
   const most = Math.max(...counts, 1);
-  const roi = isExact(data.roiPercent) ? formatChange(data.roiPercent.value) : null;
   return (
-    <Region
-      title="Returns"
-      lead={<span className="num font-medium text-white">{roi ?? '—'}</span>}
-      caption="On deposits"
-    >
+    <Region title="Returns" control={<span className="text-fg-dim text-meta">On deposits</span>}>
       <div className="flex flex-1 flex-col justify-end gap-2">
         <div
           role="img"
@@ -257,7 +259,7 @@ function History({ data, period }: { data: PortfolioPerformance; period: Period 
           </Button>
           {failed ? (
             <span role="alert" className="content-enter text-meta text-neg">
-              The next rows could not be loaded
+              Could not load more
             </span>
           ) : null}
         </div>
@@ -305,7 +307,8 @@ export function PerformanceTab({ period }: { period: Period }) {
                   label: (
                     <span className="inline-flex items-center gap-1.5">
                       {GROUP_LABEL[value]}
-                      <span className="text-fg-muted">{data.counts[value]}</span>
+                      {/* On a phone the name of the card needs the room. */}
+                      <span className="hidden text-fg-muted md:inline">{data.counts[value]}</span>
                     </span>
                   ),
                 }))}

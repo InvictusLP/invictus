@@ -153,7 +153,7 @@ export function Chart({
         {width === 0 || known.length === 0 ? (
           known.length === 0 && width > 0 ? (
             <p className="content-enter absolute inset-0 flex items-center justify-center text-fg-soft text-meta">
-              No day of this period has a value
+              No values
             </p>
           ) : null
         ) : (
