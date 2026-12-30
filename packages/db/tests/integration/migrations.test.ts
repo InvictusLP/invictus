@@ -13,8 +13,8 @@ const SLOW = 120_000;
 const TABLES: Record<string, number> = {
   network: 11,
   dex: 5,
-  asset: 14,
-  market: 29,
+  asset: 15,
+  market: 30,
   console: 4,
   users: 10,
   wallet: 2,
@@ -36,6 +36,7 @@ const COMPRESSED = [
   'market.pool_days',
   'market.position_days',
   'market.position_events',
+  'market.swap_minutes',
   'market.swaps',
 ];
 const APPEND_ONLY = [
@@ -288,7 +289,16 @@ describe('migrations', () => {
       { name: 'audit.log', drop_after: '2 years' },
       { name: 'market.candles_ltf', drop_after: '7 days' },
       { name: 'market.position_events', drop_after: '30 days' },
+      { name: 'market.swap_minutes', drop_after: '35 days' },
       { name: 'market.swaps', drop_after: '30 days' },
+    ]);
+    const compression = await pool.query<{ name: string; after: string }>(
+      `SELECT hypertable_schema || '.' || hypertable_name AS name, config ->> 'compress_after' AS after
+       FROM timescaledb_information.jobs WHERE proc_name = 'policy_compression' AND hypertable_name LIKE 'swap%' ORDER BY 1`,
+    );
+    expect(compression.rows).toEqual([
+      { name: 'market.swap_minutes', after: '2 days' },
+      { name: 'market.swaps', after: '2 days' },
     ]);
   });
 
@@ -586,6 +596,151 @@ describe('migrations', () => {
     expect(plan).toContain('tokens_without_decimals_idx');
     expect(plan).not.toContain('Sort');
   });
+
+  it(
+    'queues every priced token without holding back prices, and catches up with those that changed meanwhile',
+    async () => {
+      const queued = () =>
+        pool
+          .query('SELECT token_id::int AS id FROM asset.supply_due ORDER BY 1')
+          .then((r) => r.rows.map((row) => row.id));
+      expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
+      const sessions = new pg.Pool({ connectionString: url, max: 2 });
+      const writer = await sessions.connect();
+      const reader = await sessions.connect();
+      try {
+        await pool.query(`
+          INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+            VALUES (1, 'eip155:1', 'one', 'evm', 'One', 1, 10, 1000);
+          INSERT INTO asset.tokens (token_id, chain_no, vm, standard, address) OVERRIDING SYSTEM VALUE
+            SELECT n, 1, 'evm', 'erc20', decode(repeat('0' || n, 20), 'hex') FROM generate_series(1, 4) n;
+          INSERT INTO asset.prices (token_id, price_usd, state, observed_at)
+            VALUES (1, 1, 'exact', now()), (2, 1, 'exact', now()), (3, 1, 'stale', now())`);
+        // These changes are open while the migration copies, and commit after its copy could see them.
+        await writer.query('BEGIN');
+        await writer.query("UPDATE asset.prices SET state = 'stale' WHERE token_id = 2");
+        await writer.query("UPDATE asset.prices SET state = 'exact' WHERE token_id = 3");
+        await writer.query(
+          "INSERT INTO asset.prices (token_id, price_usd, state, observed_at) VALUES (4, 1, 'exact', now())",
+        );
+        const up = migrator.migrateToLatest();
+        // The migration lets go of everything between two tries, so look only while it waits.
+        const held = `SELECT DISTINCT l.mode FROM pg_locks l WHERE l.granted
+          AND l.relation IN ('asset.prices'::regclass, 'asset.tokens'::regclass)
+          AND pid IN (SELECT pid FROM pg_locks WHERE NOT granted AND relation IS NOT NULL)`;
+        await expect
+          .poll(async () => (await pool.query(held)).rows, { timeout: 9000, interval: 10 })
+          .toEqual([{ mode: 'AccessShareLock' }]);
+        await reader.query("SET lock_timeout = '1s'");
+        expect((await reader.query('SELECT state FROM asset.prices WHERE token_id = 1')).rows).toEqual([
+          { state: 'exact' },
+        ]);
+        await writer.query('COMMIT');
+        expect((await up).error).toBeUndefined();
+        expect(await queued()).toEqual([1, 3, 4]);
+        expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+        expect(await queued()).toEqual([1, 3, 4]);
+      } finally {
+        writer.release(true);
+        reader.release(true);
+        await sessions.end();
+      }
+    },
+    SLOW,
+  );
+
+  it.each([
+    ['market.pool_due', 'asset.prices'],
+    ['asset.prices', 'market.pool_due'],
+    ['asset.tokens', 'asset.prices'],
+  ])(
+    'waits for a writer that locks %s before %s, both up and down',
+    async (first, second) => {
+      const sessions = new pg.Pool({ connectionString: url, max: 1 });
+      const writer = await sessions.connect();
+      try {
+        expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
+        for (const run of [() => migrator.migrateToLatest(), () => migrator.migrateTo('0069_position_histories')]) {
+          await writer.query('BEGIN');
+          await writer.query(`LOCK TABLE ${first} IN ROW EXCLUSIVE MODE`);
+          const done = run();
+          const blocked = 'SELECT 1 FROM pg_locks WHERE NOT granted AND relation = $1::regclass';
+          await expect
+            .poll(async () => (await pool.query(blocked, [first])).rowCount, { timeout: 9000, interval: 10 })
+            .toBe(1);
+          await writer.query(`LOCK TABLE ${second} IN ROW EXCLUSIVE MODE`);
+          await writer.query('COMMIT');
+          expect((await done).error).toBeUndefined();
+        }
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      } finally {
+        writer.release(true);
+        await sessions.end();
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    'takes 0070 before or after 0071, and both down and up again, to the same schema',
+    async () => {
+      const facts = async () => {
+        const { rows } = await pool.query<{ fact: string }>(
+          `
+          SELECT format('column %s.%s %s %s %s', attrelid::regclass, attname, format_type(atttypid, atttypmod),
+                   attnotnull, attacl) AS fact
+            FROM pg_attribute JOIN pg_class c ON c.oid = attrelid
+            WHERE relnamespace::regnamespace::text = ANY ($1) AND relkind IN ('r', 'p') AND attnum > 0 AND NOT attisdropped
+          UNION ALL SELECT format('default %s %s', adrelid::regclass, pg_get_expr(adbin, adrelid))
+            FROM pg_attrdef JOIN pg_class c ON c.oid = adrelid WHERE relnamespace::regnamespace::text = ANY ($1)
+          UNION ALL SELECT format('table %s %s', oid::regclass, relacl) FROM pg_class
+            WHERE relnamespace::regnamespace::text = ANY ($1) AND relkind IN ('r', 'p')
+          UNION ALL SELECT format('constraint %s %s %s', conrelid::regclass, conname, pg_get_constraintdef(oid))
+            FROM pg_constraint WHERE connamespace::regnamespace::text = ANY ($1)
+          UNION ALL SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+            WHERE relnamespace::regnamespace::text = ANY ($1)
+          UNION ALL SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = tgrelid
+            WHERE relnamespace::regnamespace::text = ANY ($1) AND NOT tgisinternal
+          UNION ALL SELECT format('%s %s', pg_get_functiondef(oid), proacl) FROM pg_proc
+            WHERE pronamespace::regnamespace::text = ANY ($1) AND prokind = 'f'
+          UNION ALL SELECT format('job %s %s %s', proc_name, hypertable_name, config - 'hypertable_id')
+            FROM timescaledb_information.jobs WHERE hypertable_schema = ANY ($1)
+          ORDER BY 1`,
+          [ours],
+        );
+        return rows.map((row) => row.fact);
+      };
+      const undone = async () => {
+        expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
+        return facts();
+      };
+      expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      const inOrder = await facts();
+      expect(inOrder.some((fact) => fact.startsWith('job policy_compression swap_minutes'))).toBe(true);
+      const base = await undone();
+      expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      expect(await facts()).toEqual(inOrder);
+      expect(await undone()).toEqual(base);
+
+      // A database that took 0071 while 0070 was not merged yet.
+      const { '0070_swap_minutes': _, ...merged } = migrations;
+      const earlier = new Migrator({
+        db,
+        allowUnorderedMigrations: true,
+        provider: { getMigrations: async () => merged },
+      });
+      expect((await earlier.migrateToLatest()).results?.map((r) => r.migrationName)).toEqual(['0071_pool_observation']);
+      const late = await migrator.migrateToLatest();
+      expect(late.error).toBeUndefined();
+      expect(late.results?.map((r) => r.migrationName)).toEqual(['0070_swap_minutes']);
+      expect(await facts()).toEqual(inOrder);
+      expect(await undone()).toEqual(base);
+      expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      expect(await facts()).toEqual(inOrder);
+    },
+    SLOW,
+  );
 
   it(
     'migrates down to empty and up again',

@@ -6,7 +6,7 @@ import { buildOpenApi, CACHED_READS } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from 'vitest';
 import { built } from '../../src/routes.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
@@ -63,16 +63,26 @@ describe('the document and the server agree on cache headers', () => {
   });
 
   it('gives a cached read an ETag and a public Cache-Control, and a 304 to its own ETag', async () => {
+    // The answer is versioned by a two-second epoch: only the clock is set, to its first and last millisecond.
+    const epoch = Math.floor(Date.now() / 2000) * 2000;
+    vi.useFakeTimers({ toFake: ['Date'], now: epoch });
+    onTestFinished(() => void vi.useRealTimers());
     const first = await app.inject({ method: 'GET', url: '/v1/network' });
     expect(first.statusCode).toBe(200);
     const etag = first.headers.etag as string;
     expect(etag).toMatch(/^"/);
     expect(first.headers['cache-control']).toMatch(/^public, max-age=\d+, stale-while-revalidate=\d+$/);
+    vi.setSystemTime(epoch + 1999);
     const again = await app.inject({ method: 'GET', url: '/v1/network', headers: { 'if-none-match': etag } });
     expect(again.statusCode).toBe(304);
     expect(again.body).toBe('');
     expect(again.headers.etag).toBe(etag);
     expect(again.headers['cache-control']).toBe(first.headers['cache-control']);
+    vi.setSystemTime(epoch + 2000);
+    const next = await app.inject({ method: 'GET', url: '/v1/network', headers: { 'if-none-match': etag } });
+    expect(next.statusCode).toBe(200);
+    expect(next.headers.etag).toMatch(/^"/);
+    expect(next.headers.etag).not.toBe(etag);
   });
 
   it('marks an account read, a 204 and a problem no-store', async () => {

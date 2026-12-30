@@ -41,13 +41,13 @@ const PROGRAM: [u8; 76] = [
     0x60, 5, 0x56,              // loop
     0x5b,                       // 66: end
     0x60, 0x40, 0x90, 0x03, 0x60, 0x40, 0xf3, // RETURN(output, out - output)
-    0x5b, 0xfe,                 // 74: the node allowed too little gas
+    0x5b, 0xfd,                 // 74: too little gas, REVERT(out, entry)
 ];
 /// What the program needs for one getter: its allowance, the loop around it and
-/// 64 bytes of returned code. Below it the program fails instead of answering.
+/// 64 bytes of returned code. Below it the program reverts instead of answering.
 const GAS: u64 = 125_000;
-/// Keeps a request at 15,200,000 gas, 3,000 bytes sent and 7,680 answered. Every
-/// node must allow a call that much, and a created contract up to 24,576 bytes.
+/// Keeps a request at 15,200,000 gas, 3,000 bytes sent and 7,680 answered. A node
+/// that allows less is asked for fewer pools, down to one at 950,000 gas.
 const POOLS: usize = 20;
 
 pub(super) fn per_request(limits: Limits) -> NonZeroUsize {

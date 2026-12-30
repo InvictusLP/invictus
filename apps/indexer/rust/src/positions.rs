@@ -53,7 +53,7 @@ impl From<Failure> for Error {
         Self::Invalid(match failure {
             Failure::Unavailable => "RPC unavailable",
             Failure::Invalid => "invalid RPC answer",
-            Failure::TooLarge => "RPC answer too large",
+            Failure::TooLarge | Failure::TooWide => "RPC answer too large",
         })
     }
 }

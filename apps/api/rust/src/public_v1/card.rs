@@ -26,7 +26,8 @@ pub(super) const COLUMNS: &str = "
   encode(qt.address, 'hex') AS quote_address, qt.symbol AS quote_symbol, qt.name AS quote_name,
   qt.logo_url AS quote_logo, qt.decimals AS quote_decimals,
   w.price_change_pct::text AS price_change, w.volume_usd::text AS volume_usd, w.fees_usd::text AS fees_usd,
-  w.fee_apr::text AS fee_apr, w.trend::text[] AS trend, extract(epoch FROM w.as_of)::bigint AS window_as_of,
+  w.fee_apr::text AS fee_apr, w.trend::text[] AS trend, floor(extract(epoch FROM w.as_of))::bigint AS window_as_of,
+  extract(epoch FROM (w.sources->>'starts_at')::timestamptz)::bigint AS window_start,
   (div((w.tvl_usd - w.tvl_prev_usd) * 1000000, nullif(w.tvl_prev_usd, 0)) * 0.0001)::text AS tvl_change,
   (div((w.volume_usd - w.volume_prev_usd) * 1000000, nullif(w.volume_prev_usd, 0)) * 0.0001)::text AS volume_change,
   (div((w.fees_usd - w.fees_prev_usd) * 1000000, nullif(w.fees_prev_usd, 0)) * 0.0001)::text AS fees_change,
@@ -85,6 +86,7 @@ pub(super) struct Card {
     fee_apr: Option<String>,
     trend: Option<Vec<String>>,
     window_as_of: Option<i64>,
+    window_start: Option<i64>,
     tvl_change: Option<String>,
     volume_change: Option<String>,
     fees_change: Option<String>,
@@ -95,6 +97,8 @@ pub(super) struct Card {
 struct Sources {
     exclusions: Option<String>,
     figures: Option<Value>,
+    price_at: Option<i64>,
+    supply_until: Option<i64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -233,6 +237,21 @@ pub(super) fn price(
     }
 }
 
+pub(super) fn minute_window(
+    row: &mut Value,
+    start: Option<i64>,
+    end: Option<i64>,
+) -> Result<(), ReadError> {
+    if let Some((start, end)) = start.zip(end) {
+        if start % 60 != 0 || start > end {
+            return Err(ReadError::InvalidOutput);
+        }
+        row["minuteWindow"] =
+            json!({"startsAt": nonnegative_integer(start)?, "endsAt": nonnegative_integer(end)?});
+    }
+    Ok(())
+}
+
 impl Card {
     /// Whether the token's exclusions were reviewed, without which no circulating supply is stated.
     pub(super) const fn is_reviewed(&self) -> bool {
@@ -276,15 +295,26 @@ impl Card {
             return Err(ReadError::InvalidOutput);
         }
         let as_of = Some(self.as_of);
-        let card = |value: &Option<String>, name: &str| {
+        let card = |value: &Option<String>, name: &str, at| {
             let reason = self
                 .gaps
                 .get(name)
                 .map_or("not computed yet", String::as_str);
-            amount(value.as_deref(), as_of, reason, fresh)
+            amount(value.as_deref(), at, reason, fresh)
+        };
+        let price_at = self.sources.price_at.or(as_of);
+        let expired = self
+            .sources
+            .supply_until
+            .is_some_and(|until| until <= fresh.now as i64);
+        let fdv = match card(&self.fdv_usd, "fdv_usd", price_at)? {
+            Measured::Exact { value, observed_at } if expired => {
+                Measured::Stale { value, observed_at }
+            }
+            figure => figure,
         };
         let supply = |value: &Option<String>, name: &str| match self.sources.exclusions {
-            Some(_) => card(value, name),
+            Some(_) => card(value, name, as_of),
             None => unavailable("circulating supply is not reviewed yet"),
         };
         let window = |value: &Option<String>, reason: &str| {
@@ -336,7 +366,7 @@ impl Card {
         } else {
             "erc20-total-supply"
         };
-        Ok(Some(json!({
+        let mut row = json!({
             "identity": {
                 "chain": chain,
                 "protocol": self.protocol,
@@ -353,13 +383,13 @@ impl Card {
             "tags": self.tags,
             "createdAt": created(self.pool_created_at)?,
             "tokenCreatedAt": created(self.token_created_at)?,
-            "priceUsd": card(&self.price_usd, "price_usd")?,
+            "priceUsd": card(&self.price_usd, "price_usd", price_at)?,
             "priceChangePercent": window(&self.price_change, stored)?,
             "marketCapUsd": supply(&self.market_cap_usd, "market_cap_usd")?,
             "marketCapChangePercent": unavailable::<String>("not stored")?,
-            "fdvUsd": card(&self.fdv_usd, "fdv_usd")?,
+            "fdvUsd": fdv,
             "circulatingPercent": supply(&self.circulating_pct, "circulating_pct")?,
-            "tvlUsd": card(&self.tvl_usd, "tvl_usd")?,
+            "tvlUsd": card(&self.tvl_usd, "tvl_usd", as_of)?,
             "tvlChangePercent": window(&self.tvl_change, earlier)?,
             "volumeUsd": window(&self.volume_usd, stored)?,
             "volumeChangePercent": window(&self.volume_change, earlier)?,
@@ -372,7 +402,9 @@ impl Card {
                 "supply": {"method": method, "exclusions": self.sources.exclusions},
                 "figures": stamps(self.sources.figures.as_ref()),
             },
-        })))
+        });
+        minute_window(&mut row, self.window_start, self.window_as_of)?;
+        Ok(Some(row))
     }
 }
 

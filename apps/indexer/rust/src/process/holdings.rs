@@ -47,10 +47,7 @@ impl worker::Worker {
                 Ok(()) => failures = 0,
                 Err(e) => {
                     failures = (failures + 1).min(5);
-                    let reason = match e {
-                        Error::Invalid(reason) => reason,
-                        _ => "database failed",
-                    };
+                    let reason = worker::reason(&e);
                     eprintln!("{scope} deferred, {reason}");
                 }
             }

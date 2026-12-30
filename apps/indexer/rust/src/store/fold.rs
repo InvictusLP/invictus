@@ -110,9 +110,11 @@ async fn fold(
     let scales: BTreeMap<_, _> = directory.values().map(|p| (p.id, p.scale)).collect();
     let mut keys = BTreeSet::new();
     let mut last = BTreeMap::new();
+    let mut touched = BTreeSet::new();
     for r in rows {
         let id: i64 = r.try_get("pool_id")?;
         let time = unsigned(r.try_get("seconds")?)?;
+        touched.insert((id, (time / 60 * 60) as i64));
         let scale = scales.get(&id).ok_or("unknown pool in stored swap")?;
         last.entry(id)
             .and_modify(|t: &mut u64| *t = (*t).max(time))
@@ -123,6 +125,45 @@ async fn fold(
             }
         }
     }
+    let (ids, seconds): (Vec<_>, Vec<_>) = touched.into_iter().unzip();
+    if rollback {
+        // The bounds repeat the keys so that no other compressed segment is unpacked to look for them.
+        windows::unpack(db).await?;
+        sqlx::query(
+            "DELETE FROM market.swap_minutes m USING unnest($1::bigint[],$2::bigint[]) k(id,at_s)
+          WHERE m.pool_id=k.id AND m.starts_at=to_timestamp(k.at_s) AND m.pool_id=ANY($1)
+            AND m.starts_at BETWEEN to_timestamp($3::bigint) AND to_timestamp($4::bigint)",
+        )
+        .bind(&ids)
+        .bind(&seconds)
+        .bind(seconds.iter().min())
+        .bind(seconds.iter().max())
+        .execute(&mut *db)
+        .await?;
+        // A rebuild folds only the 48 hours its frames read. Frames that now end in an earlier minute read further back.
+        let (pools, newest): (Vec<_>, Vec<_>) =
+            last.iter().map(|(&id, &at)| (id, at as i64)).unzip();
+        sqlx::query(
+            "UPDATE market.pool_due q SET rebuild_from_at='-infinity'
+          FROM unnest($1::bigint[],$2::bigint[]) d(id,at_s) JOIN market.pools p ON p.pool_id=d.id
+          JOIN asset.tokens a ON a.token_id=p.token0_id LEFT JOIN network.heads h ON h.chain_no=p.chain_no
+          CROSS JOIN LATERAL (SELECT block_time AS at FROM market.swaps WHERE pool_id=d.id
+            ORDER BY block_time DESC LIMIT 1) trade
+          WHERE q.pool_id=d.id AND to_timestamp(d.at_s)>=interval '1 minute'+date_trunc('minute',
+            CASE WHEN a.vm='evm' THEN greatest(h.latest_time,trade.at) ELSE trade.at END)",
+        )
+        .bind(pools)
+        .bind(newest)
+        .execute(&mut *db)
+        .await?;
+    }
+    if !extend_coverage {
+        sqlx::query("UPDATE market.pool_due SET window_at=now() WHERE pool_id=ANY($1)")
+            .bind(&ids)
+            .execute(&mut *db)
+            .await?;
+    }
+    windows::replace_minutes(db, &ids, &seconds).await?;
     if extend_coverage {
         let spans:Vec<_>=last.into_iter().flat_map(|(id,t)|INTERVALS.map(|(name,len)|json!({"pool_id":id,"resolution":name,"seconds":len,"ends_at":t/len*len}))).collect();
         sqlx::query(include_str!("coverage.sql"))

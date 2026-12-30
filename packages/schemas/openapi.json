@@ -13536,6 +13536,34 @@
             "description": "The base token's price in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
+          "minuteWindow": {
+            "type": "object",
+            "properties": {
+              "startsAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "A point in time: Unix time in whole seconds, UTC.",
+                "examples": [
+                  1793145600
+                ]
+              },
+              "endsAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "A point in time: Unix time in whole seconds, UTC.",
+                "examples": [
+                  1793145600
+                ]
+              }
+            },
+            "required": [
+              "startsAt",
+              "endsAt"
+            ],
+            "description": "When present, this timeframe uses calendar minutes including the partial head minute. Both bounds are inclusive Unix seconds, not a rolling cutoff."
+          },
           "priceChangePercent": {
             "description": "The change of the price over the timeframe, in percent.",
             "$ref": "#/components/schemas/PercentValue"
@@ -21628,6 +21656,34 @@
                     "1h",
                     "24h"
                   ]
+                },
+                "minuteWindow": {
+                  "type": "object",
+                  "properties": {
+                    "startsAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "A point in time: Unix time in whole seconds, UTC.",
+                      "examples": [
+                        1793145600
+                      ]
+                    },
+                    "endsAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "A point in time: Unix time in whole seconds, UTC.",
+                      "examples": [
+                        1793145600
+                      ]
+                    }
+                  },
+                  "required": [
+                    "startsAt",
+                    "endsAt"
+                  ],
+                  "description": "When present, this timeframe uses calendar minutes including the partial head minute. Both bounds are inclusive Unix seconds, not a rolling cutoff."
                 },
                 "priceChangePercent": {
                   "$ref": "#/components/schemas/PercentValue"

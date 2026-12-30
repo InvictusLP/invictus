@@ -22,24 +22,37 @@ pub fn next(checkpoint: Option<u64>, head: u64, margin: u64, span: NonZeroU64) -
 pub struct Span {
     current: u64,
     max: u64,
+    /// The widest range a node took after it refused a wider one.
+    limit: Option<u64>,
 }
 impl Span {
     pub fn new(max: u64, ring: u64) -> Result<Self, &'static str> {
         if max == 0 || max > ring {
             return Err("maxSpan must be between 1 and the ring size");
         }
-        Ok(Self { current: max, max })
+        Ok(Self {
+            current: max,
+            max,
+            limit: None,
+        })
     }
     pub fn get(&self) -> u64 {
-        self.current
+        self.limit.map_or(self.current, |n| n.min(self.current))
+    }
+    pub fn limit(&self) -> Option<u64> {
+        self.limit
+    }
+    pub fn accepted(&mut self, width: u64) {
+        self.limit = Some(self.limit.map_or(width, |n| n.min(width)));
     }
     pub fn reset(&mut self) {
         self.current = self.max;
+        self.limit = None;
     }
     /// Only successful log reads change the span. A bloom miss leaves it alone.
     pub fn observed(&mut self, halved: bool, step: u64) {
         self.current = if halved {
-            (self.current / 2).max(1)
+            (self.get() / 2).max(1)
         } else {
             self.current.saturating_add(step).min(self.max)
         };

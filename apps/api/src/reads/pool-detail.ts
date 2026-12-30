@@ -3,6 +3,7 @@ import { reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
 import {
   CANDLE_INTERVAL_SECONDS,
   CANDLE_INTERVALS,
+  type Measured,
   POOL_ACTIONS,
   type PoolDetail,
   type PoolSummary,
@@ -38,6 +39,7 @@ export type DetailRow = CardRow & {
   base_total_supply: Maybe<string>;
   base_circulating_supply: Maybe<string>;
   supply_at: Maybe<string>;
+  supply_until: Maybe<string>;
   locked_source: Maybe<string>;
   locked_pct: Maybe<string>;
   locked_at: Maybe<string>;
@@ -84,6 +86,16 @@ function poolPrice(row: DetailRow, { fresh, places }: DetailSettings): PoolDetai
     '',
     fresh,
   );
+}
+
+/**
+ * An amount from the supply sample. Supply is sampled on its own slow schedule, so its sample says how long it holds, as
+ * it does for the FDV.
+ */
+function supply(value: Maybe<string>, row: DetailRow, reason: string, now: number): Measured<string> {
+  if (value === null || row.supply_at === null) return missing(reason);
+  const status = Number(row.supply_until ?? 0) > now ? 'exact' : 'stale';
+  return { status, value, observedAt: Number(row.supply_at) };
 }
 
 /** The intervals the pool's coverage offers; seconds come from the minute coverage and only on a tick pool. */
@@ -143,11 +155,13 @@ export function poolDetail(input: DetailInput, settings: DetailSettings): PoolDe
       quote: figure(quoteReserve, row.state_at, 'the pool state is not stored yet', fresh),
     },
     supply: {
-      total: figure(row.base_total_supply, row.supply_at, 'the supply is not read yet', fresh),
-      circulating:
-        reviewed && row.base_circulating_supply !== null
-          ? figure(row.base_circulating_supply, row.supply_at, '', fresh)
-          : missing('circulating supply is not reviewed yet'),
+      total: supply(row.base_total_supply, row, 'the supply is not read yet', fresh.now),
+      circulating: supply(
+        reviewed ? row.base_circulating_supply : null,
+        row,
+        'circulating supply is not reviewed yet',
+        fresh.now,
+      ),
     },
     liquidity: row.liquidity,
     orientation: { reason: `${row.orientation_reason.replaceAll('_', ' ')}, ${row.orientation_confidence} confidence` },

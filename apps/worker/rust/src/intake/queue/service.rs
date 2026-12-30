@@ -78,6 +78,7 @@ fn defaults() -> Value {
         "worker.pool_history":{"replay_days":7,"provider_days":30,"provider_chunk_days":80,"blocks_per_read":2000,"header_concurrency":8},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
+        "worker.supply":{"tick_ms":5000,"batch":100,"interval_s":21600,"max_age_s":43200,"retry_s":300},
         "worker.token_prices":{"tick_ms":500,"oracle_ms":60000,"retention_s":259200,"batch":128,"min_weight_usd":1000,"outlier_bps":1000,"peg_bps":100,"max_routes":64,"max_age_s":300,"max_pools":50000},
         "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
         "worker.discover":{"tick_ms":15000,"batch":500,"k":100},
@@ -130,6 +131,12 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
     if default.len() != row.len() {
         return false;
     }
+    if key == "worker.supply"
+        && row.get("max_age_s").and_then(Value::as_i64)
+            < row.get("interval_s").and_then(Value::as_i64)
+    {
+        return false;
+    }
     if key == "worker.lease"
         && !(row.get("renew_ms").and_then(Value::as_i64)
             < row.get("drain_ms").and_then(Value::as_i64)
@@ -170,6 +177,8 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             "outlier_bps" | "peg_bps" => (1, 10000),
             "max_routes" => (1, 512),
             "concurrency" => (1, 64),
+            "batch" if key == "worker.supply" => (1, 100),
+            "interval_s" | "retry_s" if key == "worker.supply" => (60, 604800),
             "batch" if key == "worker.pool_fee" => (1, 500),
             "max_attempts" => (1, 100),
             "batch"
@@ -227,7 +236,7 @@ pub(crate) async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.provider_refresh','worker.provider_budget','worker.sanctions','worker.fx','worker.pool_fee','worker.pool_history','worker.wallet_backfill','worker.position_history','worker.token_metadata','worker.token_prices','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.provider_refresh','worker.provider_budget','worker.sanctions','worker.fx','worker.pool_fee','worker.pool_history','worker.wallet_backfill','worker.position_history','worker.token_metadata','worker.token_prices','worker.supply','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let mut value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if k == "worker.provider_budget"
@@ -702,6 +711,11 @@ impl Service {
         } else {
             Vec::new()
         };
+        // Supply reads share the price role and drain but never delay its notification loop.
+        #[cfg(feature = "dispatch-executable")]
+        if roles.contains(&"token-prices") {
+            roles.push("token-supply");
+        }
         // The guarded client rejects requests at capacity. Allow each active slot its full fan-out.
         #[cfg(feature = "dispatch-executable")]
         let capacity = roles
@@ -904,6 +918,8 @@ impl Worker {
             };
             let wait = if busy {
                 Duration::ZERO
+            } else if self.kind == "token-supply" {
+                Duration::from_millis(number(&settings["worker.supply"], "tick_ms")? as u64)
             } else if self.kind == "token-prices" {
                 Duration::from_millis(number(&settings["worker.token_prices"], "tick_ms")? as u64)
             } else {
@@ -1000,6 +1016,14 @@ impl Worker {
                 contain(kind, result)?;
             }
             return Ok(());
+        }
+        #[cfg(feature = "dispatch-executable")]
+        if kind == "token-supply" {
+            return contain(
+                kind,
+                market::supply::read(queue, &resources.http, &resources.endpoints, settings, stop)
+                    .await,
+            );
         }
         #[cfg(feature = "dispatch-executable")]
         if kind == "token-prices" {
@@ -1134,6 +1158,17 @@ mod tests {
         assert_eq!(own["batch"], 128);
         assert_eq!(own["tick_ms"], 500);
         assert_eq!(own["retention_s"], 259200);
+        let supply = shared
+            .as_object_mut()
+            .unwrap()
+            .remove("worker.supply")
+            .unwrap();
+        assert!(valid("worker.supply", &supply, &supply));
+        assert_eq!(supply["interval_s"], 21600);
+        assert_eq!(supply["max_age_s"], 43200);
+        let mut oversize = supply.clone();
+        oversize["batch"] = json!(101);
+        assert!(!valid("worker.supply", &supply, &oversize));
         let history = shared
             .as_object_mut()
             .unwrap()

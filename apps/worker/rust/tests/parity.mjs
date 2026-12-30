@@ -37,7 +37,7 @@ await migration(cluster);
 await portfolio(cluster);
 await repair(cluster);
 await queue(cluster, binary('queue'));
-await prices(cluster, binary('prices'));
+await prices(cluster, binary('prices'), binary('invictus_worker'));
 await histories(cluster, binary('invictus_worker'));
 await directory(cluster, binary('invictus_worker'));
 await intake(cluster, binary('intake_postgres'));
