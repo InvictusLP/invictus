@@ -91,6 +91,17 @@ The Rust-only audit exercise runs in a rolled-back transaction with a separate R
 Every selected row is compared field by field. The comparer preserves the spelling of JSON numbers to avoid
 rounding large integers. It reports independent database clock values separately and fails on other differences.
 
+## Log ranges
+
+A chain reads at most `maxRange` blocks of logs at a time, from its entry in the `indexer.evm` setting, or the span in
+`src/process/chains.txt` without one. Robinhood starts at 100, which its public nodes accept. Give a node that takes
+more a wider `maxRange`, up to `ringSize`. The audit operator is asked for up to `indexer.audit.span` blocks.
+
+When a node names a range limit, the range is split and read whole before the cursor moves. Each child keeps its tip
+and, when empty, its midpoint check. A matching header bloom prompts a read by block hash. The width that worked holds
+until the chain restarts, and stderr names the operator, the reason and the new range. An invalid request is not a range
+limit. It fails the run, and the crash limit halts the chain with the cursor where it was.
+
 ## Pools older than the index
 
 A pool created before the first block read has no creation event. When an unknown contract emits, the runner reads its
@@ -103,8 +114,9 @@ pool inside a singleton.
 
 The fields come from one `eth_call` of creation code (`evm/getters.rs`) for up to 20 contracts. Each getter gets 100,000
 gas and one word of its answer is copied, so a contract decides only its own fields. A request takes at most 15,200,000
-gas, 3,000 bytes sent and 7,680 bytes answered, and every node must allow that. A node that no longer holds the block is
-asked once more at the last head seen.
+gas, 3,000 bytes sent and 7,680 bytes answered. A node that allows less gas is asked for smaller groups, down to one
+contract at 950,000 gas. Below that the run ends. A node that no longer holds the block is asked once more at the last
+head seen.
 
 - A request that fails is a failure of the node. It ends the run and leaves the cursor before the events.
 - A contract that gives no usable answer is not registered. Its logs are skipped and counted in `network.quarantine`

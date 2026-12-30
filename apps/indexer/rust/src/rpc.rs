@@ -98,6 +98,8 @@ pub struct Rpc {
 enum Fault {
     Provider,
     Refused,
+    /// The node answers logs of fewer blocks only.
+    Range,
     Fatal,
     Shed(u64),
     Lag,
@@ -141,23 +143,67 @@ fn envelope(
         if method == "getSignaturesForAddress" && code == -32016 {
             return Err(Lag);
         }
-        return Err(classify(code, &message));
+        return Err(classify(method, code, &message));
     }
     body.get_mut("result").map(Value::take).ok_or(Provider)
 }
-fn classify(code: i64, message: &str) -> Fault {
-    use Fault::*;
+fn limit(method: &str, message: &str) -> Option<Fault> {
     let mentions = |words: &[&str]| words.iter().any(|s| message.contains(s));
-    if matches!(code, 3 | -32600 | -32602 | -32700 | -32005)
-        || mentions(&[
-            "revert",
-            "out of gas",
-            "gas required exceeds",
+    if method == "eth_getLogs" {
+        let over = message
+            .strip_prefix("ranges over ")
+            .and_then(|s| s.split_once(" blocks are not supported"))
+            .is_some_and(|(n, _)| n.parse::<u64>().is_ok());
+        if over
+            || mentions(&[
+                "exceed maximum block range",
+                "block range exceeds maximum",
+                "block range limit exceeded",
+                "block range too wide",
+                "block range is too wide",
+            ])
+        {
+            return Some(Fault::Range);
+        }
+        if mentions(&[
             "too many results",
             "query returned more than",
-            "response size",
-            "block range",
+            "max results exceeded",
+            "response size limit exceeded",
+        ]) {
+            return Some(Fault::Refused);
+        }
+    }
+    if method == "eth_call"
+        && mentions(&[
+            "gas required exceeds",
+            "exceeds block gas limit",
+            "gas limit exceeds",
+            "gas cap exceeded",
+            "gas exceeds the configured cap",
         ])
+    {
+        return Some(Fault::Refused);
+    }
+    None
+}
+fn classify(method: &str, code: i64, message: &str) -> Fault {
+    use Fault::*;
+    if let Some(fault) = limit(method, message) {
+        return fault;
+    }
+    let mentions = |words: &[&str]| words.iter().any(|s| message.contains(s));
+    if method != "eth_getLogs"
+        && (matches!(code, 3 | -32600 | -32602 | -32700 | -32005)
+            || mentions(&[
+                "revert",
+                "out of gas",
+                "gas required exceeds",
+                "too many results",
+                "query returned more than",
+                "response size",
+                "block range",
+            ]))
     {
         Refused
     } else if mentions(&[
@@ -301,6 +347,11 @@ impl Rpc {
                         Err(Fault::Refused) => {
                             circuit.faults = 0;
                             return Err(Failure::TooLarge);
+                        }
+                        Err(Fault::Range) => {
+                            circuit.faults = 0;
+                            eprintln!("operator {} refused a log range as too wide", node.id);
+                            return Err(Failure::TooWide);
                         }
                         Err(Fault::Lag) => (),
                         Err(Fault::Shed(ms)) => circuit.until = now.saturating_add(ms),
