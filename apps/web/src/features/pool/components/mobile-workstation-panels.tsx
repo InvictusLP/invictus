@@ -117,7 +117,7 @@ export function MobileWorkstationPanels({
           minSize="30"
           inset
           collapseToward="up"
-          controlPlacement="top-0 right-3 size-11"
+          controlPlacement="top-0.5 right-3.5 size-10 bg-panel"
           onToggle={() => {
             lastFocus.current = 'sections';
             focus('sections');

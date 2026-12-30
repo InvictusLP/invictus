@@ -126,12 +126,10 @@ function Bound({
       : unit === 'bins'
         ? Number.isFinite(parsed)
           ? null
-          : 'A whole number of bins'
+          : 'Whole number'
         : parsed > 0
           ? null
-          : unit === 'mc'
-            ? 'A market cap is above zero'
-            : 'A price is above zero';
+          : 'Above zero';
   // The edge in price, from what was typed: a bin's lower edge for Min, its upper for Max.
   const priceOf = (figure: number) =>
     unit === 'bins' && binGrid
@@ -147,26 +145,18 @@ function Bound({
   const label = unit === 'bins' ? `${name} bin` : unit === 'mc' ? `${name} MC` : `${name} price`;
   return (
     <div className={cn(FIELD, 'min-w-0 flex-1 gap-1.5 px-3 py-2.5', problem && 'inset-ring-neg/60')}>
-      <span className="flex items-center justify-between gap-2">
-        <label htmlFor={`range-${edge}`} className="text-fg-dim text-meta">
-          {label}
+      <span className="flex items-center justify-between gap-1 whitespace-nowrap text-meta">
+        <label htmlFor={`range-${edge}`} className="text-fg-dim">
+          {name}
         </label>
-        <span
-          className={cn(
-            'num rounded-tag px-1.5 text-caps',
-            Math.abs(offset) < 0.05
-              ? 'bg-fill-3 text-fg-soft'
-              : offset < 0
-                ? 'bg-bear/12 text-bear'
-                : 'bg-bull/12 text-bull',
-          )}
-        >
-          {Math.abs(offset) < 0.05 ? 'price' : `${offset > 0 ? '+' : ''}${offset.toFixed(1)}%`}
+        <span className={cn('num', Math.abs(offset) < 0.05 ? 'text-fg-dim' : offset < 0 ? 'text-bear' : 'text-bull')}>
+          {Math.abs(offset) < 0.05 ? '0.0%' : `${offset > 0 ? '+' : ''}${offset.toFixed(1)}%`}
         </span>
       </span>
-      <span data-range-entry className="flex items-center gap-1.5">
+      <span data-range-entry className="flex flex-wrap items-center gap-1.5">
         <input
           id={`range-${edge}`}
+          aria-label={label}
           inputMode={unit === 'bins' ? 'numeric' : 'decimal'}
           autoComplete="off"
           spellCheck={false}
@@ -180,7 +170,7 @@ function Bound({
             if (event.key === 'Enter') commit();
             if (event.key === 'Escape') setTyped(null);
           }}
-          className="num h-7 w-full min-w-0 bg-transparent font-semibold text-white outline-none"
+          className="num h-7 min-w-full bg-transparent font-semibold text-white outline-none"
         />
         <button
           type="button"
@@ -237,7 +227,7 @@ type RangePickerProps = {
 
 /**
  * The range of a deposit, as the `rebuild` branch picks it: the picture with its two handles, the
- * five presets with the spread of the range and the icon that edits them, the Min and Max boxes,
+ * five presets and the icon that edits them, the Min and Max boxes,
  * then the mix of the two tokens. A preset is the price range of the settings too, so the two always agree; a range
  * moved by hand on the picture, the chart, the boxes or the mix is the deposit's own, and no preset is lit. A range
  * may lie on one side of the price, where it takes one token. On a tick pool the range is rounded to its tick spacing when it is
@@ -264,7 +254,6 @@ export function RangePicker({
   onSetting,
 }: RangePickerProps) {
   const [unit, setUnit] = useState<RangeUnit>('price');
-  const spread = range && price > 0 ? ((range.high - range.low) / price) * 100 : null;
 
   const binGrid = grid.kind === 'bins' ? grid : null;
   // The units the range can be typed in: always the price, the market cap when it is known, bins on a bin pool.
@@ -282,9 +271,7 @@ export function RangePicker({
     range && grid.kind !== 'none' ? (
       <RangeMap bins={depth.bins} price={price} range={range} grid={grid} onChange={onRange} />
     ) : (
-      <p className="rounded-panel bg-well px-4 py-3 text-fg-soft text-meta inset-ring inset-ring-line">
-        Full range holds every price: it never leaves its range, and earns less of each swap than a narrow one.
-      </p>
+      <p className="rounded-panel bg-well px-4 py-3 font-medium text-white inset-ring inset-ring-line">Full range</p>
     );
   const bounds = range ? (
     <div className="flex gap-2">
@@ -332,15 +319,7 @@ export function RangePicker({
   if (binGrid && range)
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-3">
-            <PanelLabel>Range presets</PanelLabel>
-            <span className="num text-fg-dim text-meta">
-              Spread <span className="text-white">{spread === null ? '—' : `${spread.toFixed(1)}%`}</span>
-            </span>
-          </div>
-          <RangePresets value={setting} onPick={onSetting} />
-        </div>
+        <RangePresets value={setting} onPick={onSetting} />
         {chart}
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
@@ -354,7 +333,6 @@ export function RangePicker({
           <div className="flex flex-col gap-4 border-line-soft border-t pt-4">
             <BinShaper
               grid={binGrid}
-              range={range}
               price={price}
               shape={shape}
               onShape={onShape}
@@ -373,18 +351,7 @@ export function RangePicker({
   // A tick pool: the same order, where then the split; full range has no map to draw.
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-3">
-          <PanelLabel>Range presets</PanelLabel>
-          <span className="num text-fg-dim text-meta">
-            Spread{' '}
-            <span className="text-white">
-              {range === null ? 'Full' : spread === null ? '—' : `${spread.toFixed(1)}%`}
-            </span>
-          </span>
-        </div>
-        <RangePresets value={setting} onPick={onSetting} />
-      </div>
+      <RangePresets value={setting} onPick={onSetting} />
       {chart}
 
       {range ? (
@@ -399,9 +366,7 @@ export function RangePicker({
       {split}
 
       {grid.kind === 'ticks' && range && spacing?.kind === 'tick-spacing' ? (
-        <span className="text-fg-dim text-meta">
-          Rounded to the pool&apos;s tick spacing of {spacing.value} when it is sent.
-        </span>
+        <span className="text-fg-dim text-meta">Rounds to a tick spacing of {spacing.value}</span>
       ) : null}
       {messages}
     </div>
@@ -451,8 +416,6 @@ function TokenSplit({
           <button type="button" onClick={() => onMix(null)} className={CHIP}>
             Reset
           </button>
-        ) : onMix ? (
-          <span className="text-fg-dim text-meta">Drag to set</span>
         ) : null}
       </div>
       {onMix ? (
@@ -489,7 +452,7 @@ function TokenSplit({
         </span>
       </div>
       {quote === 0 || quote === 100 ? (
-        <span className="text-fg-dim text-meta">One token only, until the price enters the range.</span>
+        <span className="text-fg-dim text-meta">One token, until the price enters the range</span>
       ) : null}
     </div>
   );

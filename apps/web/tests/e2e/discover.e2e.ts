@@ -31,6 +31,24 @@ for (const width of [375, 1280]) {
       }),
     );
     expect(cut).toEqual([]);
+    // Nor the fee, the spacing or the version under it: the version is the last of its line.
+    const cutVersions = await page.locator('main [role="row"] .num.overflow-hidden').evaluateAll((lines) =>
+      lines.flatMap((line) => {
+        const last = line.lastElementChild;
+        return last && last.getBoundingClientRect().right > line.getBoundingClientRect().right + 0.5
+          ? [line.textContent]
+          : [];
+      }),
+    );
+    expect(cutVersions).toEqual([]);
+
+    const tab = page.getByRole('main').getByRole('tab', { name: 'All', exact: true });
+    for (let press = 0; press < 40; press += 1) {
+      await page.keyboard.press('Tab');
+      if (await tab.evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(tab).toBeFocused();
+    await expect(tab).not.toHaveCSS('box-shadow', 'none');
 
     const filters = page.getByRole('button', { name: 'Filters', exact: true });
     for (let press = 0; press < 40; press += 1) {

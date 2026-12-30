@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { useMediaQuery } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { usePreferences } from '@/providers/preferences';
 
@@ -8,6 +9,8 @@ export type Column<T> = {
   id: string;
   label: string;
   cell: (row: T) => ReactNode;
+  /** The figure a row is about: on a phone it stands beside the row's name, and the others under it. */
+  lead?: boolean;
   /** The cell of the total row under the rows, when the table has one. */
   total?: ReactNode;
 };
@@ -30,15 +33,67 @@ const cellOf = (columns: readonly { label: string }[]) => (index: number) => {
   return cn('w-36 pl-5 text-right', columns[index]?.label === '' ? 'last:w-18 last:pr-4' : 'last:pr-5');
 };
 
+/** A table too wide for a phone, as a list there: the name and its figure on one line, the other figures under it. */
+function Stacked<T>({ columns, rows, rowKey, total, rowClassName, ...props }: SimpleTableProps<T>) {
+  const [name, ...figures] = columns;
+  const lead = figures.find((column) => column.lead);
+  const action = figures.find((column) => column.label === '');
+  const others = figures.filter((column) => column !== lead && column !== action);
+  const item = (cell: (column: Column<T>) => ReactNode) => (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">{name ? cell(name) : null}</div>
+        {lead ? (
+          <div className="shrink-0">
+            <span className="sr-only">{lead.label} </span>
+            {cell(lead)}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex items-end gap-3">
+        <dl className="grid flex-1 grid-cols-3 gap-3 text-meta">
+          {others.map((column) => {
+            const value = cell(column);
+            // A zero is a figure; only a column with nothing to say is left out.
+            return value === null || value === undefined ? null : (
+              <div key={column.id} className="flex min-w-0 flex-col gap-0.5">
+                <dt className="text-fg-muted">{column.label}</dt>
+                <dd className="*:items-start *:justify-start">{value}</dd>
+              </div>
+            );
+          })}
+        </dl>
+        {/* As wide in every row and in the total, so the figures stand under each other. */}
+        {action ? <div className="flex min-w-9 shrink-0 justify-end">{cell(action)}</div> : null}
+      </div>
+    </>
+  );
+  const box = 'flex flex-col gap-3 border-line-soft border-b px-5 py-4 last:border-b-0';
+  return (
+    <ul className="flex flex-col border-line border-t" {...props}>
+      {rows.map((row) => (
+        <li key={rowKey(row)} className={cn('content-enter', box, rowClassName?.(row))}>
+          {item((column) => column.cell(row))}
+        </li>
+      ))}
+      {total ? <li className={cn('font-semibold text-white', box)}>{item((column) => column.total)}</li> : null}
+    </ul>
+  );
+}
+
 /**
  * A short table with the measures of the pool list (DESIGN.md 7, Tables): a 40px header in small capitals, rows of
  * 72px, or 52px in a compact list and below 1024px, figures aligned right, a hairline under each row. It is for a
  * list the API has already bounded and sorted; a list that can exceed a screen of rows uses the data table. A row is
- * a positioned box, so a link inside its first cell can take the whole row as its area.
+ * a positioned box, so a link inside its first cell can take the whole row as its area. On a phone a table of more than
+ * three columns is a list (`Stacked`), so no figure is off the screen.
  */
-export function SimpleTable<T>({ columns, rows, rowKey, total = false, rowClassName, ...props }: SimpleTableProps<T>) {
+export function SimpleTable<T>(table: SimpleTableProps<T>) {
+  const { columns, rows, rowKey, total = false, rowClassName, ...props } = table;
   const { density } = usePreferences();
+  const phone = !useMediaQuery('(width >= 700px)');
   const cell = cellOf(columns);
+  if (phone && columns.length > 3) return <Stacked {...table} />;
   return (
     <div className="overflow-x-auto">
       <table className={cn('w-full border-collapse', columns.length > 3 && 'min-w-180')} {...props}>

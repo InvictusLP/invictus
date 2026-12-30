@@ -171,6 +171,7 @@ const columnsOf = (group: Group, total: Total | undefined, asOf: number): Column
   {
     id: 'net',
     label: 'Net PnL',
+    lead: true,
     // Under the result: what it is of the deposit.
     cell: (row) => (
       <TwoLines under={change(row.netPercent)}>

@@ -1,16 +1,14 @@
 'use client';
 
 import { BIN_WARNING, type DepositFund, type PoolDetail, type PoolPathIdentity } from '@invictus/schemas';
-import { ArrowDownUp, LoaderCircle } from 'lucide-react';
+import { ArrowDownUp } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { ErrorState } from '@/components/states/error-state';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -19,6 +17,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
 import { useBusy } from '@/features/actions/hooks/use-operations';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { formatUsdWhole } from '@/lib/format';
 import { logoSrc } from '@/lib/logos';
 import { hasValue, shownNumber } from '@/lib/measured';
@@ -58,7 +57,7 @@ import {
 import { depositBlocked, depositPreview, depositRequest } from '../model/deposit-preview.ts';
 import { poolSubject } from '../model/listed';
 import { amountsProblem, NATIVE_SYMBOL, quoteQuery, rangeProblem, STABLE_SYMBOL } from '../model/zap';
-import { AmountRow, CHIP, TokenBadge, type ZapCoin } from './deposit-fields';
+import { AmountRow, CHIP, TokenBadge, type TradeAction, TradeFooter, type ZapCoin } from './deposit-fields';
 import { QuoteView } from './quote-view';
 import { RangePicker } from './range-picker';
 import { fromPool, SwapPanel } from './swap-panel';
@@ -175,6 +174,7 @@ export function TradePanel({
   const [review, setReview] = useState<ActionSpec | null>(null);
   // The token a deposit is short of, swapped for in the modal of the swap (no auto-balance swap).
   const [topUp, setTopUp] = useState<'base' | 'quote' | null>(null);
+  useReturnFocus(review !== null || topUp !== null);
 
   useEffect(() => {
     onDraftChange?.({ fund, shape, amounts, pay });
@@ -406,12 +406,11 @@ export function TradePanel({
   const depositIssue = gate.enabled ? null : 'Deposits are closed';
   // Any other reason is about the pool, so it stays in sight.
   const closedReason = gate.enabled || OPERATOR_REASONS.includes(gate.reason) ? null : gate.reason;
-  const shapeIssue =
-    shaped && !shaped.weights.some((weight) => weight > 0) ? 'Paint at least one bin of the shape.' : null;
+  const shapeIssue = shaped && !shaped.weights.some((weight) => weight > 0) ? 'Paint at least 1 bin' : null;
   // The live price can leave a bin pool's range after it was set; a position always holds the active bin.
   const anchorIssue =
     grid.kind === 'bins' && priceRange && !holdsActiveBin(grid, priceRange, livePrice)
-      ? 'The price moved out of your range. A position here holds the bin of the price: move the nearer edge to it.'
+      ? 'The price left your range. Move the nearer edge to it.'
       : null;
   const problem = depositIssue ?? rangeIssue ?? anchorIssue ?? shapeIssue ?? amountIssue;
   const query =
@@ -476,25 +475,30 @@ export function TradePanel({
   }, [chosen, spendable]);
 
   // Whether the wallet can pay, as `canFundWallet` of `rebuild`; unknown while there are no balances to read.
-  const shortfall = (() => {
+  const shortfall = ((): { field: string; button: string } | null => {
+    // The button has room for the coin; the field says the whole of it.
+    const lack = (symbol: string, why = '') => ({
+      field: `Not enough ${symbol}${why}`,
+      button: `Not enough ${symbol}`,
+    });
     if (balances.status !== 'ready' || worth === null || worth <= 0) return null;
     if (fundCoin) {
       if (!held) return null;
       if (Number(pay) > spendable + 1e-12)
         return fundCoin === native
-          ? `Not enough ${fundCoin} for this and the network fee`
-          : `Not enough ${fundCoin} in ${balances.wallet ?? 'the wallet'}`;
+          ? lack(fundCoin, ' for this and the network fee')
+          : lack(fundCoin, ` in ${balances.wallet ?? 'the wallet'}`);
       // Paid in the stable coin, the network is still paid in the native coin.
       if (fundCoin !== native && gas > 0 && (balances.of(native)?.amount ?? 0) + 1e-12 < gas)
-        return `Not enough ${native} for the network fee`;
+        return lack(native, ' for the network fee');
       return null;
     }
     const base = usable(pool.base.symbol)?.amount ?? 0;
     const quote = usable(pool.quote.symbol)?.amount ?? 0;
     const wantBase = Number(amounts.base) || 0;
     const wantQuote = Number(amounts.quote) || 0;
-    if (wantQuote > quote + 1e-9) return `Not enough ${pool.quote.symbol}`;
-    if (wantBase > base + 1e-9) return `Not enough ${pool.base.symbol}`;
+    if (wantQuote > quote + 1e-9) return lack(pool.quote.symbol);
+    if (wantBase > base + 1e-9) return lack(pool.base.symbol);
     return null;
   })();
 
@@ -523,42 +527,36 @@ export function TradePanel({
   // sign-in would change it; then the session, then what the user can fix in the panel.
   // While a deposit sent from here is on its way, the button says so and turns (every action shows
   // its progress where it was pressed); it comes back when the API says how it ended.
-  const action = sending
-    ? { label: sending.progress, run: () => {}, disabled: true, busy: true }
+  const action: TradeAction = sending
+    ? { label: sending.progress, run: () => {}, disabled: true, busy: 'named' }
     : confirming
-      ? { label: 'Getting the latest quote', run: () => {}, disabled: true, busy: true }
+      ? { label: 'Getting the latest quote', run: () => {}, disabled: true, busy: 'quiet' }
       : depositIssue
         ? { label: depositIssue, run: () => {}, disabled: true }
         : auth.status === 'signed-out'
-          ? { label: 'Sign in to create a position', run: onSignIn ?? auth.signIn, disabled: false }
+          ? { label: 'Sign in', run: onSignIn ?? auth.signIn, disabled: false }
           : auth.status === 'loading'
-            ? { label: 'Reading your session', run: () => {}, disabled: true }
+            ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
             : amountIssue
               ? { label: 'Enter an amount', run: () => {}, disabled: true }
               : problem
                 ? { label: 'Create position', run: () => {}, disabled: true }
                 : shortfall
-                  ? { label: shortfall, run: () => {}, disabled: true }
+                  ? { label: shortfall.button, run: () => {}, disabled: true }
                   : blocked
                     ? { label: 'Over your limits', run: () => {}, disabled: true }
                     : stale && !quote.isFetching
                       ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
                       : !current
-                        ? { label: 'Finding the best route', run: () => {}, disabled: true }
+                        ? quote.error && !quote.data && !quote.isFetching
+                          ? { label: 'No quote', run: () => {}, disabled: true }
+                          : { label: 'Finding the best route', run: () => {}, disabled: true, busy: 'quiet' }
                         : { label: `Add ${total}`, run: () => void send(), disabled: false };
 
-  const hint = (which: 'base' | 'quote') =>
-    which === 'quote'
-      ? side === 'up'
-        ? 'Not taken by this range'
-        : side === 'down'
-          ? '100% of the deposit'
-          : `${Math.round(share * 100)}% of the deposit`
-      : side === 'down'
-        ? 'Not taken by this range'
-        : side === 'up'
-          ? '100% of the deposit'
-          : `${Math.round((1 - share) * 100)}% of the deposit`;
+  const hint = (which: 'base' | 'quote') => {
+    const part = side === 'both' ? share : side === 'up' ? 0 : 1;
+    return `${Math.round((which === 'quote' ? part : 1 - part) * 100)}%`;
+  };
   const coins =
     native === stable
       ? ([['stable', stable]] as const)
@@ -605,7 +603,6 @@ export function TradePanel({
                       />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-56">
-                      <DropdownMenuLabel>Pay with</DropdownMenuLabel>
                       <DropdownMenuRadioGroup value={coin} onValueChange={(next) => chooseCoin(next as ZapCoin)}>
                         {coins.map(([value, symbol]) => (
                           <DropdownMenuRadioItem key={value} value={value}>
@@ -628,7 +625,7 @@ export function TradePanel({
               }}
               balance={fundBalance?.amount ?? null}
               worth={Number(pay) > 0 && coinUsd ? Number(pay) * coinUsd : null}
-              error={shortfall}
+              error={shortfall?.field ?? null}
               chips={showChips ? CHIPS : []}
               onChip={(percent) => fill('quote', percent)}
             />
@@ -686,14 +683,9 @@ export function TradePanel({
               onRetry={() => void depth.refetch()}
             />
           ) : grid.kind === 'none' || !depth.data || depth.data.bins.length === 0 ? (
-            <div className="flex flex-col gap-1.5 rounded-panel bg-well px-4 py-3 inset-ring inset-ring-line">
-              <span className="font-medium text-white">Full range</span>
-              <span className="text-fg-soft text-meta">
-                {grid.kind === 'none'
-                  ? 'This pool spreads its liquidity over every price: a deposit always earns while the pool trades.'
-                  : 'This pool has no liquidity by price to place a range on yet: the deposit is full range.'}
-              </span>
-            </div>
+            <p className="rounded-panel bg-well px-4 py-3 font-medium text-white inset-ring inset-ring-line">
+              Full range
+            </p>
           ) : range !== null ? (
             <RangePicker
               depth={depth.data}
@@ -708,7 +700,7 @@ export function TradePanel({
               problem={rangeIssue ?? anchorIssue ?? shapeIssue}
               notice={
                 narrowedTo !== null && range === narrowedTo
-                  ? `A deposit here spans at most ${BIN_WARNING.most} bins: the preset was narrowed to them, on its side of the price.`
+                  ? `Narrowed to ${BIN_WARNING.most} bins, the most per deposit`
                   : null
               }
               baseSymbol={pool.base.symbol}
@@ -740,19 +732,7 @@ export function TradePanel({
         />
       </div>
 
-      <footer className="flex shrink-0 flex-col gap-2 border-line border-t p-4">
-        {blocked ? <p className="text-center text-meta text-neg">{blocked}</p> : null}
-        <Button
-          variant="commit"
-          size="full"
-          disabled={action.disabled}
-          aria-busy={'busy' in action}
-          onClick={action.run}
-        >
-          {'busy' in action ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
-          {action.label}
-        </Button>
-      </footer>
+      <TradeFooter action={action} blocked={blocked} />
       {review ? <ActionDialog spec={review} open onOpenChange={(open) => !open && setReview(null)} /> : null}
       <Dialog open={topUp !== null} onOpenChange={(open) => !open && setTopUp(null)}>
         {topUp ? (

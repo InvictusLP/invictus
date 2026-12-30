@@ -2,12 +2,11 @@
 
 import { addRatios, createRatio, formatRatio } from '@invictus/core';
 import type { OperationRequest, PoolDetail, PoolPathIdentity } from '@invictus/schemas';
-import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
 import { useBusy } from '@/features/actions/hooks/use-operations';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
 import { shownNumber } from '@/lib/measured';
@@ -18,7 +17,18 @@ import { useBalances } from '../hooks/use-balances';
 import { amountText } from '../model/deposit';
 import { limitAmounts } from '../model/limit';
 import { poolSubject } from '../model/listed';
-import { AmountRow, CHIP, decimalText, FIELD, FIELD_INPUT, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
+import {
+  AmountRow,
+  CHIP,
+  decimalText,
+  FIELD,
+  FIELD_INPUT,
+  FieldFoot,
+  FieldHead,
+  TokenBadge,
+  type TradeAction,
+  TradeFooter,
+} from './deposit-fields';
 
 type Side = 'buy' | 'sell';
 type Target = 'price' | 'market-cap';
@@ -72,6 +82,7 @@ export function LimitPanel({
   const [amount, setAmount] = useState('');
   const [at, setAt] = useState('');
   const [review, setReview] = useState<ActionSpec | null>(null);
+  useReturnFocus(review !== null);
 
   const now = shownNumber(target === 'price' ? pool.priceUsd : pool.marketCapUsd);
   const pays = side === 'buy' ? pool.quote : pool.base;
@@ -144,12 +155,12 @@ export function LimitPanel({
     void sendSpec(spec);
   };
 
-  const action = sending
-    ? { label: sending.progress, run: () => {}, disabled: true, busy: true }
+  const action: TradeAction = sending
+    ? { label: sending.progress, run: () => {}, disabled: true, busy: 'named' }
     : auth.status === 'signed-out'
-      ? { label: 'Sign in to place an order', run: onSignIn ?? auth.signIn, disabled: false }
+      ? { label: 'Sign in', run: onSignIn ?? auth.signIn, disabled: false }
       : auth.status === 'loading'
-        ? { label: 'Reading your session', run: () => {}, disabled: true }
+        ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
         : now === null
           ? { label: `The ${word} is not known`, run: () => {}, disabled: true }
           : !(typed > 0)
@@ -184,7 +195,7 @@ export function LimitPanel({
         <Segmented aria-label="Order side" tone="mode" stretch value={side} onValueChange={pick} options={SIDES} />
 
         <section aria-label="Target" className="flex flex-col gap-1.5">
-          <FieldHead label={`${side === 'buy' ? 'Buy' : 'Sell'} when ${pool.base.symbol} ${word} reaches`}>
+          <FieldHead label={`${pool.base.symbol} target`}>
             <button
               type="button"
               className="num text-fg-dim transition-colors duration-200 ease-ui hover:text-white"
@@ -233,10 +244,11 @@ export function LimitPanel({
               }
             >
               {away === null ? (
-                `Set ${side === 'buy' ? 'below' : 'above'} now`
+                '—'
               ) : (
                 <span className={cn('num', wrongSide && 'text-neg')}>
-                  {`${Math.abs(away).toFixed(1)}% ${away < 0 ? 'below' : 'above'} now${wrongSide ? ', fills at once: use Swap' : ''}`}
+                  {`${away < 0 ? '−' : '+'}${Math.abs(away).toFixed(1)}%`}
+                  <span className="sr-only"> from now</span>
                 </span>
               )}
             </FieldFoot>
@@ -257,7 +269,7 @@ export function LimitPanel({
         />
 
         <section aria-label="Order" className="flex flex-col gap-1.5">
-          <FieldHead label="You receive when it fills" />
+          <FieldHead label="You receive when filled" />
           <div className={FIELD}>
             <div className="flex items-center gap-3">
               <span
@@ -272,26 +284,13 @@ export function LimitPanel({
               <TokenBadge token={gets} />
             </div>
             <FieldFoot>
-              {fillPrice !== null
-                ? `At ${pool.base.symbol} $${formatPrice(fillPrice) ?? fillPrice}, rests in Orders until then`
-                : 'Rests in Orders until it fills'}
+              {fillPrice !== null ? `At ${pool.base.symbol} $${formatPrice(fillPrice) ?? fillPrice}` : '—'}
             </FieldFoot>
           </div>
         </section>
       </div>
 
-      <footer className="flex shrink-0 flex-col gap-2 border-line border-t p-4">
-        <Button
-          variant="commit"
-          size="full"
-          disabled={action.disabled}
-          aria-busy={'busy' in action}
-          onClick={action.run}
-        >
-          {'busy' in action ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
-          {action.label}
-        </Button>
-      </footer>
+      <TradeFooter action={action} />
       {review ? <ActionDialog spec={review} open onOpenChange={(open) => !open && setReview(null)} /> : null}
     </div>
   );
