@@ -1,6 +1,6 @@
 import type { PoolPathIdentity } from '@invictus/schemas';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { isCancelledError, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { ApiError, get, pollEvery, queryKeys } from '@/api';
 import { useAttention, useDebounce } from '@/hooks';
@@ -22,6 +22,8 @@ const PAUSE_MS = 350;
 const SWAP_GAP_MS = 2000;
 export const QUIET_MS = 15_000;
 const IDLE_MS = 60_000;
+const retry = (failures: number, error: unknown) =>
+  failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server');
 
 /** The pool's live price, as its live state holds it, or null while it is not known. */
 export function useLivePrice(identity: PoolPathIdentity, detailAsOf: number) {
@@ -79,14 +81,15 @@ export function useQuote<T extends { expiresAt: number }>(
   }
   const live = !paused && present;
 
-  const keyOf = (question: string | null) => [...queryKeys.pool(poolKeyOf(identity)), route, question] as const;
+  const pool = poolKeyOf(identity);
+  const waiting = text !== settled;
   const ask = (question: string | null, signal: AbortSignal) =>
     get(`${poolPath(identity)}/${route}`, schema, {
       params: Object.fromEntries(new URLSearchParams(question ?? '')),
       signal,
     });
   const result = useQuery({
-    queryKey: keyOf(settled),
+    queryKey: [...queryKeys.pool(pool), route, settled],
     queryFn: ({ signal }) => ask(settled, signal),
     enabled: settled !== null,
     placeholderData: keepPreviousData,
@@ -98,9 +101,20 @@ export function useQuote<T extends { expiresAt: number }>(
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: live ? ('always' as const) : false,
-    retry: (failures, error) =>
-      failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server'),
+    retry,
   });
+
+  const input = useMemo(
+    () => (live && !result.isPaused && now !== null ? ([...queryKeys.pool(pool), route, now] as const) : null),
+    [live, result.isPaused, pool, route, now],
+  );
+  const active = useRef(input);
+  useLayoutEffect(() => {
+    active.current = input;
+    return () => {
+      active.current = null;
+    };
+  }, [input]);
 
   const { refetch, dataUpdatedAt } = result;
   // Asks again: the question as it is now, when the price has moved it, else the same one.
@@ -109,7 +123,7 @@ export function useQuote<T extends { expiresAt: number }>(
     else void refetch();
   };
   // The next quiet ask: 15 s after the answer on screen, while the user is here.
-  const refreshAt = live && settled !== null && dataUpdatedAt > 0 ? dataUpdatedAt + QUIET_MS : null;
+  const refreshAt = live && !waiting && result.isSuccess && dataUpdatedAt > 0 ? dataUpdatedAt + QUIET_MS : null;
   // Each answer is asked again once: a moved question's own answer sets the next time.
   const asks = useRef<number | null>(null);
   // The timer is set by the answer, and asks what is current when it goes.
@@ -125,13 +139,11 @@ export function useQuote<T extends { expiresAt: number }>(
 
   // The quote expires on its own clock, so the panel learns it without a render of its own.
   const expiresAt = result.data?.expiresAt ?? null;
-  const [expired, setExpired] = useState(false);
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  const expired = expiresAt !== null && (elapsed === expiresAt || expiresAt * 1000 <= Date.now());
   useEffect(() => {
-    if (expiresAt === null) return setExpired(false);
-    const left = expiresAt * 1000 - Date.now();
-    setExpired(left <= 0);
-    if (left <= 0) return;
-    const timer = window.setTimeout(() => setExpired(true), left);
+    if (expiresAt === null) return;
+    const timer = window.setTimeout(() => setElapsed(expiresAt), Math.max(0, expiresAt * 1000 - Date.now()));
     return () => window.clearTimeout(timer);
   }, [expiresAt]);
 
@@ -142,19 +154,28 @@ export function useQuote<T extends { expiresAt: number }>(
   // The quote asked again now, for the moment the user sends: the answer to the question as it is now (moved with the
   // price, if it was), or undefined when there is none.
   const latest = async () => {
-    setPaused(false);
-    let data: T | undefined;
-    if (drifted && now !== null) {
-      setAsked(query);
-      data = await client.fetchQuery({ queryKey: keyOf(now), queryFn: ({ signal }) => ask(now, signal), staleTime: 0 });
-    } else data = (await refetch()).data;
-    return data && data.expiresAt * 1000 > Date.now() ? data : undefined;
+    if (!input || active.current !== input || waiting || expired || !result.isSuccess || result.isPlaceholderData)
+      return;
+    if (drifted) setAsked(query);
+    try {
+      const data = await client.fetchQuery({
+        queryKey: input,
+        queryFn: ({ signal }) => ask(now, signal),
+        staleTime: 0,
+        retry,
+      });
+      return active.current === input && data.expiresAt * 1000 > Date.now() ? data : undefined;
+    } catch (error) {
+      if (error instanceof ApiError || isCancelledError(error)) return;
+      throw error;
+    }
   };
   return {
     ...result,
-    waiting: text !== settled,
+    error: waiting ? null : result.error,
+    waiting,
     idle: text === null,
-    paused: !live,
+    paused: !live || result.isPaused,
     expired,
     resume,
     latest,

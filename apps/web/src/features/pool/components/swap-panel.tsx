@@ -157,10 +157,9 @@ export function SwapPanel({
       : null;
   const quote = useSwapQuote(identity, query);
   // A quote past its 20 s is never sent; the button asks for a new one first.
-  const current =
-    sendable && quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
-  const stale = sendable && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
-  const shown = sendable ? quote.data : undefined;
+  const shown = !sendable || quote.waiting || quote.isPlaceholderData || quote.error ? undefined : quote.data;
+  const stale = shown !== undefined && (quote.expired || quote.paused);
+  const current = stale || quote.isFetching ? undefined : shown;
   const acknowledgement = current
     ? acknowledgementOf(current, { pays: pay, receives: receive }, confirmedOnChain)
     : { addresses: [], missing: null };
@@ -265,12 +264,12 @@ export function SwapPanel({
                   : stale && !quote.isFetching
                     ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
                     : !current
-                      ? quote.error && !quote.data && !quote.isFetching
+                      ? quote.error && !quote.isFetching
                         ? { label: 'No quote', run: () => {}, disabled: true }
                         : { label: 'Finding the best route', run: () => {}, disabled: true, busy: 'quiet' }
                       : { label: 'Swap', run: () => void send(), disabled: false };
 
-  const failure = quote.error && !quote.data ? quote.error : null;
+  const failure = quote.error;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
