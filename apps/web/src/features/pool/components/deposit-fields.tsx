@@ -251,7 +251,7 @@ export function TradeFooter({ action, blocked = null }: { action: TradeAction; b
         aria-busy={Boolean(action.busy)}
         aria-label={action.busy === 'quiet' ? action.label : undefined}
         className={action.busy ? 'pointer-events-none bg-fill-3 bg-none text-fg-dim shadow-none' : undefined}
-        onClick={action.run}
+        onClick={action.busy ? undefined : action.run}
       >
         {action.busy ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
         {action.busy === 'quiet' ? null : action.label}

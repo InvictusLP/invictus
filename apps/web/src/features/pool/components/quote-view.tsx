@@ -93,10 +93,10 @@ export function Line({
   );
 }
 
-/** The two tokens of a deposit, each whole on its own line, so an amount never parts from its symbol. */
+/** The two tokens of a deposit, a line each. One too long for its row wraps, and is never cut. */
 function Amounts({ of }: { of: readonly string[] }) {
   return of.map((text) => (
-    <span key={text} className="block whitespace-nowrap">
+    <span key={text} className="wrap-anywhere block">
       {text}
     </span>
   ));
@@ -298,9 +298,14 @@ export function QuoteView({
           </Line>
           <SlippageLine percent={quote.slippagePercent} auto={quote.slippageAuto} category={quote.category} />
           {swap ? (
-            <Line label="Price impact">
-              <MeasuredValue value={swap.priceImpactPercent} format={(text) => `${text}%`} asOf={quote.asOf} />
-            </Line>
+            <>
+              <Line label="Balancing swap">
+                <Amounts of={[tokenAmountText(swap.from)]} />
+              </Line>
+              <Line label="Price impact">
+                <MeasuredValue value={swap.priceImpactPercent} format={(text) => `${text}%`} asOf={quote.asOf} />
+              </Line>
+            </>
           ) : null}
           {quote.bins !== null ? <BinCount bins={quote.bins} /> : null}
         </div>

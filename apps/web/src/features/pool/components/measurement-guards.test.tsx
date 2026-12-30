@@ -10,7 +10,9 @@ import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
 import { depositBlocked, depositPreview, impactBlocked } from '../model/deposit-preview';
 import { poolPath } from '../model/listed';
+import { TradeFooter } from './deposit-fields';
 import { QuoteView } from './quote-view';
+import { RouteCard } from './route-card';
 import { SecurityCard } from './security-card';
 import { fromPool, SwapPanel } from './swap-panel';
 
@@ -238,9 +240,38 @@ describe('terms of a quote', () => {
         />
       </TooltipProvider>,
     );
-    for (const term of [...terms, 'Platform fee', 'Cost to open']) expect(html).toContain(term);
+    for (const term of [...terms, 'Balancing swap', 'Platform fee', 'Cost to open']) expect(html).toContain(term);
     expect(html.match(/Unavailable: Not read/g)?.length).toBeGreaterThanOrEqual(2);
     expect(html).toContain('<span class="num font-medium text-white">—</span>');
+  });
+});
+
+describe('route of a quote', () => {
+  const compared = (receives: (string | null)[]) => ({
+    ...swap.route,
+    compared: receives.map((units) => ({ source: swap.route.source, receives: units, feePercent: '0' })),
+  });
+
+  it('counts only the sources that gave an offer', () => {
+    const show = (receives: (string | null)[]) =>
+      renderToStaticMarkup(<RouteCard route={compared(receives)} savedUsd={null} scanning={false} />);
+    expect(show(['3', '2', null])).toContain('best of 2');
+    expect(show(['3', null, null])).not.toContain('best of');
+  });
+
+  it('does not show what the last quote saved while a new one is asked', () => {
+    const show = (scanning: boolean) =>
+      renderToStaticMarkup(<RouteCard route={swap.route} savedUsd="0.12" scanning={scanning} />);
+    expect(show(false)).toContain('$0.12');
+    expect(show(true)).not.toContain('$0.12');
+  });
+});
+
+describe('foot of the trade panel', () => {
+  it.each(['named', 'quiet'] as const)('keeps a %s button in reach but gives it nothing to run', (busy) => {
+    renderToStaticMarkup(<TradeFooter action={{ label: 'Sending', run: () => {}, disabled: true, busy }} />);
+    expect(state.button).toMatchObject({ disabled: false, 'aria-disabled': true, 'aria-busy': true });
+    expect(state.button?.onClick).toBeUndefined();
   });
 });
 
