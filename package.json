@@ -19,7 +19,7 @@
     "check:neutral": "node tooling/scripts/check-neutral.mjs",
     "check:names": "node tooling/scripts/check-names.mjs",
     "check:compose": "node tooling/scripts/check-compose.mjs",
-    "check:deploy": "node --test tooling/scripts/deploy.test.mjs",
+    "check:deploy": "node --test tooling/scripts/deploy.test.mjs tooling/scripts/deployment-record.test.mjs",
     "env:example": "node tooling/scripts/env-example.mjs",
     "check:env-example": "node tooling/scripts/env-example.mjs --check",
     "test:env-example": "node --test tooling/scripts/env-example.test.mjs",

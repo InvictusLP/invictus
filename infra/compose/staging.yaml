@@ -44,5 +44,6 @@ services:
     cpus: 0.25
     pids_limit: 128
   web:
+    image: ghcr.io/invictuslp/invictus-web-staging@${INVICTUS_WEB_DIGEST:?set the staging web image digest in .env}
     mem_limit: 128m
     cpus: 0.25

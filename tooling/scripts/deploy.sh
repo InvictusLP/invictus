@@ -37,6 +37,15 @@ umask 077
 env_file=.env
 previous=.deploy-previous
 [ -f "$env_file" ] || { echo "$env_file is missing: the server's configuration" >&2; exit 1; }
+web_image=web
+if grep -Fxq 'INVICTUS_ENV=staging' "$env_file"; then
+  [ "${INVICTUS_ENV:-staging}" = staging ] ||
+    { echo 'The shell environment disagrees with the staging .env' >&2; exit 1; }
+  web_image=web-staging
+elif [ "${INVICTUS_ENV:-}" = staging ]; then
+  echo 'Staging requires INVICTUS_ENV=staging in .env' >&2
+  exit 1
+fi
 
 # Only the five digest variables, each a full sha256: nothing else of the file is read as a digest.
 digests_of() { grep -E '^INVICTUS_(API|WORKER|INDEXER|TELEGRAM|WEB)_DIGEST=sha256:[0-9a-f]{64}$' "$1" || true; }
@@ -74,6 +83,7 @@ cosign() {
 }
 printf '%s\n' "$new" | while IFS='=' read -r name digest; do
   app=$(printf '%s' "$name" | sed -E 's/^INVICTUS_(.*)_DIGEST$/\1/' | tr '[:upper:]' '[:lower:]')
+  if [ "$app" = web ]; then app=$web_image; fi
   owner=$(printf "%s" "${repo%%/*}" | tr "[:upper:]" "[:lower:]")
   image="ghcr.io/$owner/invictus-$app@$digest"
   cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$image" >/dev/null ||

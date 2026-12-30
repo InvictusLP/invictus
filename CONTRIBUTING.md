@@ -53,3 +53,7 @@ is the recommended option; its cost is the owner's to weigh.
 
 A release is cut when its milestone closes, with `tooling/scripts/release.sh <version>`; notes come from the labels the
 merge adds (`.github/release.yml`).
+
+Review web changes on their PR preview and use staging to test a selected commit from `main` across the full stack.
+Staging and production keep a deployment record with the candidate commit, observed image digests and smoke test
+result. See [Deploy and roll back](infra/runbooks/deploy.md).
