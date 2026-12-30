@@ -66,7 +66,7 @@ import {
   worthOf,
 } from '../model/wallet-rules';
 import { ApprovalsButton } from './approvals';
-import { CardHead, Subject, TwoLines } from './card';
+import { CardHead, Subject, TwoLines, WALLET_COLUMNS, WALLET_ROWS } from './card';
 import { Receive } from './receive';
 import { type Column, SimpleTable } from './simple-table';
 import { Usd, useHidden } from './values';
@@ -768,20 +768,20 @@ function Wallets({ data }: { data: WalletList }) {
     );
   return (
     <div className="flex min-h-150 flex-1 flex-col">
-      <Group orientation="vertical">
-        <ResizablePanel defaultSize="44" minSize="28">
-          <Group orientation="horizontal">
-            <ResizablePanel defaultSize="62" minSize="40" className="flex min-w-0 flex-col">
+      <Group orientation="vertical" defaultLayout={WALLET_ROWS}>
+        <ResizablePanel id="top" minSize="28">
+          <Group orientation="horizontal" defaultLayout={WALLET_COLUMNS}>
+            <ResizablePanel id="list" minSize="40" className="flex min-w-0 flex-col">
               <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>{list}</section>
             </ResizablePanel>
             <ResizeHandle label="Resize quick actions" />
-            <ResizablePanel minSize="26" className="flex min-w-0 flex-col">
+            <ResizablePanel id="actions" minSize="26" className="flex min-w-0 flex-col">
               <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>{actions}</section>
             </ResizablePanel>
           </Group>
         </ResizablePanel>
         <ResizeHandle across label="Resize holdings" />
-        <ResizablePanel minSize="24" className="flex min-h-0 flex-col">
+        <ResizablePanel id="holdings" minSize="24" className="flex min-h-0 flex-col">
           <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>{holdings}</section>
         </ResizablePanel>
       </Group>

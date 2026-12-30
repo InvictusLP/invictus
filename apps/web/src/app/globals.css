@@ -420,7 +420,8 @@
     }
   }
   @media (width < 700px) {
-    button,
+    /* A tab keeps its shadow: it is the line of its keyboard focus. */
+    button:not([role="tab"]),
     label {
       background: transparent;
       box-shadow: none;

@@ -64,6 +64,16 @@ it('keeps what the returns are measured against, and the return itself once', ()
   expect(times(text, 'Won')).toBe(1);
 });
 
+it('lists the history on a phone with every figure under its name, and no table to scroll', () => {
+  const html = show(<PerformanceTab period="30d" />);
+  const list = html.slice(html.lastIndexOf('<ul'));
+  expect(html).not.toContain('<table');
+  const rows = times(list, '<li');
+  expect(rows).toBeGreaterThan(1);
+  for (const label of ['Net PnL', 'Capital', 'Fees'])
+    expect(times(textOf(list), ` ${label} `)).toBeGreaterThanOrEqual(rows);
+});
+
 it('names a day by its date, its result and how many positions closed', () => {
   const html = show(<CalendarTab />);
   expect(html).toMatch(/aria-label="Open Thursday, Oct 1, 2026, [+-]\$[\d.,KM]+, \d+ positions?"/);

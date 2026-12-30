@@ -6,12 +6,20 @@ import { PANEL } from '@/components/ui/panel';
 import { ResizeHandle } from '@/components/ui/resize-handle';
 import { Skeleton } from '@/components/ui/skeleton';
 import { placesOf } from '@/features/portfolio/components/calendar-grid.ts';
-import { Card, CardHead, Figure, Figures, Region } from '@/features/portfolio/components/card';
+import {
+  Card,
+  CardHead,
+  Figure,
+  Figures,
+  Region,
+  WALLET_COLUMNS,
+  WALLET_ROWS,
+} from '@/features/portfolio/components/card';
 import { SimpleTable } from '@/features/portfolio/components/simple-table';
 import { useMediaQuery } from '@/hooks';
 import { cn } from '@/lib/cn';
 
-const HEAT_CELLS = Array.from({ length: 26 * 7 }, (_, cell) => ({ key: `heat-${cell}`, cell }));
+const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const ROWS = ['one', 'two', 'three', 'four'];
 
 function FigureValuePlaceholder() {
@@ -27,6 +35,7 @@ function FigurePlaceholder({ label }: { label: string }) {
   return (
     <Figure
       label={label}
+      {...(label === 'Portfolio value' ? { className: 'col-span-2 xl:col-span-1' } : {})}
       under={<Skeleton className="h-3 w-20" />}
       aside={
         label === 'Unclaimed' ? (
@@ -45,8 +54,7 @@ function RegionPlaceholder({ title, rows = 4 }: { title: string; rows?: number }
   return (
     <Region
       title={title}
-      lead={<FigureValuePlaceholder />}
-      caption=""
+      {...(title === 'Win rate' ? { lead: <FigureValuePlaceholder /> } : {})}
       control={title === 'Allocation' ? <Skeleton className="h-8 w-48" /> : null}
     >
       <ul className="flex flex-col gap-4">
@@ -57,11 +65,30 @@ function RegionPlaceholder({ title, rows = 4 }: { title: string; rows?: number }
               <Skeleton className="h-3 w-24" />
               <Skeleton className="ml-auto h-3 w-20" />
             </div>
-            <Skeleton className="h-0.75 w-full" />
+            {/* The positions opened are a count, with no bar of their own. */}
+            {title === 'Win rate' && row === 'three' ? null : <Skeleton className="h-0.75 w-full" />}
           </li>
         ))}
       </ul>
     </Region>
+  );
+}
+
+/** The weeks of the heatmap as it draws them: 26, or the newest 13 on a phone, each a column of seven days. */
+function HeatmapPlaceholder() {
+  const weeks = useMediaQuery('(width >= 768px)') ? 26 : 13;
+  const width = weeks * 18;
+  return (
+    <svg aria-hidden viewBox={`0 0 ${width + 18} 138`} className="h-auto w-full">
+      <defs>
+        <pattern id="heat-week" x="22" y="0" width="18" height="138" patternUnits="userSpaceOnUse">
+          {WEEK.map((day, index) => (
+            <rect key={day} y={16 + index * 18} width="14" height="14" rx="3" className="fill-fill-2" />
+          ))}
+        </pattern>
+      </defs>
+      <rect x="22" width={width} height="138" fill="url(#heat-week)" />
+    </svg>
   );
 }
 
@@ -79,13 +106,8 @@ export function PortfolioSkeleton({ performance = false }: { performance?: boole
         {labels.map((label) => (
           <FigurePlaceholder key={label} label={label} />
         ))}
-        {!performance ? (
-          <div className="flex min-w-0 flex-col justify-between gap-3 rounded-panel bg-panel px-4 py-5 md:hidden">
-            <span className="text-fg-soft">Claim fees</span>
-            <Skeleton className="h-10 w-full" />
-          </div>
-        ) : null}
       </Figures>
+      {performance ? null : <Skeleton className="h-12 w-full md:hidden" />}
       {performance ? (
         <Card>
           <CardHead title="Realized PnL">
@@ -109,19 +131,7 @@ export function PortfolioSkeleton({ performance = false }: { performance?: boole
                 <span className="font-medium text-meta text-white">Daily PnL</span>
                 <Skeleton className="h-3 w-20" />
               </div>
-              <svg aria-hidden viewBox="0 0 504 138" className="h-auto w-full">
-                {HEAT_CELLS.map(({ key, cell }) => (
-                  <rect
-                    key={key}
-                    x={22 + Math.floor(cell / 7) * 18}
-                    y={16 + (cell % 7) * 18}
-                    width="14"
-                    height="14"
-                    rx="3"
-                    className="fill-fill-2"
-                  />
-                ))}
-              </svg>
+              <HeatmapPlaceholder />
             </div>
           </Card>
           <RegionPlaceholder title="Range health" rows={3} />
@@ -130,10 +140,10 @@ export function PortfolioSkeleton({ performance = false }: { performance?: boole
       <div className="grid gap-4 lg:grid-cols-2">
         <RegionPlaceholder title={performance ? 'Win rate' : 'Allocation'} rows={performance ? 3 : 4} />
         {performance ? (
-          <Region title="Returns" lead={<FigureValuePlaceholder />} caption="">
+          <Region title="Returns">
             <div className="flex flex-1 flex-col justify-end gap-2">
               <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-3.5 w-full" />
             </div>
           </Region>
         ) : (
@@ -151,11 +161,11 @@ export function PortfolioCalendarSkeleton() {
   return (
     <Card className="min-h-0 flex-1">
       <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-2">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-10 w-36" />
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-9 w-36" />
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
-        <div className="flex min-h-0 min-w-180 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-200 flex-1 flex-col">
           <div className="grid h-10 shrink-0 grid-cols-7 items-center gap-1.5 px-5">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
               <span key={day} className="text-fg-dim text-meta">
@@ -201,7 +211,7 @@ export function PortfolioWalletsSkeleton() {
           <Skeleton className={phone ? 'size-9' : 'h-9 w-20'} />
         </div>
       </CardHead>
-      {ROWS.slice(0, 3).map((row) => (
+      {ROWS.slice(0, 1).map((row) => (
         <div key={row} className="flex h-18 shrink-0 items-center gap-1 border-line-soft border-t pr-3 pl-5">
           <div className="flex flex-col gap-2">
             <Skeleton className="h-4 w-24" />
@@ -247,7 +257,7 @@ export function PortfolioWalletsSkeleton() {
       </div>
       <SimpleTable
         aria-label="Loading holdings"
-        columns={['Asset', 'Balance', 'Value', 'Share'].map((label, index) => ({
+        columns={['Asset', 'Balance', 'Value'].map((label, index) => ({
           id: label,
           label,
           cell: () =>
@@ -280,20 +290,20 @@ export function PortfolioWalletsSkeleton() {
     );
   return (
     <div aria-hidden className="flex min-h-150 flex-1 flex-col">
-      <Group orientation="vertical">
-        <Panel defaultSize="44" minSize="28">
-          <Group orientation="horizontal">
-            <Panel defaultSize="62" minSize="40" className="flex min-w-0 flex-col">
+      <Group orientation="vertical" defaultLayout={WALLET_ROWS}>
+        <Panel id="top" minSize="28">
+          <Group orientation="horizontal" defaultLayout={WALLET_COLUMNS}>
+            <Panel id="list" minSize="40" className="flex min-w-0 flex-col">
               <section className={cn(PANEL, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>{list}</section>
             </Panel>
             <ResizeHandle />
-            <Panel minSize="26" className="flex min-w-0 flex-col">
+            <Panel id="actions" minSize="26" className="flex min-w-0 flex-col">
               <section className={cn(PANEL, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>{actions}</section>
             </Panel>
           </Group>
         </Panel>
         <ResizeHandle across />
-        <Panel minSize="24" className="flex min-h-0 flex-col">
+        <Panel id="holdings" minSize="24" className="flex min-h-0 flex-col">
           <section className={cn(PANEL, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>{holdings}</section>
         </Panel>
       </Group>
@@ -350,6 +360,7 @@ function HistoryPlaceholder() {
         columns={headings.map((label, index) => ({
           id: label || 'share',
           label,
+          lead: label === 'Net PnL',
           total:
             index === 0 ? (
               'Total'

@@ -19,6 +19,10 @@ import { cn } from '@/lib/cn';
 import { logoSrc } from '@/lib/logos';
 import type { Period } from '../hooks/use-portfolio';
 
+/** The first sizes of the panes of Wallets, in percent. The loading view has the same, so nothing moves when it ends. */
+export const WALLET_ROWS = { top: 44, holdings: 56 };
+export const WALLET_COLUMNS = { list: 62, actions: 38 };
+
 /**
  * The head of a card of the portfolio: its name in white and, at the right, its control, as the cards of Rewards
  * have it (the portfolio as floating cards, after Rewards).
