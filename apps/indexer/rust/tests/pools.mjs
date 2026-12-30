@@ -7,6 +7,13 @@ const cargo = (args, env) => execFileSync('cargo', args, { stdio: 'inherit', env
 const crate = ['--locked', '-p', 'invictus-indexer', '--features', 'live-store'];
 const failed = [];
 
+// The workspace run leaves `live-store` off, so the reader's own tests run here.
+try {
+  cargo(['test', ...crate, '--lib']);
+} catch {
+  failed.push('library');
+}
+
 // Foundry v1.8.7, the image tests/integration/anvil.test.ts uses.
 const node = await new GenericContainer(
   'ghcr.io/foundry-rs/foundry@sha256:6fec6dc8249fb0231144b159e4ee1d86e486e3dc8eccb09a25e5e16ce494236b',
@@ -40,6 +47,11 @@ try {
     'unanswered_and_node_failure',
     'unanswered_asked_again',
     'many_unanswered',
+    'refusal_in_the_second_half_replays_both_halves',
+    'refusal_halts_before_the_cursor_and_a_restart_recovers',
+    'refusal::direct_children',
+    'refusal::split_children',
+    'refusal::failed_reread_preserves_checkpoint',
   ]) {
     const db = await createTestDatabase(container.url);
     try {
@@ -47,7 +59,10 @@ try {
         INVICTUS_ENV: 'local',
         DATABASE_URL: db.url,
       });
-      cargo(['test', ...crate, '--test', 'pools', '--', '--ignored', '--exact', `store::${name}`], {
+      const target = name.startsWith('refusal')
+        ? ['--lib', '--', '--ignored', '--exact', `rpc::transport::limits::${name}`]
+        : ['--test', 'pools', '--', '--ignored', '--exact', `store::${name}`];
+      cargo(['test', ...crate, ...target], {
         INDEXER_TEST_CONTAINER: db.url,
       });
     } catch {

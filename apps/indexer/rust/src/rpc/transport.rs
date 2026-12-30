@@ -49,15 +49,38 @@ fn checked(packet: &RequestPacket, bytes: &[u8]) -> TransportResult<ResponsePack
     }
     Ok(replies)
 }
-fn fault(err: TransportError) -> Fault {
+fn answer(packet: &RequestPacket, status: u16, body: &[u8]) -> TransportResult<ResponsePacket> {
+    if (200..300).contains(&status) {
+        return checked(packet, body);
+    }
+    let reason = if status == 400
+        && let RequestPacket::Single(request) = packet
+        && let Ok(reply) = checked(packet, body)
+        && let Some(message) = reply.first_error_message()
+    {
+        match limit(request.method(), &message.trim().to_ascii_lowercase()) {
+            Some(Fault::Range) => "range",
+            Some(Fault::Refused) => "size",
+            _ => "",
+        }
+    } else {
+        ""
+    };
+    Err(Kind::http_error(status, reason.into()))
+}
+fn fault(method: &str, err: TransportError) -> Fault {
     match err {
         TransportError::Transport(Kind::HttpError(e)) => match e.status {
             413 => Fault::Refused,
             401..=403 => Fault::Fatal,
             429 => Fault::Shed(60_000),
+            400 if e.body == "range" => Fault::Range,
+            400 if e.body == "size" => Fault::Refused,
             _ => Fault::Provider,
         },
-        TransportError::ErrorResp(e) => classify(e.code, &e.message.to_ascii_lowercase()),
+        TransportError::ErrorResp(e) => {
+            classify(method, e.code, &e.message.trim().to_ascii_lowercase())
+        }
         _ => Fault::Provider,
     }
 }
@@ -70,10 +93,11 @@ impl Route {
     pub fn send(&self, method: &str, params: Vec<Value>) -> Vec<std::result::Result<Value, Fault>> {
         let n = params.len();
         let client = self.client.clone();
-        let method = method.to_owned();
+        let name = method.to_owned();
+        let fault = |e| fault(method, e);
         let (tx, rx) = mpsc::sync_channel(1);
         self.runtime.spawn(async move {
-            let _ = tx.send(requests(client, method, params).await);
+            let _ = tx.send(requests(client, name, params).await);
         });
         match rx.recv() {
             Ok(Ok(answers)) => answers.into_iter().map(|v| v.map_err(fault)).collect(),
@@ -127,6 +151,11 @@ impl Rpc {
                 let mut req = Request::get(&url, &["application/json", "application/json-rpc"]);
                 req.timeout = Duration::from_millis(policy.request_ms);
                 req.max_bytes = 64 << 20;
+                if let RequestPacket::Single(r) = &packet
+                    && matches!(r.method(), "eth_getLogs" | "eth_call")
+                {
+                    req.refusal_bytes = 4096;
+                }
                 req.max_redirects = 0;
                 req.headers
                     .push(("content-type".into(), "application/json".into()));
@@ -152,10 +181,7 @@ impl Rpc {
                         Error::TooLarge => Kind::http_error(413, String::new()),
                         _ => Kind::custom_str("guarded fetch failed"),
                     })?;
-                    if !(200..300).contains(&response.status) {
-                        return Err(Kind::http_error(response.status, String::new()));
-                    }
-                    checked(&packet, &response.body)
+                    answer(&packet, response.status, &response.body)
                 })
             });
             let retry = RetryBackoffLayer::new(1, policy.retry_ms, policy.burst * 20);
@@ -167,5 +193,7 @@ impl Rpc {
         self
     }
 }
+#[cfg(test)]
+mod limits;
 #[cfg(test)]
 mod tests;

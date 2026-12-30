@@ -9,6 +9,9 @@ use std::{
     num::{NonZeroU32, NonZeroU64, NonZeroUsize},
 };
 
+#[cfg(test)]
+mod robinhood;
+
 #[derive(Deserialize)]
 struct Schema {
     id: String,
@@ -210,15 +213,23 @@ pub(super) fn resolve(
         .remove("indexer.evm")
         .map_or_else(|| Ok(serde_json::json!({})), |s| serde_json::from_str(&s))
         .map_err(|_| "invalid indexer.evm")?;
-    let eth = policies
-        .as_object_mut()
-        .ok_or("invalid indexer.evm")?
-        .entry("eip155:1")
-        .or_insert_with(|| serde_json::json!({}))
-        .as_object_mut()
-        .ok_or("invalid Ethereum policy")?;
-    eth.entry("monthlyCalls").or_insert(Value::from(700_000));
-    eth.entry("normalMs").or_insert(Value::from(12_000));
+    // A public Robinhood node may refuse logs of more than 100 blocks. One that
+    // takes more can be given a wider `maxRange`.
+    for (id, name, default) in [
+        ("eip155:1", "monthlyCalls", 700_000),
+        ("eip155:1", "normalMs", 12_000),
+        ("eip155:4663", "maxRange", 100),
+    ] {
+        policies
+            .as_object_mut()
+            .ok_or("invalid indexer.evm")?
+            .entry(id)
+            .or_insert_with(|| serde_json::json!({}))
+            .as_object_mut()
+            .ok_or("invalid indexer.evm policy")?
+            .entry(name)
+            .or_insert(Value::from(default));
+    }
     result.insert("indexer.evm".into(), policies);
     for line in include_str!("bounds.txt").lines() {
         let schema: Schema = serde_json::from_str(line).map_err(|_| "invalid settings registry")?;

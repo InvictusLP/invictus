@@ -27,6 +27,8 @@ pub enum Status<'a> {
     Standby,
     Started,
     Processed(&'a Step, &'a AuditResult),
+    /// The log range the nodes hold the live and the audit reads to.
+    Limited([Option<u64>; 2]),
     Crash(&'a Error, u32),
     Halted(&'a Error),
 }
@@ -126,6 +128,7 @@ impl Service<'_> {
         }
         tokio::pin!(stop);
         let mut supervisor = Supervisor::default();
+        let mut limits = [None; 2];
         let standby = Duration::from_millis(u64::from(self.runtime.lease_renew_ms));
         loop {
             let start = now();
@@ -190,6 +193,11 @@ impl Service<'_> {
                                 step=&mut cycle=>step,
                             }
                         };
+                        let now_limits = [io.live.limit(), io.audit.limit()];
+                        if now_limits != limits {
+                            limits = now_limits;
+                            report(Status::Limited(limits));
+                        }
                         let (step, audit) = match outcome {
                             Ok(pair) => pair,
                             Err(error) => break Err(error),

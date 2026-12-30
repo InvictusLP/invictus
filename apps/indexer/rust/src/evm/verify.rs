@@ -277,9 +277,21 @@ impl<E: Endpoint> Source<E> {
         }
         let block = canonical(at);
         let mut claims = Vec::with_capacity(batch.len());
-        for pools in batch.chunks(getters::per_request(limits).get()) {
+        let mut size = getters::per_request(limits);
+        size = self.group.map_or(size, |n| n.min(size));
+        while claims.len() < batch.len() {
+            let rest = &batch[claims.len()..];
+            let pools = &rest[..rest.len().min(size.get())];
             match self.fields(pools, &block) {
-                Ok(fields) => claims.extend(fields.iter().map(|f| claim(f, factories))),
+                Ok(fields) => {
+                    if size < getters::per_request(limits) {
+                        self.group = Some(size);
+                    }
+                    claims.extend(fields.iter().map(|f| claim(f, factories)));
+                }
+                Err(TooLarge) if pools.len() > 1 => {
+                    size = NonZeroUsize::new(pools.len().div_ceil(2)).unwrap_or(size);
+                }
                 Err(e) => {
                     // The node's failure. The rest would meet it too.
                     let reason = if e == TooLarge {
