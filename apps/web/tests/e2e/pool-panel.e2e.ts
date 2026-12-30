@@ -20,7 +20,7 @@ const sibling = detail.siblings[0];
 if (!sibling) throw new Error('Expected a sibling');
 const paths = [poolPath(detail.pool.identity), poolPath(sibling.identity)];
 
-async function openPool(page: Page, width: number, base = 'OFFROUTER') {
+async function simulate(page: Page, width: number, base = 'OFFROUTER') {
   await page.setViewportSize({ width, height: 800 });
   await page.clock.setFixedTime(BUILD_EPOCH * 1000);
   await page.route('**/v1/**', (route) => {
@@ -33,6 +33,10 @@ async function openPool(page: Page, width: number, base = 'OFFROUTER') {
     }
     return route.fulfill({ status, json: body });
   });
+}
+
+async function openPool(page: Page, width: number, base?: string) {
+  await simulate(page, width, base);
   await page.goto(poolRoute(detail.pool.identity));
   const header = page.locator('main header').filter({ has: page.getByRole('button', { name: /^Other pools/ }) });
   await expect(header).toBeVisible();
@@ -60,7 +64,10 @@ for (const width of [375, 768, 1024, 1280, 1440]) {
       });
       expect(fits, symbol).toBe(true);
     }
-    if (width >= 1024) {
+    if (width < 1024) {
+      await expect(page.getByRole('button', { name: 'Close this notice' }).first()).toBeVisible();
+      await expect(page.locator('[data-workstation-sections]')).toBeVisible();
+    } else {
       const footer = page.getByRole('region', { name: 'Pool', exact: true }).locator('footer');
       await expect(footer.getByRole('button')).toHaveCount(2);
       expect(await footer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -145,3 +152,31 @@ test('mixed-script names stay inspectable while reconnecting in a resized pane',
   await expect(trigger).toBeFocused();
   await expect(trigger).toBeInViewport({ ratio: 1 });
 });
+
+for (const { from, width } of [
+  { from: 'Discover', width: 375 },
+  { from: 'Discover', width: 1280 },
+  { from: 'the workstation', width: 1024 },
+  { from: 'the workstation', width: 1440 },
+]) {
+  test(`Create pool from ${from} at ${width}px returns focus to its opener`, async ({ page }) => {
+    await page.routeWebSocket('**/v1/live', (ws) => ws.send('{"type":"hello"}'));
+    if (from === 'Discover') {
+      await simulate(page, width);
+      await page.goto('/');
+    } else {
+      await openPool(page, width);
+    }
+    const opener = page.locator('main').getByRole('button', { name: 'Create pool', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Create pool' });
+    for (const way of ['Escape', 'Close', 'Escape']) {
+      await opener.focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeFocused();
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      else await dialog.getByRole('button', { name: 'Close' }).press('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+    }
+  });
+}

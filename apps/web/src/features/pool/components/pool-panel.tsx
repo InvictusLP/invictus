@@ -1,7 +1,7 @@
 'use client';
 
 import type { Measured, PoolDetail, PoolPathIdentity } from '@invictus/schemas';
-import { Check, ChevronDown, Copy, ExternalLink, Plus } from 'lucide-react';
+import { ArrowDownWideNarrow, Check, ChevronDown, Copy, ExternalLink, Plus, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 import type { LiveStatus } from '@/api';
@@ -57,25 +57,24 @@ function LiveBadge({ status, onReconnect }: { status: LiveStatus; onReconnect: (
         role="status"
         tabIndex={-1}
         tone={live ? 'pos' : offline ? 'neg' : 'caution'}
-        className={
-          offline
-            ? 'gap-1 bg-transparent px-0'
-            : '@max-[10rem]/card:gap-1 @max-[10rem]/card:bg-transparent @max-[10rem]/card:px-0'
-        }
+        className="gap-1 bg-transparent px-0"
       >
         {live ? 'Live' : offline ? 'Offline' : 'Connecting'}
       </StatusPill>
       {offline ? (
-        <button
-          type="button"
-          onClick={() => {
-            badge.current?.focus();
-            onReconnect();
-          }}
-          className="min-h-6 rounded-tag font-medium text-fg-soft text-meta underline decoration-fg-faint underline-offset-2 hover:text-white"
-        >
-          Reconnect
-        </button>
+        <Tooltip content="Reconnect">
+          <button
+            type="button"
+            aria-label="Reconnect"
+            onClick={() => {
+              badge.current?.focus();
+              onReconnect();
+            }}
+            className="inline-flex size-7 items-center justify-center rounded-control text-fg-soft transition-colors duration-150 ease-ui hover:bg-fill-4 hover:text-white"
+          >
+            <RotateCw aria-hidden className="size-3.5" />
+          </button>
+        </Tooltip>
       ) : null}
     </div>
   );
@@ -173,6 +172,7 @@ export function PoolPanel({ identity, detail, live, status, onReconnect, collaps
   // The other pools of the token open in place of the tabs, as wide as the card above them.
   const [others, setOthers] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const { siblings } = detail;
   const close = () => {
     setOthers(false);
     trigger.current?.focus();
@@ -186,7 +186,7 @@ export function PoolPanel({ identity, detail, live, status, onReconnect, collaps
       }}
       className="@container-size/pane flex min-h-0 flex-1 flex-col"
     >
-      <div className="scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [@container_pane_(height<32rem)]:block">
+      <div className="scroll-quiet relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [@container_pane_(height<32rem)]:block">
         <PoolHeader
           detail={detail}
           status={status}
@@ -197,7 +197,7 @@ export function PoolPanel({ identity, detail, live, status, onReconnect, collaps
         />
         <div className="flex min-h-11 shrink-0 items-center gap-2 border-line border-b px-3 @max-[15rem]/pane:px-2">
           {others ? (
-            <span className="min-w-0 flex-1 py-1 text-fg-soft text-meta">{siblingLabel(detail)}</span>
+            <SiblingOrder siblings={siblings} className="flex-1" />
           ) : (
             <TabsList
               aria-label="Pool"
@@ -219,7 +219,7 @@ export function PoolPanel({ identity, detail, live, status, onReconnect, collaps
         {others ? (
           <SiblingList detail={detail} />
         ) : (
-          <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+          <div className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto">
             <TabsContent value={tab}>
               <PoolSection identity={identity} detail={detail} live={live} status={status} section={tab} />
             </TabsContent>
@@ -249,16 +249,13 @@ export function PoolPanel({ identity, detail, live, status, onReconnect, collaps
 
 /**
  * The other pools of the base token on this chain, deepest first, in place of the tabs: each drawn as the card above
- * it, and as wide. Escape closes it, as the card's arrow does.
+ * it, which stays the one place of the pool open now, and as wide. Escape closes it, as the card's arrow does.
  */
 function SiblingList({ detail }: { detail: PoolDetail }) {
   const { pool, siblings } = detail;
   return (
     <section aria-label={`Pools of ${pool.base.symbol}`} className="flex min-h-0 flex-1 flex-col">
       <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 @max-[17rem]/pane:px-2">
-        <li>
-          <PoolCard pool={pool} current />
-        </li>
         {siblings.map((sibling) => (
           <li key={poolRoute(sibling.identity)}>
             <Link
@@ -274,10 +271,21 @@ function SiblingList({ detail }: { detail: PoolDetail }) {
   );
 }
 
-function siblingLabel({ pool, siblings }: PoolDetail) {
-  const chain = chainOf(pool.identity.chain)?.name ?? pool.identity.chain;
-  if (!siblings.length) return `No other pools on ${chain}`;
-  return siblings.length === 1 ? `Pools on ${chain}` : `${chain} · Most liquid first`;
+/** What orders the other pools, as a sort mark over them, or that there are none. */
+function SiblingOrder({ siblings, className }: Pick<PoolDetail, 'siblings'> & { className?: string }) {
+  return (
+    <span className={cn('flex min-w-0 items-center gap-1.5 py-1 text-fg-soft text-meta', className)}>
+      {siblings.length ? (
+        <>
+          <ArrowDownWideNarrow aria-hidden className="size-3.5" />
+          <span aria-hidden>TVL</span>
+          <span className="sr-only">Most liquid first</span>
+        </>
+      ) : (
+        'No other pools'
+      )}
+    </span>
+  );
 }
 
 export function PoolHeader({
@@ -301,10 +309,7 @@ export function PoolHeader({
       {...(onExpand && { 'aria-expanded': expanded, onClick: onExpand })}
       className="group/pools inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-control bg-fill-2 px-1.5 font-medium text-fg-soft text-meta transition-colors duration-150 ease-ui hover:bg-fill-4 hover:text-white aria-expanded:bg-fill-4 aria-expanded:text-white @max-[10rem]/card:gap-0.5 @max-[10rem]/card:px-1"
     >
-      <span className="hidden @min-[14rem]/card:inline">
-        {siblings.length ? `${siblings.length} other ${siblings.length === 1 ? 'pool' : 'pools'}` : 'Pools'}
-      </span>
-      {siblings.length ? <span className="@min-[14rem]/card:hidden">+{siblings.length}</span> : null}
+      {siblings.length ? <span className="num">+{siblings.length}</span> : null}
       <ChevronDown
         aria-hidden
         className="size-3.5 group-aria-expanded/pools:rotate-180 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui"
@@ -312,8 +317,15 @@ export function PoolHeader({
     </button>
   );
   const card = (
-    <PoolCard pool={pool}>
-      <div className="flex flex-wrap items-center justify-between gap-1 @min-[31rem]/card:shrink-0 @min-[31rem]/card:gap-2">
+    <PoolCard pool={pool} compact={!onExpand}>
+      <div
+        className={cn(
+          'flex items-center gap-1',
+          onExpand
+            ? 'flex-wrap justify-between @min-[31rem]/card:shrink-0 @min-[31rem]/card:gap-2'
+            : 'ml-auto shrink-0 font-sans',
+        )}
+      >
         <LiveBadge status={status} onReconnect={onReconnect} />
         {onExpand ? toggle : <DropdownMenuTrigger asChild>{toggle}</DropdownMenuTrigger>}
       </div>
@@ -326,7 +338,9 @@ export function PoolHeader({
       <DropdownMenu>
         {card}
         <DropdownMenuContent align="end" collisionPadding={12} className="w-[calc(100vw-1.5rem)]">
-          <DropdownMenuLabel>{siblingLabel(detail)}</DropdownMenuLabel>
+          <DropdownMenuLabel>
+            <SiblingOrder siblings={siblings} />
+          </DropdownMenuLabel>
           <div className="flex flex-col gap-1">
             <PoolCard pool={pool} current />
             {siblings.map((sibling) => (
@@ -365,7 +379,18 @@ function OptionFigure({ label, value }: { label: string; value: string | null })
   );
 }
 
-function PoolCard({ pool, current, children }: { pool: PoolDetail['pool']; current?: boolean; children?: ReactNode }) {
+/** One pool as a card. `compact` puts its controls on the fee's line, so a phone keeps the height for the panels. */
+function PoolCard({
+  pool,
+  current,
+  compact = false,
+  children,
+}: {
+  pool: PoolDetail['pool'];
+  current?: boolean;
+  compact?: boolean;
+  children?: ReactNode;
+}) {
   const fee = shownValue(pool.feePercent);
   const change = shownValue(pool.priceChangePercent);
   return (
@@ -397,20 +422,21 @@ function PoolCard({ pool, current, children }: { pool: PoolDetail['pool']; curre
             }
             launchpad={pool.launchpad}
             hook={pool.hook?.address ?? null}
+            tags={compact ? children : undefined}
           />
         </div>
-        {children ?? (
-          <div className="flex flex-wrap items-center justify-between gap-1 text-fg-soft text-meta @min-[31rem]/card:flex-col @min-[31rem]/card:items-end">
-            {current ? (
-              <span className="inline-flex items-center gap-1 font-medium text-white">
-                <Check aria-hidden className="size-3.5" /> Current pool
-              </span>
-            ) : (
-              <span className="num">{shortAddress(pool.identity.poolKey.value)}</span>
-            )}
-            {change === null ? <span className="text-fg-dim">—</span> : <Change percent={change} />}
-          </div>
-        )}
+        {compact
+          ? null
+          : (children ?? (
+              <div className="flex flex-wrap items-center justify-between gap-1 text-fg-soft text-meta @min-[31rem]/card:flex-col @min-[31rem]/card:items-end">
+                {current ? (
+                  <Check aria-label="Current pool" className="size-3.5 text-white" />
+                ) : (
+                  <span className="num">{shortAddress(pool.identity.poolKey.value)}</span>
+                )}
+                {change === null ? <span className="text-fg-dim">—</span> : <Change percent={change} />}
+              </div>
+            ))}
       </div>
       <span className="grid grid-cols-2 justify-between gap-1 @min-[12rem]/card:grid-cols-[repeat(4,auto)] @min-[15rem]/card:grid-cols-4 @min-[15rem]/card:gap-2">
         <OptionFigure label="TVL" value={figure(pool.tvlUsd, formatUsd)} />
@@ -472,11 +498,12 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
   return (
     <div className="flex flex-col pb-3">
       <div className="flex flex-col gap-1 px-4 pt-4">
-        <span className="text-fg-dim text-meta">
-          Price, {pool.base.symbol} in {pool.quote.symbol}
-        </span>
-        <span className="num truncate font-semibold text-title text-white">
-          <MeasuredValue value={price} format={formatPrice} asOf={asOf} />
+        <span className="flex flex-wrap items-baseline gap-x-1.5">
+          <span className="sr-only">Price of {pool.base.symbol}</span>
+          <span className="num min-w-0 truncate font-semibold text-title text-white">
+            <MeasuredValue value={price} format={formatPrice} asOf={asOf} />
+          </span>
+          <bdi className="min-w-0 truncate text-fg-dim text-meta">{pool.quote.symbol}</bdi>
         </span>
         <span className="num flex items-center gap-2 text-meta">
           <MeasuredValue value={priceUsd} format={usdPrice} asOf={asOf} />
@@ -519,7 +546,7 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
           ) : null}
         </div>
       </StatGroup>
-      <StatGroup title="Contracts">
+      <StatGroup title="Contracts" quiet>
         {/* A v4 pool is an id inside the pool manager, not a contract: it has no page of its own in an explorer. */}
         <StatRow label={pool.identity.poolKey.kind === 'id' ? 'Pool ID' : 'Pool'}>
           <Address
@@ -560,8 +587,7 @@ function QuickLinks({ links, pair, chain }: { links: ReturnType<typeof quickLink
   const chip =
     'flex h-9 min-w-0 items-center gap-2 rounded-control bg-fill-1 px-2.5 text-fg-soft text-meta inset-ring inset-ring-line';
   return (
-    <section aria-label="Quick links" className="flex flex-col gap-2 px-4 pt-4">
-      <h3 className="font-medium text-fg-dim text-meta">Quick links</h3>
+    <section aria-label="Quick links" className="px-4 pt-4">
       <div className="grid grid-cols-2 gap-2">
         {links.map((link) =>
           link.href ? (
