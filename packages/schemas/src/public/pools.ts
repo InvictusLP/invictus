@@ -9,6 +9,11 @@ export const POOL_TABS = ['all'] as const;
 export const POOL_SORTS = ['tvl', 'volume', 'fees', 'apr', 'price', 'marketCap', 'fdv', 'age'] as const;
 export const POOL_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'] as const;
 export const POOL_PAGE_LIMIT = 100;
+export const minuteWindowSchema = /* @__PURE__ */ z.object({
+  startsAt: unixSeconds,
+  endsAt: unixSeconds,
+}).refine(({ startsAt, endsAt }) => startsAt % 60 === 0 && startsAt <= endsAt, 'invalid minute window')
+  .meta({ description: 'When present, this timeframe uses calendar minutes including the partial head minute. Both bounds are inclusive Unix seconds, not a rolling cutoff.' });
 export const POOL_PROTOCOLS = ['uniswap', 'pancake', 'aerodrome', 'ramses', 'meteora', 'raydium', 'metric'] as const;
 
 /**
@@ -50,6 +55,7 @@ export const poolSummaryObject = /* @__PURE__ */ z.object({
   tokenCreatedAt: measured(unixSeconds).meta({ description: 'When the base token was created, in Unix seconds; at or before the pool\'s creation.' }),
   /** The price of the base token in USD. */
   priceUsd: usd.meta({ description: 'The base token\'s price in US dollars.' }),
+  minuteWindow: minuteWindowSchema.optional(),
   priceChangePercent: percent.meta({ description: 'The change of the price over the timeframe, in percent.' }),
   /** Circulating supply at that price; FDV is total supply at it. Both read on chain (`sources.supply`). */
   marketCapUsd: usd.meta({ description: 'Circulating supply at the price, in US dollars; unavailable until the supply was reviewed.' }),

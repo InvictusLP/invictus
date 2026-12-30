@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     ReadError,
-    card::{amount, figure},
+    card::{amount, figure, minute_window},
     http::Policy,
     measurement::{Freshness, nonnegative_integer},
     path::{self, StoredPool},
@@ -31,7 +31,8 @@ const DAY: u64 = 86_400;
 const READ: &str = "
 SELECT timeframe, price_change_pct::text AS price_change_pct, volume_usd::text AS volume_usd, swaps, buys,
        net_flow_usd::text AS net_flow_usd, volatility_pct::text AS volatility_pct,
-       active_tvl_usd::text AS active_tvl_usd, traders_low, traders_high, extract(epoch FROM as_of)::bigint AS as_of
+       active_tvl_usd::text AS active_tvl_usd, traders_low, traders_high, floor(extract(epoch FROM as_of))::bigint AS as_of,
+       extract(epoch FROM (sources->>'starts_at')::timestamptz)::bigint AS window_start
 FROM market.pool_windows
 WHERE pool_id = $1::bigint AND timeframe = ANY($2::text[])";
 
@@ -48,6 +49,7 @@ struct Row {
     traders_low: Option<u64>,
     traders_high: Option<u64>,
     as_of: i64,
+    window_start: Option<i64>,
 }
 
 /// The statistics from the stored windows. A window longer than the pool's life is `unavailable`, never a partial
@@ -76,13 +78,15 @@ fn stats(rows: &[Row], created_at: Option<i64>, fresh: Freshness) -> Result<Valu
         let swaps = row
             .and_then(|row| row.swaps.zip(row.buys))
             .map(|(total, buys)| json!({"total": total, "buys": buys}));
-        windows.push(json!({
+        let mut figures = json!({
             "window": window,
             "priceChangePercent": text(|row| row.price_change_pct.as_deref(), "no price change stored")?,
             "swaps": figure(swaps, at, absent.unwrap_or("no swap count stored"), fresh)?,
             "volumeUsd": text(|row| row.volume_usd.as_deref(), "no volume stored")?,
             "netFlowUsd": text(|row| row.net_flow_usd.as_deref(), "no net flow stored")?,
-        }));
+        });
+        minute_window(&mut figures, row.and_then(|r| r.window_start), at)?;
+        windows.push(figures);
     }
     let day = by_frame.get("1d").copied().filter(|_| !too_young(DAY));
     let reason = if too_young(DAY) {

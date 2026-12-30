@@ -232,6 +232,8 @@ function runRust(test, url, port) {
       '--ignored',
       '--exact',
       test,
+      // The rollup prints the time and buffers of one refresh page.
+      ...(test === 'rollup' ? ['--nocapture'] : []),
     ],
     {
       stdio: 'inherit',
@@ -601,7 +603,34 @@ async function positions() {
     await db.drop();
   }
 }
+async function windows(test, pools = [1]) {
+  const db = await createTestDatabase(
+    container.url,
+    pools.map((n) => Buffer.alloc(20, n)),
+  );
+  try {
+    runRust(test, db.url);
+  } finally {
+    await db.close();
+  }
+}
+async function rollup() {
+  // One pool for the random history and one for the busy history.
+  const db = await createTestDatabase(
+    container.url,
+    [1, 2].map((n) => Buffer.alloc(20, n)),
+  );
+  try {
+    runRust('rollup', db.url);
+  } finally {
+    await db.close();
+  }
+}
 try {
+  await rollup();
+  for (const test of ['quiet', 'rebuild', 'fork', 'shorter', 'compressed', 'handover', 'closing_tvl'])
+    await windows(test);
+  await windows('observed', [1, 2, 3]);
   await discovery();
   const stream = await migrated(container.url);
   try {

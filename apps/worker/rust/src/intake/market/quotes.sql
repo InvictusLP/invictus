@@ -12,8 +12,6 @@ WITH pending AS MATERIALIZED (
     ORDER BY pool_id LIMIT $2)
    ORDER BY pool_id LIMIT $2
  ) p
-), marked AS (
- UPDATE market.pool_due q SET price_at=now() FROM page p WHERE p.pool_id=q.pool_id
 ), moved AS (
  UPDATE asset.usd_observations o SET after_pool=(SELECT CASE WHEN count(*)=$2 THEN max(pool_id) END FROM page)
  FROM pending p WHERE o.token_id=p.token_id AND o.observed_at=p.observed_at RETURNING 1
