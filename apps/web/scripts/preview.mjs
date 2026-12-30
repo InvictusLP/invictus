@@ -124,7 +124,7 @@ function forward(request, response, head) {
   upstream.on('error', () => {
     if (response.headersSent) return response.destroy();
     response.writeHead(502, { 'content-type': 'application/problem+json', 'cache-control': 'no-store' });
-    response.end('{"status":502,"title":"API unavailable"}');
+    response.end('{"type":"about:blank","title":"API unavailable","status":502,"code":"unavailable"}');
   });
   response.on('close', () => upstream.destroy());
   upstream.on('response', (reply) => {
