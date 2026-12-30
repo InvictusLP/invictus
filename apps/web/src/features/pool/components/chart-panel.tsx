@@ -48,7 +48,7 @@ export function ChartPanel({
   if (detail.liquidity === 'none')
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <EmptyState>This pool holds no liquidity, so it has no price to chart.</EmptyState>
+        <EmptyState>No liquidity, no price</EmptyState>
       </div>
     );
   return (
@@ -81,7 +81,7 @@ export function ChartPanel({
         </div>
       ) : state === 'empty' ? (
         <div className="absolute inset-0 flex">
-          <EmptyState>No trades in this pool at the {interval} interval yet.</EmptyState>
+          <EmptyState>No trades at {interval} yet</EmptyState>
         </div>
       ) : state === 'failed' ? (
         <div className="absolute inset-0 flex bg-panel">

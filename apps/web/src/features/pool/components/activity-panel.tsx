@@ -22,7 +22,7 @@ import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
 import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
-import { cn } from '@/lib/cn';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
@@ -37,10 +37,9 @@ const STATE_WORD = { 'in-range': 'In range', 'near-edge': 'Near edge', 'out-of-r
 const STATE_TONE = { 'in-range': 'pos', 'near-edge': 'caution', 'out-of-range': 'neg' } as const;
 
 /** The lists of this card: plain words in the quiet colour for the head, no capitals, rows that light faintly. */
-const TABLE = 'w-full table-fixed border-collapse';
-const TH = 'sticky top-0 z-10 h-9 border-line-soft border-b bg-panel px-4 text-left font-normal text-fg-dim text-meta';
-const TR = 'transition-colors duration-200 ease-ui hover:bg-fill-1';
-const TD = 'h-11 px-4';
+const TH = 'sticky top-0 z-10 h-9 border-line-soft border-b bg-panel px-3 text-left font-normal text-fg-dim text-meta';
+/** The lines of a value wrap where one would cut a figure: its change or rate, and its two token amounts. */
+const TD = 'px-3 pt-4 pb-3 align-top [&>div>div]:h-auto [&>div>div]:flex-wrap [&>div>div]:gap-y-0';
 
 const sameIdentity = (position: OpenPosition, identity: PoolPathIdentity) =>
   poolKeyOf(position.pool.identity) === poolKeyOf(identity);
@@ -50,6 +49,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
   const refresh = useRefreshHoldings();
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  useReturnFocus(review !== null || adding !== null);
   const send = useSendSpec();
   const onAction = (position: OpenPosition, kind: RowAction) => {
     // An add is quoted by the pool first, in its own dialog.
@@ -91,59 +91,61 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
           </Button>
         }
       >
-        No open position in this pool. One you add here shows up in this tab.
+        No open positions
       </EmptyState>
     );
   return (
     <>
-      {/* No shape and no age here: in a panel this narrow they pushed the status, the value and the
-          fees out of place. The Positions page and a phone's position still show them. */}
-      <table className={cn(TABLE, 'min-w-220')} aria-label="Your positions in this pool">
+      {/* Two lines to a position, so its actions and every figure fit the narrowest pane with no sideways scroll. No
+          shape and no age here: the Positions page and a phone's position show them. */}
+      <table className="w-full table-fixed border-collapse" aria-label="Your positions in this pool">
         <thead>
           <tr>
-            <th scope="col" className={cn(TH, 'w-36')}>
-              Status
-            </th>
-            <th scope="col" className={cn(TH, 'w-52')}>
+            <th scope="col" className={TH}>
               Range
             </th>
-            <th scope="col" className={cn(TH, 'w-40')}>
+            <th scope="col" className={TH}>
               Value
             </th>
-            <th scope="col" className={cn(TH, 'w-40')}>
-              Fees
-            </th>
-            <th scope="col" className={cn(TH, 'w-52 text-right')}>
-              <Button asChild variant="chip" size="sm">
-                <Link prefetch={false} href={routes.positions}>
-                  Manage
-                </Link>
-              </Button>
+            <th scope="col" className={TH}>
+              <span className="flex items-center justify-between gap-2">
+                Fees
+                <Button asChild variant="chip" size="sm">
+                  <Link prefetch={false} href={routes.positions}>
+                    Manage
+                  </Link>
+                </Button>
+              </span>
             </th>
           </tr>
         </thead>
-        <tbody>
-          {mine.map((position) => (
-            <tr key={position.id} className={TR}>
-              <td className={TD}>
-                {/* A full range is always in range, and says so as the others do. */}
-                <StatusPill tone={STATE_TONE[position.state]}>{STATE_WORD[position.state]}</StatusPill>
-              </td>
-              <td className={cn(TD, 'py-4')}>
-                <PositionRange position={position} />
-              </td>
-              <td className={cn(TD, 'py-4')}>
-                <PositionValue position={position} />
-              </td>
-              <td className={cn(TD, 'py-4')}>
-                <PositionFees position={position} />
-              </td>
-              <td className={TD}>
-                <PositionActions position={position} onAction={(kind) => onAction(position, kind)} />
+        {mine.map((position) => (
+          <tbody
+            key={position.id}
+            className="border-line-soft border-b transition-colors duration-200 ease-ui last:border-b-0 hover:bg-fill-1"
+          >
+            <tr>
+              <td colSpan={3} className="px-3 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  {/* A full range is always in range, and says so as the others do. */}
+                  <StatusPill tone={STATE_TONE[position.state]}>{STATE_WORD[position.state]}</StatusPill>
+                  <PositionActions position={position} onAction={(kind) => onAction(position, kind)} />
+                </div>
               </td>
             </tr>
-          ))}
-        </tbody>
+            <tr>
+              <td className={TD}>
+                <PositionRange position={position} />
+              </td>
+              <td className={TD}>
+                <PositionValue position={position} />
+              </td>
+              <td className={TD}>
+                <PositionFees position={position} />
+              </td>
+            </tr>
+          </tbody>
+        ))}
       </table>
       {review ? <ActionDialog spec={review} open onOpenChange={(open) => !open && setReview(null)} /> : null}
       {adding ? <AddLiquidityDialog position={adding} onClose={() => setAdding(null)} onDone={refresh} /> : null}
