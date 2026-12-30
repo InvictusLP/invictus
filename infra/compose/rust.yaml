@@ -130,7 +130,11 @@ services:
     ports: !reset []
   web:
     <<: *small
-    ports: !override ["127.0.0.1::3000"]
+    image: invictus-rust-web:local
+    build:
+      args: { NEXT_PUBLIC_MOCK_MODE: "false", NEXT_PUBLIC_API_ORIGIN: "" }
+    command: [node, scripts/preview.mjs, --rust-api]
+    ports: !override ["127.0.0.1:${INVICTUS_RUST_WEB_PORT:-3000}:3000"]
   api:
     <<: *small
     image: invictus-rust-api:local
@@ -150,7 +154,7 @@ services:
       INVICTUS_ENV: local
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
       REDIS_URL: redis://cache:6379
-      INVICTUS_PUBLIC_WEB_ORIGIN: http://localhost:3000
+      INVICTUS_PUBLIC_WEB_ORIGIN: http://127.0.0.1:${INVICTUS_RUST_WEB_PORT:-3000}
       INVICTUS_PUBLIC_DB_HOST: postgres
       INVICTUS_PUBLIC_DB_PORT: "5432"
       INVICTUS_PUBLIC_DB_DATABASE: invictus
@@ -216,7 +220,7 @@ services:
         exec invictus-console
     healthcheck: *ready
 
-  # A local stack has no RPC. Only an explicit start exercises the missing-endpoint refusal.
+  # Offline unless the caller adds a reader, as in robinhood.yaml.
   indexer:
     <<: *small
     profiles: !override [indexer]
@@ -230,7 +234,8 @@ services:
       INVICTUS_ENV: local
       CACHE_REDIS_URL: redis://cache:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
-    entrypoint: ["/bin/sh", "-ec", 'export DATABASE_URL="postgres://indexer:$$(cat /db/password)@postgres:5432/invictus?sslmode=verify-full&sslrootcert=/db/ca.pem"; exec invictus-indexer']
+    entrypoint: ["/bin/sh", "-ec", 'export DATABASE_URL="postgres://indexer:$$(cat /db/password)@postgres:5432/invictus?sslmode=verify-full&sslrootcert=/db/ca.pem"; exec "$$@"', "--"]
+    command: [invictus-indexer]
     healthcheck: *ready
   telegram:
     <<: *small
@@ -240,7 +245,7 @@ services:
     environment: !override
       INVICTUS_ENV: local
       API_INTERNAL_URL: http://api:8081
-      WEB_PUBLIC_ORIGIN: http://localhost:3000
+      WEB_PUBLIC_ORIGIN: http://127.0.0.1:${INVICTUS_RUST_WEB_PORT:-3000}
     entrypoint:
       - /bin/sh
       - -ec
