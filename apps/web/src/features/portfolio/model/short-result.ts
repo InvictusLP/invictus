@@ -7,8 +7,7 @@ export const shortResult = (text: string): string => {
   const match = /^([+-]?)[^\d+-]*(\d{1,3})(?:([.,])(\d{1,2}))?\s*(\D*)$/.exec(text);
   if (!match) return text;
   const [, sign = '', whole = '', point = '', part = '', unit = ''] = match;
-  // From ten up the decimals are left out, rounded: they do not fit, and the day has the full amount.
-  const number =
-    whole.length > 1 || !part ? String(Math.round(Number(`${whole}.${part || 0}`))) : `${whole}${point}${part}`;
+  // From ten up the decimals do not fit and are cut off, towards zero; the day has the full amount.
+  const number = whole.length > 1 ? whole : `${whole}${point}${part}`;
   return `${sign}${number}${unit}`;
 };
