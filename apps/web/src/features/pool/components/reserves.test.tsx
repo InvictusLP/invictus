@@ -141,6 +141,7 @@ describe('pool reserves', () => {
         vi.setSystemTime((BUILD_EPOCH + seconds) * 1000);
         const { text } = render(detail, null, status);
         expect(text.split(age)).toHaveLength(3);
+        expect(text).toMatch(/4\.39K\s+\d+[smh] ago/);
         expect(text).not.toContain('Stale ·');
       }
     },

@@ -501,7 +501,7 @@ for (const width of [375, 1280]) {
     if (width < 1024) await page.getByRole('tab', { name: 'Overview' }).click();
     await page.clock.fastForward(1_700_000);
     const row = page.getByRole('region', { name: 'Reserves' }).locator('summary').nth(1);
-    await expect(row).toContainText('28m ago');
+    await expect(row).toContainText('10K 28m ago');
     await expect(row).toContainText(/\$10\.0K.*2h ago/);
     expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });

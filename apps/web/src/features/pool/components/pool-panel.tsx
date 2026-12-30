@@ -195,7 +195,7 @@ function Reserve({ reserve, share, asOf }: { reserve: ReserveFigures; share: str
               asOf={asOf}
             />
             {age !== null && amount.status !== 'stale' ? (
-              <span className="ml-1.5 text-fg-dim text-meta">{age} ago</span>
+              <span className="text-fg-dim text-meta"> {age} ago</span>
             ) : null}
           </span>
           <span className="flex items-center gap-1 text-fg-dim text-meta">
