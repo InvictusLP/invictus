@@ -359,7 +359,11 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")
-            and (.plan.outputs.skip == "true" or .check.result == "success")' <<< "$RESULTS" > /dev/null
+            and (.plan.outputs.skip == "true" or (
+              .check.result == "success" and (
+                .rust.result == "success" or (.plan.outputs.rust == "false" and .plan.outputs.parity == "false")
+              )
+            ))' <<< "$RESULTS" > /dev/null
 
   # One image per app the plan names: built, scanned, and on a push to main, a tag or a manual run pushed to GHCR. The
   # digest it prints is what the deploy promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.

@@ -114,6 +114,9 @@ test('changes.sh selects Rust checks for each input in isolation', () => {
       'packages/providers/rust/Cargo.toml',
       'packages/providers/src/lib.rs',
       'packages/providers/rust/src/http.rs',
+      'crates/new/src/q.sql',
+      'sql/x.sql',
+      'queries/seed.SQL',
       'apps/api/src/public_v1/announcements.sql',
       'apps/worker/src/intake/cache/take.lua',
       'apps/worker/rust/src/intake/market/cards.sql',
@@ -197,6 +200,7 @@ test('changes.sh selects Rust checks for each input in isolation', () => {
       'packages/schemas/src/openapi.test.ts',
       'packages/protocols/src/uniswap/v3.test.ts',
       'packages/ui/src/button.tsx',
+      'sql/notes.sql.md',
       'infra/runbooks/deploy.md',
     ],
   };
@@ -213,6 +217,32 @@ test('changes.sh selects Rust checks for each input in isolation', () => {
     }
   }
   assert.deepEqual(failures, []);
+});
+
+test('ci requires a successful Rust job when the plan selects workspace or parity checks', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const gate = workflow.match(/jq -e '([^']+)' <<< "\$RESULTS"/)?.[1];
+  assert.ok(gate);
+  for (const [rust, parity, skip, result, expected] of [
+    ['true', 'false', 'false', 'skipped', 1],
+    ['false', 'true', 'false', 'skipped', 1],
+    ['true', 'false', 'false', 'success', 0],
+    ['false', 'true', 'false', 'success', 0],
+    ['true', 'true', 'false', 'success', 0],
+    ['true', 'false', 'false', 'failure', 1],
+    ['false', 'true', 'false', 'cancelled', 1],
+    ['false', 'false', 'false', 'skipped', 0],
+    ['true', 'true', 'true', 'skipped', 0],
+    [undefined, 'false', 'false', 'skipped', 1],
+  ]) {
+    const needs = {
+      plan: { result: 'success', outputs: { rust, parity, skip } },
+      check: { result: skip === 'true' ? 'skipped' : 'success' },
+      rust: { result },
+    };
+    const input = JSON.stringify(needs);
+    assert.equal(spawnSync('jq', ['-e', gate], { input }).status, expected, input);
+  }
 });
 
 test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolchain invalidation work', () => {

@@ -15,7 +15,7 @@ any() {
 }
 
 RUST_FILES='(^|/)(Cargo\.(toml|lock)|rust-toolchain(\.toml)?|deny\.toml|\.?(rustfmt|clippy)\.toml|\.cargo/config(\.toml)?)$|\.rs$|^tooling/scripts/check-rust(\.test)?\.mjs$'
-CRATES='^(apps|packages)/[^/]+/(rust/|.*\.(sql|lua)$)'
+CRATES='^(apps|packages)/[^/]+/(rust/|.*\.lua$)|\.[sS][qQ][lL]$'
 CONTRACTS='^packages/(protocols/(src/[^/]+/(abi|idl)/|tests/fixtures/)|schemas/(src/|scripts/|openapi\.json$))'
 STORE='^packages/(data/src/live/scripts/|db/(bootstrap/|src/|tests/(index\.ts$|fixtures/)))'
 FIXTURES='^apps/indexer/tests/(fixtures|sim)/|^packages/providers/tests/fixtures/jupiter-tokens-v2-search-solana\.json$'
