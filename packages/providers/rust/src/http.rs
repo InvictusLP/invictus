@@ -78,7 +78,7 @@ pub struct Request {
     pub url: String,
     pub content_types: Vec<String>,
     pub max_bytes: usize,
-    /// Bytes to keep of a 400 answer, whose body may give the reason.
+    /// Bytes to keep of a 400 answer, capped at 4096 and `max_bytes`.
     pub refusal_bytes: usize,
     pub timeout: Duration,
     pub max_redirects: u8,
@@ -306,10 +306,11 @@ impl Client {
                     out.body.extend_from_slice(&chunk);
                 }
             } else if status == 400 {
-                while out.body.len() < req.refusal_bytes
-                    && let Ok(Some(chunk)) = res.chunk().await
+                let limit = req.refusal_bytes.min(4096).min(req.max_bytes);
+                while out.body.len() < limit
+                    && let Some(chunk) = res.chunk().await.map_err(|_| Error::Network)?
                 {
-                    let room = req.refusal_bytes - out.body.len();
+                    let room = limit - out.body.len();
                     out.body.extend_from_slice(&chunk[..chunk.len().min(room)]);
                 }
             }

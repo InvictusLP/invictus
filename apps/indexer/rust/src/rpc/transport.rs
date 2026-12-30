@@ -49,15 +49,24 @@ fn checked(packet: &RequestPacket, bytes: &[u8]) -> TransportResult<ResponsePack
     }
     Ok(replies)
 }
-/// A refused request keeps its body, which may name the limit it met.
 fn answer(packet: &RequestPacket, status: u16, body: &[u8]) -> TransportResult<ResponsePacket> {
     if (200..300).contains(&status) {
         return checked(packet, body);
     }
-    Err(Kind::http_error(
-        status,
-        String::from_utf8_lossy(body).into_owned(),
-    ))
+    let reason = if status == 400
+        && let RequestPacket::Single(request) = packet
+        && let Ok(reply) = checked(packet, body)
+        && let Some(message) = reply.first_error_message()
+    {
+        match limit(request.method(), &message.trim().to_ascii_lowercase()) {
+            Some(Fault::Range) => "range",
+            Some(Fault::Refused) => "size",
+            _ => "",
+        }
+    } else {
+        ""
+    };
+    Err(Kind::http_error(status, reason.into()))
 }
 fn fault(method: &str, err: TransportError) -> Fault {
     match err {
@@ -65,17 +74,13 @@ fn fault(method: &str, err: TransportError) -> Fault {
             413 => Fault::Refused,
             401..=403 => Fault::Fatal,
             429 => Fault::Shed(60_000),
-            // Not every 400 is a limit. Without one the node failed the request.
-            400 => serde_json::from_str::<Value>(&e.body)
-                .ok()
-                .and_then(|v| {
-                    let message = v["error"]["message"].as_str()?.to_ascii_lowercase();
-                    limit(method, &message)
-                })
-                .unwrap_or(Fault::Provider),
+            400 if e.body == "range" => Fault::Range,
+            400 if e.body == "size" => Fault::Refused,
             _ => Fault::Provider,
         },
-        TransportError::ErrorResp(e) => classify(method, e.code, &e.message.to_ascii_lowercase()),
+        TransportError::ErrorResp(e) => {
+            classify(method, e.code, &e.message.trim().to_ascii_lowercase())
+        }
         _ => Fault::Provider,
     }
 }
@@ -146,7 +151,11 @@ impl Rpc {
                 let mut req = Request::get(&url, &["application/json", "application/json-rpc"]);
                 req.timeout = Duration::from_millis(policy.request_ms);
                 req.max_bytes = 64 << 20;
-                req.refusal_bytes = 4096;
+                if let RequestPacket::Single(r) = &packet
+                    && matches!(r.method(), "eth_getLogs" | "eth_call")
+                {
+                    req.refusal_bytes = 4096;
+                }
                 req.max_redirects = 0;
                 req.headers
                     .push(("content-type".into(), "application/json".into()));

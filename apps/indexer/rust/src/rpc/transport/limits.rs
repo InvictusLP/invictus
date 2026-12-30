@@ -29,6 +29,7 @@ struct Node {
     /// Blocks one request may name.
     range: u64,
     refusal: (u16, i64, &'static str),
+    fail_from: Option<u64>,
     /// Gas one call really gets, whatever it asks for.
     gas: u64,
     asked: Vec<u64>,
@@ -50,6 +51,7 @@ impl Node {
             logs: serde_json::from_str(logs).unwrap(),
             range: 101,
             refusal: (400, 35, RANGE),
+            fail_from: None,
             gas: u64::MAX,
             asked: vec![],
             calls: vec![],
@@ -86,6 +88,9 @@ impl Node {
                 self.asked.push(to - from + 1);
                 if to - from >= self.range {
                     return Err(json!({"code":self.refusal.1,"message":self.refusal.2}));
+                }
+                if self.fail_from == Some(from) {
+                    return Err(json!({"code":-32602,"message":"invalid block range params"}));
                 }
                 let inside = |l: &&Value| (from..=to).contains(&height(&l["blockNumber"]));
                 Ok(self.logs.iter().filter(inside).cloned().collect())
@@ -213,6 +218,21 @@ async fn only_a_named_limit_narrows_a_range() {
             Failure::Unavailable,
             1,
         ),
+        (
+            (400, 35, "invalid block range: limit must be positive"),
+            Failure::Unavailable,
+            1,
+        ),
+        (
+            (400, 35, "too many requests for blocks"),
+            Failure::Unavailable,
+            1,
+        ),
+        (
+            (200, -32005, "request quota exceeded for blocks"),
+            Failure::Unavailable,
+            1,
+        ),
         ((400, 35, ""), Failure::Unavailable, 1),
         ((500, 35, RANGE), Failure::Unavailable, 1),
     ];
@@ -232,6 +252,34 @@ async fn only_a_named_limit_narrows_a_range() {
             assert_eq!(source.limit(), None);
         })
         .await;
+    }
+}
+
+#[test]
+fn a_refusal_keeps_only_a_fixed_reason_for_the_matching_request() {
+    for (method, id, message, reason) in [
+        ("eth_getLogs", 1, RANGE, "range"),
+        ("eth_getLogs", 2, RANGE, ""),
+        (
+            "eth_getLogs",
+            1,
+            "invalid range: limit must be positive",
+            "",
+        ),
+        ("eth_call", 1, RANGE, ""),
+        ("eth_call", 1, "gas required exceeds allowance", "size"),
+    ] {
+        let request = alloy_json_rpc::Request::new(method, 1_u64.into(), json!([]));
+        let packet = RequestPacket::Single(request.serialize().unwrap());
+        let body =
+            json!({"jsonrpc":"2.0","id":id,"error":{"code":35,"message":message,"data":"private"}})
+                .to_string();
+        let Err(TransportError::Transport(Kind::HttpError(error))) =
+            answer(&packet, 400, body.as_bytes())
+        else {
+            panic!("expected HTTP refusal")
+        };
+        assert_eq!((error.status, error.body.as_str()), (400, reason));
     }
 }
 
@@ -277,9 +325,7 @@ async fn stored(db: &sqlx::PgPool) -> (i64, i64, i64) {
     .unwrap()
 }
 
-#[tokio::test]
-#[ignore = "run via tests/pools.mjs in an isolated Testcontainer"]
-async fn refusal_halts_before_the_cursor_and_a_restart_recovers() {
+async fn database() -> (sqlx::PgPool, Settings) {
     let config = std::env::var("INDEXER_TEST_CONTAINER")
         .unwrap()
         .parse::<sqlx::postgres::PgConnectOptions>()
@@ -292,7 +338,65 @@ async fn refusal_halts_before_the_cursor_and_a_restart_recovers() {
         .fetch_one(&db)
         .await
         .unwrap();
-    let settings = settings(chain);
+    (db, settings(chain))
+}
+
+#[tokio::test]
+#[ignore = "run via tests/pools.mjs in an isolated Testcontainer"]
+async fn refusal_in_the_second_half_replays_both_halves() {
+    let (db, settings) = database().await;
+    let node = Node::new();
+    let mut live = source(&node, 100);
+    let handle = Handle::current();
+    engine(move || {
+        handle.block_on(async {
+            let mut work = db.acquire().await.unwrap();
+            let lease = Lease { scope: "robinhood", holder: "split" };
+            let mut runner = Runner::start(&mut work, &mut live, &lease, &settings, || 1)
+                .await.unwrap().unwrap();
+            let checkpoint = || {
+                sqlx::query_as::<_, (i64, Vec<u8>, i64)>(
+                    "SELECT cursor_block,cursor_hash::bytea,revision FROM network.checkpoints WHERE dataset='swaps'",
+                ).fetch_one(&db)
+            };
+            let before = checkpoint().await.unwrap();
+            let expected = {
+                let mut node = node.lock().unwrap();
+                node.head = START + 100;
+                node.range = 50;
+                node.refusal = (400, 35, "ranges over 50 blocks are not supported on free plan");
+                node.fail_from = Some(FIRST + 50);
+                node.logs.iter().map(|log| {
+                    (height(&log["blockNumber"]) as i64, height(&log["logIndex"]) as i32)
+                }).collect::<Vec<_>>()
+            };
+            assert_eq!(expected.iter().filter(|(n, _)| *n <= (START + 50) as i64).count(), 5);
+            assert_eq!(expected.len(), 8);
+            let failed = runner.step(&mut work, &mut live, &settings, || 1).await;
+            assert!(matches!(failed, Err(crate::store::Error::Invalid("range unavailable"))));
+            assert_eq!(node.lock().unwrap().asked, [100, 50, 50]);
+            assert_eq!(checkpoint().await.unwrap(), before);
+            assert_eq!(stored(&db).await, (START as i64, 0, 0));
+
+            node.lock().unwrap().fail_from = None;
+            live.reset();
+            let step = runner.step(&mut work, &mut live, &settings, || 1).await.unwrap();
+            assert!(matches!(step, Step::Committed { .. }));
+            assert_eq!(node.lock().unwrap().asked, [100, 50, 50, 100, 50, 50]);
+            assert_eq!(stored(&db).await, ((START + 100) as i64, 8, 1));
+            let keys = sqlx::query_as::<_, (i64, i32)>(
+                "SELECT block_number,event_index FROM market.swaps ORDER BY block_number,event_index",
+            ).fetch_all(&db).await.unwrap();
+            assert_eq!(keys, expected);
+        });
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "run via tests/pools.mjs in an isolated Testcontainer"]
+async fn refusal_halts_before_the_cursor_and_a_restart_recovers() {
+    let (db, settings) = database().await;
     let lease = || Lease {
         scope: "robinhood",
         holder: "limits",

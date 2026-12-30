@@ -147,33 +147,45 @@ fn envelope(
     }
     body.get_mut("result").map(Value::take).ok_or(Provider)
 }
-/// A limit the node names in a lower-case message, whatever its status or code.
 fn limit(method: &str, message: &str) -> Option<Fault> {
     let mentions = |words: &[&str]| words.iter().any(|s| message.contains(s));
-    let bounded = || {
-        mentions(&[
-            "exceed", "over ", "limit", "max", "up to", "too ", "larger", "greater",
+    if method == "eth_getLogs" {
+        let over = message
+            .strip_prefix("ranges over ")
+            .and_then(|s| s.split_once(" blocks are not supported"))
+            .is_some_and(|(n, _)| n.parse::<u64>().is_ok());
+        if over
+            || mentions(&[
+                "exceed maximum block range",
+                "block range exceeds maximum",
+                "block range limit exceeded",
+                "block range too wide",
+                "block range is too wide",
+            ])
+        {
+            return Some(Fault::Range);
+        }
+        if mentions(&[
+            "too many results",
+            "query returned more than",
+            "max results exceeded",
+            "response size limit exceeded",
+        ]) {
+            return Some(Fault::Refused);
+        }
+    }
+    if method == "eth_call"
+        && mentions(&[
+            "gas required exceeds",
+            "exceeds block gas limit",
+            "gas limit exceeds",
+            "gas cap exceeded",
+            "gas exceeds the configured cap",
         ])
-    };
-    if mentions(&[
-        "too many results",
-        "query returned more than",
-        "max results",
-        "response size",
-    ]) {
+    {
         return Some(Fault::Refused);
     }
-    match method {
-        "eth_getLogs" if mentions(&["range", "blocks"]) && bounded() => {
-            Some(if mentions(&["timeout", "timed out"]) {
-                Fault::Refused
-            } else {
-                Fault::Range
-            })
-        }
-        "eth_call" if mentions(&["gas"]) && bounded() => Some(Fault::Refused),
-        _ => None,
-    }
+    None
 }
 fn classify(method: &str, code: i64, message: &str) -> Fault {
     use Fault::*;
@@ -181,11 +193,17 @@ fn classify(method: &str, code: i64, message: &str) -> Fault {
         return fault;
     }
     let mentions = |words: &[&str]| words.iter().any(|s| message.contains(s));
-    if method == "eth_getLogs" && matches!(code, 3 | -32600 | -32602 | -32700) {
-        // The request is wrong for this node, and a narrower one would be too.
-        Provider
-    } else if matches!(code, 3 | -32600 | -32602 | -32700 | -32005)
-        || mentions(&["revert", "out of gas", "gas required exceeds"])
+    if method != "eth_getLogs"
+        && (matches!(code, 3 | -32600 | -32602 | -32700 | -32005)
+            || mentions(&[
+                "revert",
+                "out of gas",
+                "gas required exceeds",
+                "too many results",
+                "query returned more than",
+                "response size",
+                "block range",
+            ]))
     {
         Refused
     } else if mentions(&[

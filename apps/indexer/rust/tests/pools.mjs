@@ -40,6 +40,7 @@ try {
     'unanswered_and_node_failure',
     'unanswered_asked_again',
     'many_unanswered',
+    'refusal_in_the_second_half_replays_both_halves',
     'refusal_halts_before_the_cursor_and_a_restart_recovers',
   ]) {
     const db = await createTestDatabase(container.url);

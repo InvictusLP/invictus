@@ -9,6 +9,9 @@ use std::{
     num::{NonZeroU32, NonZeroU64, NonZeroUsize},
 };
 
+#[cfg(test)]
+mod robinhood;
+
 #[derive(Deserialize)]
 struct Schema {
     id: String,
@@ -294,17 +297,6 @@ fn partial_ethereum_settings_preserve_cadence_and_validate_free_node_limits() {
     );
     assert!(resolve_one(r#"{"eip155:1":{"batchSize":4}}"#).is_err());
     assert!(resolve_one(r#"{"eip155:1":{"requestMs":2001}}"#).is_err());
-}
-#[test]
-fn robinhood_starts_at_the_range_its_public_nodes_take() {
-    let range = |rows: &[(&str, &str)]| {
-        let rows = rows.iter().map(|(k, v)| ((*k).into(), (*v).into()));
-        let snapshot = resolve(rows.collect(), &mut BTreeSet::new()).unwrap();
-        snapshot.settings.cadence("eip155:4663").max_range
-    };
-    assert_eq!(range(&[]).unwrap().get(), 100);
-    let wider = r#"{"eip155:4663":{"maxRange":200}}"#;
-    assert_eq!(range(&[("indexer.evm", wider)]).unwrap().get(), 200);
 }
 #[test]
 fn six_chain_budget_includes_headers_logs_audit_and_retries() {
