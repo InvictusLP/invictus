@@ -30,6 +30,7 @@ pub struct Runner {
     loaded: Loaded,
     confirmed: Arc<AtomicU64>,
     marker: i64,
+    pending: check::Pending,
     next_retry: u64,
     prefer_recheck: bool,
     held: Vec<(Range, u64)>,
@@ -223,6 +224,7 @@ impl Runner {
             loaded,
             confirmed: Arc::new(AtomicU64::new(confirmed)),
             marker: held.unwrap_or(-1),
+            pending: check::pending(db, chain).await?,
             next_retry: 0,
             prefer_recheck: false,
             held: vec![],
@@ -365,7 +367,7 @@ impl Runner {
             }
             Read::Ready { tip, logs } => {
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
-                let plan = match self.prepare(source, logs, tip, &now) {
+                let plan = match self.prepare(source, logs, tip, &now, BTreeMap::new()) {
                     Ok(plan) => plan,
                     Err(e) => {
                         // A cached header may be the reason, so read the range again.
@@ -427,13 +429,19 @@ impl Runner {
         logs: Vec<crate::evm::Log>,
         tip: Block,
         now: impl Fn() -> u64,
+        mut found: BTreeMap<Address, crate::evm::Identity>,
     ) -> Result<Plan> {
         let pairs = ramses_pairs(&self.loaded.sources, &logs);
         let curves = source
             .stable(&pairs, self.verification)
             .map_err(|_| "curve read failed")?;
-        let mut decoded = decode(self.loaded.sources.clone(), logs, &curves)?;
-        let mut found = BTreeMap::new();
+        let mut sources = self.loaded.sources.clone();
+        for log in &logs {
+            if let Some(identity) = found.get(&log.emitter) {
+                sources.insert(log.emitter, format!("{}/pool", identity.pair));
+            }
+        }
+        let mut decoded = decode(sources, logs, &curves)?;
         let mut skipped = store::Skipped::new();
         if !decoded.unknown.is_empty() {
             let asked = decoded.unknown.iter().map(|l| l.emitter).collect();
@@ -448,7 +456,7 @@ impl Runner {
                 );
                 return Err(reason.into());
             }
-            found = resolution.found;
+            found.extend(resolution.found);
             let verified = decode(decoded.sources, decoded.unknown, &curves)?;
             decoded.sources = verified.sources;
             decoded.events.extend(verified.events);

@@ -13,6 +13,8 @@ struct Fake {
     tip: Block,
     answers: bool,
     offline: bool,
+    page: Option<Vec<Value>>,
+    pending: bool,
 }
 impl Endpoint for Fake {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value, Failure> {
@@ -43,8 +45,8 @@ impl Endpoint for Fake {
                         factory.into_word().0,
                         Address::repeat_byte(1).into_word().0,
                         Address::repeat_byte(2).into_word().0,
-                        [0; 32],
-                        [0; 32],
+                        alloy_primitives::U256::from(3000).to_be_bytes(),
+                        alloy_primitives::U256::from(60).to_be_bytes(),
                         [0; 32],
                     ];
                     let answer = words.map(|w| [answered, w].concat()).concat();
@@ -70,11 +72,13 @@ impl Endpoint for Fake {
                     json!({"number":block,"hash":hash,"parentHash":hex::encode_prefixed([0u8;32]),"timestamp":format!("{:#x}",self.log["blockTimestamp"].as_u64().unwrap()),"logsBloom":hex::encode_prefixed([255u8;256])}),
                 )
             }
+            "eth_getLogs" if self.page.is_some() => Ok(json!(self.page)),
             "eth_getLogs" => Ok(if self.answers {
                 json!([self.log])
             } else {
                 json!([])
             }),
+            "eth_getTransactionReceipt" if self.pending => Ok(Value::Null),
             "eth_getTransactionReceipt" => Ok(
                 json!({"blockHash":if self.answers{self.log["blockHash"].clone()}else{json!(hex::encode_prefixed([1u8;32]))}}),
             ),
@@ -106,6 +110,8 @@ pub async fn replay(
                 tip,
                 answers,
                 offline,
+                page: None,
+                pending: false,
             }],
             [topic].into(),
             1,
@@ -301,4 +307,150 @@ pub async fn replay(
             .unwrap()
     );
     outer.rollback().await.unwrap();
+    for (warm, total) in [(31, 32), (101, 104)] {
+        let mut trial = db.begin().await.unwrap();
+        sqlx::query("INSERT INTO network.checkpoints(chain_no,dataset,cursor_block) VALUES(7,'audit_held',$1)")
+            .bind(height as i64).execute(&mut *trial).await.unwrap();
+        let mut page = vec![log.clone()];
+        for i in 1..total {
+            let mut item = log.clone();
+            item["logIndex"] = json!(format!("{:#x}", i + 4));
+            page.push(item);
+        }
+        if total == 104 {
+            page.last_mut().unwrap()["address"] = json!(hex::encode_prefixed([77u8; 20]));
+        }
+        let node = |n: usize, pending| {
+            Source::new(
+                vec![Fake {
+                    log: page[n - 1].clone(),
+                    tip,
+                    answers: true,
+                    offline: false,
+                    page: Some(page[..n].to_vec()),
+                    pending,
+                }],
+                [hex::decode_to_array(log["topics"][0].as_str().unwrap()).unwrap()].into(),
+                1,
+                1.try_into().unwrap(),
+            )
+            .unwrap()
+        };
+        let mut live = node(warm, false);
+        let mut r = Runner::start(&mut trial, &mut live, &service.lease, &settings, || 0)
+            .await
+            .unwrap()
+            .unwrap();
+        let enqueue = |r: &mut Runner| {
+            r.queue = Queue::new(settings.capacity);
+            r.queue.push(Range {
+                from: height,
+                to: height,
+                mode: "range".into(),
+            });
+        };
+        enqueue(&mut r);
+        r.audit_step(&mut trial, &mut live, &mut node(warm, false), &policy, || 1)
+            .await
+            .unwrap();
+        assert_eq!(count().fetch_one(&mut *trial).await.unwrap(), warm as i64);
+        enqueue(&mut r);
+        let mut live = node(total, false);
+        let audit = r
+            .audit_step(
+                &mut trial,
+                &mut live,
+                &mut node(total, total == 32),
+                &policy,
+                || 2,
+            )
+            .await
+            .unwrap();
+        let marker = || {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT cursor_block FROM network.checkpoints WHERE chain_no=7 AND dataset='audit_held' AND scope=''",
+            )
+        };
+        let held = marker().fetch_one(&mut *trial).await.unwrap();
+        let stored = count().fetch_one(&mut *trial).await.unwrap();
+        if total == 104 {
+            assert!(matches!(
+                audit,
+                AuditResult::Compared {
+                    repaired: 3,
+                    unsettled: 0,
+                    ..
+                }
+            ));
+            assert_eq!((held, stored), (-1, 104));
+            let paired: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM market.swaps s JOIN market.pools p USING(chain_no,pool_id)
+                 WHERE s.block_number=$1 AND p.pool_ref=$2",
+            )
+            .bind(height as i64)
+            .bind([77u8; 20].as_slice())
+            .fetch_one(&mut *trial)
+            .await
+            .unwrap();
+            assert_eq!(paired, 1);
+        } else {
+            assert!(matches!(
+                audit,
+                AuditResult::Compared {
+                    repaired: 0,
+                    unsettled: 1,
+                    ..
+                }
+            ));
+            assert_eq!((held, stored), (height as i64, 31));
+            assert!(matches!(
+                r.audit_step(
+                    &mut trial,
+                    &mut live,
+                    &mut node(total, false),
+                    &policy,
+                    || 3
+                )
+                .await
+                .unwrap(),
+                AuditResult::Idle
+            ));
+            service.lease.release(&mut trial).await.unwrap();
+            let mut r = Runner::start(&mut trial, &mut live, &service.lease, &settings, || 4)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(r.queue.oldest(), Some(height));
+            enqueue(&mut r);
+            assert!(matches!(
+                r.audit_step(&mut trial, &mut live, &mut node(warm, false), &policy, || 5)
+                    .await
+                    .unwrap(),
+                AuditResult::Retry(_)
+            ));
+            assert_eq!(
+                marker().fetch_one(&mut *trial).await.unwrap(),
+                height as i64
+            );
+            r.audit_step(
+                &mut trial,
+                &mut live,
+                &mut node(total, false),
+                &policy,
+                || 10,
+            )
+            .await
+            .unwrap();
+            assert_eq!(count().fetch_one(&mut *trial).await.unwrap(), 32);
+            assert_eq!(marker().fetch_one(&mut *trial).await.unwrap(), -1);
+        }
+        let items: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM network.checkpoints WHERE chain_no=7 AND dataset='audit_item'",
+        )
+        .fetch_one(&mut *trial)
+        .await
+        .unwrap();
+        assert_eq!(items, 0);
+        trial.rollback().await.unwrap();
+    }
 }
