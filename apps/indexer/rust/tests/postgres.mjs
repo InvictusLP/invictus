@@ -13,6 +13,7 @@ import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { RedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
+import pg from 'pg';
 import config from '../../config.ts';
 import { createDepthRefresh } from '../../src/chains/solana/depth.ts';
 import { solanaRegistrySeed } from '../../src/chains/solana/program-seed.ts';
@@ -216,7 +217,7 @@ async function compare(a, b) {
   }
   if (differences) throw new Error(`${differences} field differences`);
 }
-function runRust(test, url, port) {
+function runRust(test, url, port, env = {}) {
   execFileSync(
     'cargo',
     [
@@ -242,6 +243,7 @@ function runRust(test, url, port) {
         CARGO_BUILD_JOBS: '2',
         INDEXER_TEST_CONTAINER: url,
         INDEXER_REDIS_CONTAINER_PORT: String(port),
+        ...env,
       },
     },
   );
@@ -614,6 +616,58 @@ async function windows(test, pools = [1]) {
     await db.close();
   }
 }
+const RUNBOOKS = new URL('../../../../infra/runbooks/', import.meta.url);
+/** One of the handover runbook's scripts, on a session of its own as the indexer role. */
+async function runbook(url, name) {
+  const client = new pg.Client({ connectionString: url, options: `-c role=indexer -c handover.chain=${CHAIN_NO}` });
+  await client.connect();
+  try {
+    const { rows } = await client.query(readFileSync(new URL(name, RUNBOOKS), 'utf8'));
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+/** Rust, then TypeScript, then Rust again on one database. Each case leaves the newest minute as Rust did not store it. */
+async function handback(name, { undo, at, next }) {
+  const t = 1_800_000_030;
+  const db = await createTestDatabase(container.url, [Buffer.alloc(20, 1)]);
+  const rust = (step) => runRust('handback', db.url, undefined, { HANDBACK: step });
+  const frames = async () => {
+    const rows = await runbook(db.url, 'indexer-handover-check.sql');
+    return Object.fromEntries(rows.map((row) => [row.status, row.frames]));
+  };
+  const expected = (found, want, when) => {
+    if (!isDeepStrictEqual(found, want)) throw new Error(`${name} ${when}: ${JSON.stringify(found)}`);
+  };
+  try {
+    rust('first');
+    expected(await frames(), { match: 6 }, 'after the first Rust run');
+    const base = {
+      db: db.indexer,
+      chainNo: CHAIN_NO,
+      directory: new Map([[POOLS[0], { poolId: '1', decimals0: 18, decimals1: 6 }]]),
+    };
+    let { revision } = await takeCheckpoint(db.indexer, { chainNo: CHAIN_NO, dataset: 'swaps', scope: '' });
+    if (undo) {
+      await rollback({ ...base, expect: revision, to: { block: BigInt(t / 2 - 1), hash: Buffer.alloc(32, 8) } });
+      revision += 1n;
+    }
+    const swap = swapAt(POOLS[0], t + at, 60, 1n << 96n, 90000n);
+    const tip = { block: BigInt(swap.event.block), hash: Buffer.from(swap.event.blockHash.slice(2), 'hex') };
+    await flush({ ...base, expect: revision, tip, forkBound: 64, output: outputOf([swap]) });
+    rust(next ? 'next' : 'refresh');
+    const wrong = await frames();
+    if (!(wrong.differs > 0)) throw new Error(`${name} needs no repair: ${JSON.stringify(wrong)}`);
+    await runbook(db.url, 'indexer-handover-repair.sql');
+    expected(await frames(), { pending: 6 }, 'before the rebuild');
+    rust('repaired');
+    expected(await frames(), { match: 6 }, 'after the rebuild');
+    console.log('Handover repaired', name, wrong);
+  } finally {
+    await db.close();
+  }
+}
 async function rollup() {
   // One pool for the random history and one for the busy history.
   const db = await createTestDatabase(
@@ -631,6 +685,9 @@ try {
   for (const test of ['quiet', 'rebuild', 'fork', 'shorter', 'compressed', 'handover', 'closing_tvl'])
     await windows(test);
   await windows('observed', [1, 2, 3]);
+  await handback('a second swap at the last counted instant', { undo: false, at: 0, next: false });
+  await handback('a last block replaced by another of the same instant', { undo: true, at: 0, next: true });
+  await handback('a last block replaced by one in the next minute', { undo: true, at: 60, next: true });
   await discovery();
   const stream = await migrated(container.url);
   try {

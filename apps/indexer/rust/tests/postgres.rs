@@ -1777,3 +1777,31 @@ async fn closing_tvl() {
         None
     );
 }
+
+/// One Rust run of the handover runbook. The script runs the TypeScript writer between two of them.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn handback() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    let t = 1_800_000_030;
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    let step = std::env::var("HANDBACK").unwrap();
+    let events = match step.as_str() {
+        "first" => {
+            execute(&mut owner, PRICED).await;
+            vec![swap(t - 180_000, 1), swap(t - 120, 2), swap(t, 3)]
+        }
+        "next" => vec![swap(t + 120, 9)],
+        _ => vec![],
+    };
+    if !events.is_empty() {
+        write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
+    }
+    windows::refresh(&mut db, 7).await.unwrap();
+    if step == "repaired" {
+        assert_eq!(oracle(&mut db, 1).await, (0, 6));
+    }
+}

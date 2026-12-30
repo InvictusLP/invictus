@@ -24,6 +24,9 @@ them. Run it again to return to the newer ones. Only the four digest lines of `.
 
 A rollback does not undo a migration. A release whose migration is not backward compatible is rolled forward.
 
+Before the Rust indexer writes to a chain again after the TypeScript indexer did, follow
+`infra/runbooks/indexer-handover.md`.
+
 ## Check the script itself
 
 `pnpm run check:deploy` runs its tests (a refused digest changes nothing, a dry run writes nothing, a rollback restores
