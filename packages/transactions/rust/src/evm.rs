@@ -416,6 +416,13 @@ pub enum Operation<'a> {
     Positions { minimums: &'a [[U256; 2]] },
 }
 
+/// What the caller reads of a position at the latest block, from its manager.
+#[derive(Clone)]
+pub struct Position {
+    pub owner: String,
+    pub tokens: [String; 2],
+}
+
 #[derive(Debug, PartialEq)]
 pub enum ReviewError {
     Changed,
@@ -428,6 +435,7 @@ pub enum ReviewError {
     Simulation(V),
     MissingNftOutflows,
     UnconfirmedNft(V),
+    ForeignPosition(V),
     BoundCount,
     MissingBalances,
     InvalidSlippage,
@@ -435,6 +443,7 @@ pub enum ReviewError {
     ZeroMinimum(usize),
     ZeroConfirmedMinimum(usize),
     UnlimitedInput(usize),
+    PriceLimit(usize),
     LooseMinimum(usize),
     LooseMaximum(usize),
     LoosePositionMinimum { step: usize, side: usize },
@@ -484,6 +493,10 @@ fn protect(operation: &Operation<'_>, steps: &[V], balances: &[V]) -> Review<()>
                         return Err(LooseMinimum(i));
                     }
                 } else {
+                    // The router enforces the exact output only without a price limit.
+                    if step["sqrtPriceLimitX96"] != "0" {
+                        return Err(PriceLimit(i));
+                    }
                     if step["bound"] == U256::MAX.to_string() {
                         return Err(UnlimitedInput(i));
                     }
@@ -569,7 +582,7 @@ pub fn verify_confirmed(
     window: Window,
     confirmed: &V,
     request: &V,
-    pool_tokens: impl Fn(&str, &str, &str) -> Option<[String; 2]>,
+    position: impl Fn(&str, &str, &str) -> Option<Position>,
     simulate: impl FnOnce(V) -> Result<V>,
 ) -> Review<V> {
     if confirmed != request {
@@ -608,7 +621,14 @@ pub fn verify_confirmed(
                 text(&l["name"])?,
                 "increaseLiquidity" | "decreaseLiquidity" | "collect"
             ) {
-                pool_tokens(chain, to, text(&l["args"]["tokenId"])?).map(Vec::from)
+                let id = &l["args"]["tokenId"];
+                let found = position(chain, to, text(id)?);
+                if let Some(p) = &found
+                    && !p.owner.eq_ignore_ascii_case(text(wallet)?)
+                {
+                    return Err(ReviewError::ForeignPosition(id.clone()));
+                }
+                found.map(|p| Vec::from(p.tokens))
             } else {
                 None
             },

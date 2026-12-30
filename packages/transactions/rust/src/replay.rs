@@ -163,23 +163,26 @@ fn run(name: &str, a: &V, expected: &V) -> Result<V> {
         )?,
         "liquidityIntent" | "solanaSwap" => solana::intent(act, list(x)?, text(y)?)?,
         "reviewSolanaSwap" | "reviewSolanaLiquidity" => {
+            let wire = hex::decode(text(&y["wire"])?).unwrap();
+            let allowed = solana::registry(list(&y["registry"])?)?;
+            let wallet = text(&y["wallet"])?;
+            // TypeScript takes no confirmed input: confirm what the swap encodes.
+            let decoded = solana::decode(&wire, &allowed);
+            let read = list(&decoded["leaves"])
+                .and_then(|leaves| solana::intent(act, leaves, wallet))
+                .unwrap_or(V::Null);
             // These TypeScript review fixtures have no priority fee. Check the extra
             // Rust field separately and compare every original field with TypeScript.
             let confirmation = solana::Confirmation {
                 bound,
+                amount_in: read["swap"]["amountIn"].as_str(),
+                active_bin: None,
                 base_lamports: 5000,
                 confirmed_lamports: 5000,
                 cap_lamports: 5000,
                 referral: None,
             };
-            match solana::review(
-                act,
-                &hex::decode(text(&y["wire"])?).unwrap(),
-                &solana::registry(list(&y["registry"])?)?,
-                text(&y["wallet"])?,
-                confirmation,
-                port(a),
-            ) {
+            match solana::review(act, &wire, &allowed, wallet, confirmation, port(a)) {
                 Ok(mut result) => {
                     assert_eq!(result.remove("feeLamports"), "5000");
                     result

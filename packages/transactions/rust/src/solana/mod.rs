@@ -122,8 +122,17 @@ pub enum Act {
     Swap,
     Liquidity,
 }
+#[derive(Clone, Copy)]
+pub struct ActiveBin {
+    pub id: i32,
+    pub max_slippage: u32,
+}
 pub struct Confirmation<'a> {
     pub bound: &'a V,
+    /// The exact input of a swap, in base units. None for a liquidity act.
+    pub amount_in: Option<&'a str>,
+    /// Where the pool's active bin may stand for a Meteora DLMM add. None for any other act.
+    pub active_bin: Option<ActiveBin>,
     /// The base fee for the whole message, including all required signatures.
     pub base_lamports: u64,
     pub confirmed_lamports: u64,
@@ -142,6 +151,9 @@ pub enum ReviewError {
     DuplicatePrice,
     MissingLimit,
     ReferralMismatch,
+    AmountInMismatch,
+    UnsyncedFunding,
+    ActiveBinOutsideBound,
     AboveCap { lamports: u128 },
     FeeChanged { lamports: u64 },
 }
@@ -198,6 +210,40 @@ fn fee(leaves: &[V], confirmation: &Confirmation<'_>) -> Review<u64> {
     Ok(lamports)
 }
 
+// SOL sent to the swap's input account is part of the input only once a later sync wraps it.
+fn synced(leaves: &[V]) -> bool {
+    let last = leaves
+        .iter()
+        .rposition(|ix| ix["program"] == SYSTEM && ix["name"] == "transfer");
+    last.is_none_or(|i| {
+        leaves[i..]
+            .iter()
+            .any(|ix| ix["program"] == TOKEN && ix["name"] == "syncNative")
+    })
+}
+
+// Every active bin the instruction accepts must lie inside the confirmed range.
+fn active_bin(leaves: &[V], confirmed: Option<ActiveBin>) -> Review<()> {
+    let add = leaves
+        .iter()
+        .find(|ix| ix["program"] == DLMM && ix["name"] == "addLiquidityByStrategy2");
+    let within = match (add, confirmed) {
+        (None, None) => true,
+        (Some(ix), Some(bin)) => {
+            let id = ix["args"]["activeId"].as_i32().ok_or(BAD)?;
+            let slippage = ix["args"]["maxActiveBinSlippage"].as_i32().ok_or(BAD)?;
+            let reach = i64::from(id.abs_diff(bin.id)) + i64::from(slippage);
+            slippage >= 0 && reach <= i64::from(bin.max_slippage)
+        }
+        _ => false,
+    };
+    if within {
+        Ok(())
+    } else {
+        Err(ReviewError::ActiveBinOutsideBound)
+    }
+}
+
 /// Registry and wallet come from the caller's trusted review context.
 pub fn review(
     act: Act,
@@ -228,6 +274,13 @@ pub fn review(
     if referral != confirmation.referral {
         return Err(ReviewError::ReferralMismatch);
     }
+    if read["swap"]["amountIn"].as_str() != confirmation.amount_in {
+        return Err(ReviewError::AmountInMismatch);
+    }
+    if !synced(leaves) {
+        return Err(ReviewError::UnsyncedFunding);
+    }
+    active_bin(leaves, confirmation.active_bin)?;
     let lamports = fee(leaves, &confirmation)?;
     let mut result = verify(
         act,

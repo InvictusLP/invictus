@@ -34,7 +34,8 @@ pub(super) fn instruction(program: &str, a: &[&str], d: &[u8]) -> Result<(&'stat
     let n = a.len();
     let u = |i| bytes(d, i).map(|b| u64::from_le_bytes(b).to_string());
     let wide = |i| bytes(d, i).map(|b| u128::from_le_bytes(b).to_string());
-    let int = |i| bytes(d, i).map(i32::from_le_bytes);
+    // Widened: jzon negates a number as it stores it, which i32::MIN overflows.
+    let int = |i| bytes(d, i).map(|b| i64::from(i32::from_le_bytes(b)));
     Ok(match (program, tag.as_str()) {
         (SYSTEM, "02000000") => {
             size(12, n == 2)?;

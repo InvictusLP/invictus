@@ -35,7 +35,18 @@ fn mint(a: u64, b: u64) -> Vec<V> {
     ]
 }
 
+fn owned(owner: &str) -> Position {
+    Position {
+        owner: owner.into(),
+        tokens: [INPUT.into(), OUTPUT.into()],
+    }
+}
+
 fn check(calls: Vec<V>, op: Operation<'_>) -> Review<V> {
+    check_position(calls, op, Some(owned(WALLET)))
+}
+
+fn check_position(calls: Vec<V>, op: Operation<'_>, found: Option<Position>) -> Review<V> {
     let mut registry = Registry::default();
     for (addr, contract) in [
         (INPUT, Contract::Token),
@@ -55,7 +66,7 @@ fn check(calls: Vec<V>, op: Operation<'_>) -> Review<V> {
         },
         &request,
         &request,
-        |_, _, _| Some([INPUT.into(), OUTPUT.into()]),
+        |_, _, _| found.clone(),
         |_| {
             Ok(
                 object! {block:"1",gasUsed:"1",reverted:false,balanceMismatch:false,grants:[],nftOutflows:[],changes:[{asset:INPUT,delta:"-100"},{asset:OUTPUT,delta:"100"}]},
@@ -111,6 +122,41 @@ fn loose_swap_maximum() {
             .into();
     }
     assert_eq!(check(calls, swaps()), Err(ReviewError::UnlimitedInput(0)));
+}
+
+#[test]
+fn exact_output_takes_no_price_limit() {
+    let limited = |exact_in: bool, limit: &str| {
+        let mut calls = swap(exact_in, if exact_in { 90 } else { 110 }, 20);
+        let data = text(&calls[1]["data"]).unwrap();
+        calls[1]["data"] = format!("{}{limit:0>64}", &data[..data.len() - 64]).into();
+        check(calls, swaps())
+    };
+    for limit in ["1", "1000276a4", &"f".repeat(40)] {
+        assert_eq!(limited(false, limit), Err(ReviewError::PriceLimit(0)));
+        // An exact input keeps its enforced output minimum under any price limit.
+        assert_eq!(limited(true, limit).unwrap()["ok"], true);
+    }
+    assert_eq!(limited(false, "0").unwrap()["ok"], true);
+}
+
+#[test]
+fn position_calls_need_a_position_the_wallet_owns() {
+    let increase = vec![
+        call(INPUT, "095ea7b3", &[5, 100]),
+        call(MANAGER, "219f5d17", &[7, 100, 0, 90, 0, 20]),
+    ];
+    let mut decrease = decrease();
+    decrease[0] = call(MANAGER, "0c49ccbe", &[7, 10, 90, 0, 20]);
+    for calls in [increase, decrease] {
+        let read = |found| check_position(calls.clone(), position(), found);
+        assert_eq!(read(Some(owned(WALLET))).unwrap()["ok"], true);
+        assert_eq!(
+            read(Some(owned(OUTPUT))),
+            Err(ReviewError::ForeignPosition("7".into()))
+        );
+        assert!(read(None).is_err());
+    }
 }
 
 fn decrease() -> Vec<V> {
@@ -418,10 +464,10 @@ fn outgoing_nft() {
 }
 
 fn close(logs: Vec<V>, burn: bool) -> Review<V> {
-    close_measured(logs, burn, 0, Some([INPUT.into(), OUTPUT.into()]))
+    close_measured(logs, burn, 0, Some(owned(WALLET)))
 }
 
-fn close_measured(logs: Vec<V>, burn: bool, delta: i64, pool: Option<[String; 2]>) -> Review<V> {
+fn close_measured(logs: Vec<V>, burn: bool, delta: i64, found: Option<Position>) -> Review<V> {
     let mut registry = Registry::default();
     registry.register("eip155:1", MANAGER, Contract::Manager(Mint::Fee))?;
     let mut calls = decrease();
@@ -439,7 +485,7 @@ fn close_measured(logs: Vec<V>, burn: bool, delta: i64, pool: Option<[String; 2]
         },
         &req,
         &req,
-        |_, _, _| pool.clone(),
+        |_, _, _| found.clone(),
         |input| {
             crate::simulate::eth_simulate(&input, |sent| {
                 let mut answers =
@@ -473,9 +519,8 @@ fn only_one_matching_burn_per_close() {
 
 #[test]
 fn a_silent_drain_of_a_pool_token_refuses_the_review() {
-    let pool = || Some([INPUT.into(), OUTPUT.into()]);
     let Err(ReviewError::Simulation(refusal)) =
-        close_measured(vec![transfer(0, 7)], true, -1, pool())
+        close_measured(vec![transfer(0, 7)], true, -1, Some(owned(WALLET)))
     else {
         panic!("a balance that fell without a log was accepted")
     };
