@@ -49,6 +49,10 @@ fn prefixed(value: &Value, n: usize) -> Option<&str> {
 pub(in crate::intake) fn height(value: &Value) -> Option<i64> {
     Some(parse_header(value, None)?.number)
 }
+pub(in crate::intake) fn block_time(value: &Value) -> Option<(i64, i64)> {
+    let h = parse_header(value, None)?;
+    Some((h.number, h.time))
+}
 /// Who paid for a transaction, how much, and the topics of what one contract logged in it.
 #[derive(Debug, PartialEq)]
 pub(in crate::intake) struct Receipt {

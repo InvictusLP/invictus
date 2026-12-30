@@ -1,7 +1,7 @@
 //! The refresh reads at most 2880 minute buckets per pool and receives at most
 //! ten disjoint spans per pool from Postgres. Only repair reads raw events.
 use super::*;
-use invictus_data::windows::{FRAMES, Span, Sum, edges, sums};
+use invictus_data::windows::{FRAMES, Span, Sum, edges, span_sums};
 use invictus_protocols::Int;
 use sqlx::postgres::PgRow;
 
@@ -72,7 +72,7 @@ fn derive(rows: &[PgRow], output: &mut Vec<Value>) -> Result<Option<i64>> {
             },
         });
     }
-    let aggregate = sums(end.unwrap_or_default(), from.unwrap_or(i64::MAX), &spans);
+    let aggregate = span_sums(end.unwrap_or_default(), from.unwrap_or(i64::MAX), &spans);
     for ((frame, seconds), [now, before]) in FRAMES.into_iter().zip(aggregate) {
         let dollars = |v: Option<&Int>, scale: i16| v.map(|n| format!("{n}e-{scale}"));
         let gap = now.is_none().then_some("incomplete swap coverage");

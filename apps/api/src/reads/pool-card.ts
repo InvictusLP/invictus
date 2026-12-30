@@ -31,7 +31,7 @@ export type CardRow = {
   circulating_pct: Maybe<string>;
   tvl_usd: Maybe<string>;
   gaps: Record<string, string>;
-  sources: { exclusions?: Maybe<string>; figures?: unknown };
+  sources: { exclusions?: Maybe<string>; figures?: unknown; price_at?: number; supply_until?: number };
   as_of: string;
   base_address: Maybe<Buffer>;
   base_symbol: Maybe<string>;
@@ -54,7 +54,14 @@ export type CardRow = {
   fee_apr_prev: Maybe<string>;
   trend: Maybe<string[]>;
   window_as_of: Maybe<string>;
+  window_start?: Maybe<string>;
 };
+
+export function minuteWindow(row: Pick<CardRow, 'window_start' | 'window_as_of'>) {
+  return row.window_start != null && row.window_as_of !== null
+    ? { minuteWindow: { startsAt: Number(row.window_start), endsAt: Number(row.window_as_of) } }
+    : {};
+}
 
 const LOGO = /^[0-9a-f]{64}$/;
 const PPB = 10_000_000n;
@@ -97,8 +104,9 @@ export function poolSummary(row: CardRow, fresh: Freshness): PoolSummary | undef
   const base = token(row, 'base');
   const quote = token(row, 'quote');
   if (!base || !quote) return undefined;
-  const card = (value: Maybe<string>, field: string) =>
-    figure(value, row.as_of, row.gaps[field] ?? 'not computed yet', fresh);
+  const card = (value: Maybe<string>, field: string, at = row.as_of) =>
+    figure(value, at, row.gaps[field] ?? 'not computed yet', fresh);
+  const priceAt = String(row.sources.price_at ?? row.as_of);
   const windowed = (value: Maybe<string>, reason = 'no figure for this timeframe') =>
     figure(value, row.window_as_of, reason, fresh);
   const reviewed = row.sources.exclusions != null;
@@ -126,11 +134,15 @@ export function poolSummary(row: CardRow, fresh: Freshness): PoolSummary | undef
     tags: row.tags,
     createdAt: createdAt(row.pool_created_at, 'the creation time is not known'),
     tokenCreatedAt: createdAt(row.token_created_at, 'the creation time is not known'),
-    priceUsd: card(row.price_usd, 'price_usd'),
+    priceUsd: card(row.price_usd, 'price_usd', priceAt),
+    ...minuteWindow(row),
     priceChangePercent: windowed(row.price_change_pct),
     marketCapUsd: supply(row.market_cap_usd, 'market_cap_usd'),
     marketCapChangePercent: missing('not stored'),
-    fdvUsd: card(row.fdv_usd, 'fdv_usd'),
+    fdvUsd:
+      row.sources.supply_until != null && row.sources.supply_until <= fresh.now
+        ? missing('the supply sample expired')
+        : card(row.fdv_usd, 'fdv_usd', priceAt),
     circulatingPercent: supply(row.circulating_pct, 'circulating_pct'),
     tvlUsd: card(row.tvl_usd, 'tvl_usd'),
     tvlChangePercent: change(row.window_tvl_usd, row.tvl_prev_usd),

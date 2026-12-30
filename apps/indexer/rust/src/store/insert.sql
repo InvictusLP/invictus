@@ -10,7 +10,13 @@ WITH inserted AS (
  AND stored.event_ordinal=0 AND stored.event_index=incoming.event_index)
  ON CONFLICT DO NOTHING RETURNING pool_id,block_number,block_time
 ), changed AS (
- UPDATE market.pool_due q SET window_at=now(),trade_block=CASE WHEN p.family='tick' AND p.pool_model='contract'
+ UPDATE market.pool_due q SET window_at=now(),
+   rebuild_from_at=CASE WHEN q.rebuild_from_at IS NULL AND EXISTS (
+     SELECT FROM (SELECT block_time FROM market.swaps WHERE pool_id=v.pool_id ORDER BY block_time DESC LIMIT 1) prior
+     WHERE NOT EXISTS (SELECT FROM market.swap_minutes m WHERE m.pool_id=v.pool_id
+       AND m.starts_at=date_trunc('minute',prior.block_time) AND m.last_at=prior.block_time)
+   ) THEN '-infinity' ELSE q.rebuild_from_at END,
+   trade_block=CASE WHEN p.family='tick' AND p.pool_model='contract'
    THEN greatest(q.trade_block,v.height) END
  FROM (SELECT pool_id,max(block_number) AS height FROM inserted GROUP BY pool_id) v JOIN market.pools p USING(pool_id)
  WHERE q.pool_id=v.pool_id

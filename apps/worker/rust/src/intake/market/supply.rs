@@ -44,9 +44,9 @@ async fn evm(
     client: &Client,
     tokens: &[Token],
     limits: refresh::Limits,
-) -> Option<(i64, Vec<Value>)> {
+) -> Option<(i64, i64, Vec<Value>)> {
     let reader = endpoint.verified(client, false).await.ok()?;
-    let block = logs::height(&reader.header("latest").await.ok()?)?;
+    let (block, at) = logs::block_time(&reader.header("finalized").await.ok()?)?;
     let calls = tokens
         .iter()
         .map(|token| refresh::Member {
@@ -60,10 +60,10 @@ async fn evm(
         .zip(answers)
         .filter_map(|(t, data)| Some(sample(t, "erc20_total_supply", erc20(&data?)?)))
         .collect();
-    Some((block, rows))
+    Some((block, at, rows))
 }
 
-async fn solana(url: &str, client: &Client, tokens: &[Token]) -> Option<(i64, Vec<Value>)> {
+async fn solana(url: &str, client: &Client, tokens: &[Token]) -> Option<(i64, i64, Vec<Value>)> {
     let genesis = multicall::rpc_value(client, url, "getGenesisHash", json!([]))
         .await
         .ok()?;
@@ -91,6 +91,10 @@ async fn solana(url: &str, client: &Client, tokens: &[Token]) -> Option<(i64, Ve
     if accounts.len() != tokens.len() {
         return None;
     }
+    let at = multicall::rpc_value(client, url, "getBlockTime", json!([block]))
+        .await
+        .ok()?
+        .as_i64()?;
     let rows = tokens
         .iter()
         .zip(accounts)
@@ -99,7 +103,7 @@ async fn solana(url: &str, client: &Client, tokens: &[Token]) -> Option<(i64, Ve
             Some(sample(t, method, amount))
         })
         .collect();
-    Some((block, rows))
+    Some((block, at, rows))
 }
 
 fn solana_url() -> Result<Option<String>, Error> {
@@ -142,7 +146,16 @@ async fn claim(queue: &Intake, chain: &str, cfg: &Value) -> Result<Vec<Token>, E
     Ok(tokens)
 }
 
-async fn store(queue: &Intake, cfg: &Value, block: i64, rows: Vec<Value>) -> Result<(), Error> {
+async fn store(
+    queue: &Intake,
+    cfg: &Value,
+    block: i64,
+    at: i64,
+    rows: Vec<Value>,
+) -> Result<(), Error> {
+    if u32::try_from(at).is_err() {
+        return Ok(());
+    }
     let mut tx = queue.pool.begin().await?;
     set_transaction_limits(&mut tx).await?;
     queue.require_owner(&mut tx, true).await?;
@@ -151,6 +164,7 @@ async fn store(queue: &Intake, cfg: &Value, block: i64, rows: Vec<Value>) -> Res
         .bind(block)
         .bind(service::number(cfg, "interval_s")?)
         .bind(service::number(cfg, "max_age_s")?)
+        .bind(at)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -174,9 +188,9 @@ pub(in crate::intake) async fn read(
         }
         let tokens = claim(queue, endpoint.chain, cfg).await?;
         if !tokens.is_empty()
-            && let Some((block, rows)) = evm(endpoint, client, &tokens, limits).await
+            && let Some((block, at, rows)) = evm(endpoint, client, &tokens, limits).await
         {
-            store(queue, cfg, block, rows).await?;
+            store(queue, cfg, block, at, rows).await?;
         }
     }
     if !stop.stop_requested()
@@ -184,9 +198,9 @@ pub(in crate::intake) async fn read(
     {
         let tokens = claim(queue, SOLANA, cfg).await?;
         if !tokens.is_empty()
-            && let Some((block, rows)) = solana(&url, client, &tokens).await
+            && let Some((block, at, rows)) = solana(&url, client, &tokens).await
         {
-            store(queue, cfg, block, rows).await?;
+            store(queue, cfg, block, at, rows).await?;
         }
     }
     Ok(())
@@ -201,10 +215,17 @@ pub(super) async fn check_card(queue: &Intake) {
     let t = tokens.iter().find(|t| t.0 == 3).unwrap();
     let mut word = [0; 32];
     word[24..].copy_from_slice(&12_345_678_901_234u64.to_be_bytes());
+    let at: i64 = sqlx::query_scalar(
+        "SELECT floor(extract(epoch FROM latest_time))::bigint FROM network.heads WHERE chain_no=1",
+    )
+    .fetch_one(&queue.pool)
+    .await
+    .unwrap();
     store(
         queue,
         cfg,
         91,
+        at - 2,
         vec![sample(t, "erc20_total_supply", erc20(&word).unwrap())],
     )
     .await
@@ -218,11 +239,11 @@ pub(super) async fn check_card(queue: &Intake) {
             AND (observed_at,valid_until)=(SELECT observed_at,valid_until FROM asset.supply_due WHERE token_id=3))
         FROM market.pool_cards WHERE pool_id=5").fetch_one(&queue.pool).await.unwrap();
     assert!(verified);
-    refresh_during_sample(queue, &settings).await;
+    refresh_during_sample(queue, &settings, at - 1).await;
 }
 
 #[cfg(test)]
-async fn refresh_during_sample(queue: &Intake, settings: &Value) {
+async fn refresh_during_sample(queue: &Intake, settings: &Value, at: i64) {
     let cfg = &settings["worker.supply"];
     sqlx::raw_sql(
         "UPDATE asset.supply_due SET next_at=now() WHERE token_id=3;
@@ -251,7 +272,7 @@ async fn refresh_during_sample(queue: &Intake, settings: &Value) {
         queue.price_tokens(1, 1_900_000_075_000, &settings["worker.token_prices"]),
         async {
             wait_for_price_writers(&mut gate, 1).await;
-            let (stored, ()) = tokio::join!(store(queue, cfg, 92, rows), async {
+            let (stored, ()) = tokio::join!(store(queue, cfg, 92, at, rows), async {
                 wait_for_price_writers(&mut gate, 2).await;
                 gate.rollback().await.unwrap();
             });

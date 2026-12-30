@@ -24,9 +24,9 @@ WITH page AS (
    ORDER BY block_number DESC,event_index DESC LIMIT 1
  ) r ON j.previous
  LEFT JOIN LATERAL (SELECT price_usd,valid_until FROM asset.usd_observations
-   WHERE token_id=a.token_id AND observed_at<=edge.cut ORDER BY observed_at DESC LIMIT 1) ua ON ua.valid_until>edge.cut
+   WHERE token_id=a.token_id AND observed_at<edge.cut ORDER BY observed_at DESC LIMIT 1) ua ON ua.valid_until>=edge.cut
  LEFT JOIN LATERAL (SELECT price_usd,valid_until FROM asset.usd_observations
-   WHERE token_id=b.token_id AND observed_at<=edge.cut ORDER BY observed_at DESC LIMIT 1) ub ON ub.valid_until>edge.cut
+   WHERE token_id=b.token_id AND observed_at<edge.cut ORDER BY observed_at DESC LIMIT 1) ub ON ub.valid_until>=edge.cut
 ), figures AS (
  SELECT *,round(fees*3153600000::numeric/nullif(seconds*tvl,0),18) AS apr,
           round(prior_fees*3153600000::numeric/nullif(seconds*prior_tvl,0),18) AS prior_apr

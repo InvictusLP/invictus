@@ -52,7 +52,9 @@ const READ: &str = "
        bt.trust_tier AS base_trust, qt.trust_tier AS quote_trust,
        qp.price_usd::text AS quote_price, qp.state AS quote_price_state, qp.reason AS quote_price_reason,
        extract(epoch FROM qp.observed_at)::bigint AS quote_price_at,
-       bp.total_supply::text AS total_supply, bp.circulating_supply::text AS circulating_supply,
+       n.total_supply::text AS total_supply,
+       CASE WHEN n.review_id=bp.review_id AND n.total_supply=bp.total_supply
+         THEN n.circulating::text END AS circulating_supply,
        extract(epoch FROM n.observed_at)::bigint AS supply_at,
        floor(extract(epoch FROM n.valid_until))::bigint AS supply_until,
        lk.source AS locked_source, lk.locked_liquidity_pct::text AS locked_pct,
@@ -68,7 +70,7 @@ JOIN market.pairs pa ON pa.pair_id = p.pair_id
 LEFT JOIN market.pool_state ps ON ps.pool_id = c.pool_id
 LEFT JOIN asset.prices qp ON qp.token_id = c.quote_token_id
 LEFT JOIN asset.prices bp ON bp.token_id = c.base_token_id
-LEFT JOIN LATERAL (SELECT observed_at, valid_until FROM asset.supply_snapshots
+LEFT JOIN LATERAL (SELECT observed_at, valid_until, total_supply, circulating, review_id FROM asset.supply_snapshots
   WHERE token_id = c.base_token_id ORDER BY observed_at DESC LIMIT 1) n ON true
 LEFT JOIN market.pool_risks lk ON lk.pool_id = c.pool_id
 WHERE c.pool_id = $1::bigint";

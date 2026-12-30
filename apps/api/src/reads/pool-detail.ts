@@ -156,10 +156,12 @@ export function poolDetail(input: DetailInput, settings: DetailSettings): PoolDe
     },
     supply: {
       total: supply(row.base_total_supply, row, 'the supply is not read yet', fresh.now),
-      circulating:
-        reviewed && row.base_circulating_supply !== null
-          ? supply(row.base_circulating_supply, row, '', fresh.now)
-          : missing('circulating supply is not reviewed yet'),
+      circulating: supply(
+        reviewed ? row.base_circulating_supply : null,
+        row,
+        'circulating supply is not reviewed yet',
+        fresh.now,
+      ),
     },
     liquidity: row.liquidity,
     orientation: { reason: `${row.orientation_reason.replaceAll('_', ' ')}, ${row.orientation_confidence} confidence` },

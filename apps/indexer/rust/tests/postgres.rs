@@ -1615,14 +1615,15 @@ async fn compressed() {
     .await;
     refresh_now(&mut db, &mut owner).await;
     assert_eq!(oracle(&mut db, 1).await, (0, 6), "late price");
-    let stale: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM market.swap_minutes m WHERE starts_at=date_trunc('minute',to_timestamp(1799600000))
-         AND volume_usd<>(SELECT volume_usd FROM market.swap_minutes WHERE pool_id=1 AND starts_at=m.starts_at)",
+    let corrected: (i64, i64) = sqlx::query_as(
+        "SELECT count(*),count(*) FILTER (WHERE volume_usd IS DISTINCT FROM
+           (SELECT volume_usd FROM market.swap_minutes WHERE pool_id=1 AND starts_at=m.starts_at))
+         FROM market.swap_minutes m WHERE starts_at=date_trunc('minute',to_timestamp(1799600000))",
     )
     .fetch_one(&mut db)
     .await
     .unwrap();
-    assert_eq!(stale, 0);
+    assert_eq!(corrected, (151, 0));
 
     // First only the newest, uncompressed trade is taken back, then half of the compressed day.
     let mut directory = one_pool();
@@ -1646,4 +1647,97 @@ async fn compressed() {
         refresh_now(&mut db, &mut owner).await;
         assert_eq!(oracle(&mut db, 1).await, (0, 6), "fork to {time}");
     }
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn handover() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(&mut owner, PRICED).await;
+    let t = 1_800_000_030;
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    let cursor = write(
+        &mut db,
+        cursor,
+        &one_pool(),
+        "pool",
+        vec![swap(t - 180_000, 1), swap(t - 285, 2), swap(t - 120, 3)],
+        0,
+    )
+    .await;
+    execute(&mut owner,
+        "DELETE FROM market.swap_minutes;
+         UPDATE market.pool_due SET rebuild_from_at=NULL,revalue='{}';
+         INSERT INTO system.settings(key,value) VALUES ('indexer.windows','{\"pages\":1,\"repair_minutes\":1}')",
+    ).await;
+    write(&mut db, cursor, &one_pool(), "pool", vec![swap(t, 4)], 0).await;
+    for _ in 0..2 {
+        windows::refresh(&mut db, 7).await.unwrap();
+        let partial: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT FROM market.pool_windows WHERE pool_id=1 AND timeframe='5m' AND swaps=1)",
+        ).fetch_one(&mut db).await.unwrap();
+        assert!(!partial, "only the newest trade was counted");
+    }
+    windows::refresh(&mut db, 7).await.unwrap();
+    assert_eq!(oracle(&mut db, 1).await.1, 6);
+    let frame: (i32, i32, i64) = sqlx::query_as(
+        "SELECT swaps,(sources->>'swaps_prev')::int,extract(epoch FROM (sources->>'starts_at')::timestamptz)::bigint
+         FROM market.pool_windows WHERE pool_id=1 AND timeframe='5m'",
+    ).fetch_one(&mut db).await.unwrap();
+    assert_eq!(frame, (2, 1, t as i64 - 270));
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn closing_tvl() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(&mut owner, PRICED).await;
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    write(
+        &mut db,
+        cursor,
+        &one_pool(),
+        "pool",
+        vec![swap(1_799_820_000, 1), swap(1_800_000_030, 2)],
+        0,
+    )
+    .await;
+    execute(&mut owner,
+        "INSERT INTO market.pool_reserves(pool_id,chain_no,block_number,event_index,block_time,reserve0,reserve1)
+         VALUES (1,7,100,0,to_timestamp(1799999759),1e18,1e6),(1,7,101,0,to_timestamp(1799999760),9e18,9e6);
+         INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool)
+         VALUES (1,to_timestamp(1799999700),to_timestamp(1799999760),1,'routes',NULL),
+                (2,to_timestamp(1799999700),to_timestamp(1799999760),1,'routes',NULL),
+                (1,to_timestamp(1799999760),to_timestamp(1800000300),10,'routes',NULL)",
+    ).await;
+    refresh_now(&mut db, &mut owner).await;
+    let prior =
+        "SELECT tvl_prev_usd::bigint FROM market.pool_windows WHERE pool_id=1 AND timeframe='5m'";
+    assert_eq!(
+        sqlx::query_scalar::<_, Option<i64>>(prior)
+            .fetch_one(&mut db)
+            .await
+            .unwrap(),
+        Some(2)
+    );
+    execute(
+        &mut owner,
+        "UPDATE asset.usd_observations SET valid_until=to_timestamp(1799999759)
+         WHERE token_id=2 AND observed_at=to_timestamp(1799999700)",
+    )
+    .await;
+    refresh_now(&mut db, &mut owner).await;
+    assert_eq!(
+        sqlx::query_scalar::<_, Option<i64>>(prior)
+            .fetch_one(&mut db)
+            .await
+            .unwrap(),
+        None
+    );
 }
