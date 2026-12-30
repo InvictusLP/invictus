@@ -15,7 +15,7 @@ export function NotFoundScreen() {
     <main className="flex flex-1 flex-col">
       <StateScreen
         code={found.display}
-        title={found.title}
+        title="Not found"
         actions={
           <>
             <Button asChild size="lg">
@@ -29,7 +29,7 @@ export function NotFoundScreen() {
           </>
         }
       >
-        {found.message}
+        {found.title}
       </StateScreen>
     </main>
   );

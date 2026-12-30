@@ -67,7 +67,7 @@ export function Friends({ count, asOf }: { count: number; asOf: number }) {
       ) : !query.data ? (
         <ErrorState title="Referrals could not be loaded" error={query.error} onRetry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState>No one has joined through your link yet</EmptyState>
+        <EmptyState>No referrals yet</EmptyState>
       ) : (
         <div className="overflow-x-auto px-1 pb-2">
           <table aria-label="Referrals" className="w-full min-w-150 border-collapse">
