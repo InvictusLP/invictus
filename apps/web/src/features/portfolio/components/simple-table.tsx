@@ -39,7 +39,7 @@ function Stacked<T>({ columns, rows, rowKey, total, rowClassName, ...props }: Si
   const lead = figures.find((column) => column.lead);
   const action = figures.find((column) => column.label === '');
   const others = figures.filter((column) => column !== lead && column !== action);
-  const item = (cell: (column: Column<T>) => ReactNode, last: ReactNode) => (
+  const item = (cell: (column: Column<T>) => ReactNode) => (
     <>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">{name ? cell(name) : null}</div>
@@ -52,16 +52,19 @@ function Stacked<T>({ columns, rows, rowKey, total, rowClassName, ...props }: Si
       </div>
       <div className="flex items-end gap-3">
         <dl className="grid flex-1 grid-cols-3 gap-3 text-meta">
-          {others.map((column) =>
-            cell(column) ? (
+          {others.map((column) => {
+            const value = cell(column);
+            // A zero is a figure; only a column with nothing to say is left out.
+            return value === null || value === undefined ? null : (
               <div key={column.id} className="flex min-w-0 flex-col gap-0.5">
                 <dt className="text-fg-muted">{column.label}</dt>
-                <dd className="*:items-start *:justify-start">{cell(column)}</dd>
+                <dd className="*:items-start *:justify-start">{value}</dd>
               </div>
-            ) : null,
-          )}
+            );
+          })}
         </dl>
-        {last}
+        {/* As wide in every row and in the total, so the figures stand under each other. */}
+        {action ? <div className="flex min-w-9 shrink-0 justify-end">{cell(action)}</div> : null}
       </div>
     </>
   );
@@ -70,10 +73,10 @@ function Stacked<T>({ columns, rows, rowKey, total, rowClassName, ...props }: Si
     <ul className="flex flex-col border-line border-t" {...props}>
       {rows.map((row) => (
         <li key={rowKey(row)} className={cn('content-enter', box, rowClassName?.(row))}>
-          {item((column) => column.cell(row), action?.cell(row))}
+          {item((column) => column.cell(row))}
         </li>
       ))}
-      {total ? <li className={cn('font-semibold text-white', box)}>{item((column) => column.total, null)}</li> : null}
+      {total ? <li className={cn('font-semibold text-white', box)}>{item((column) => column.total)}</li> : null}
     </ul>
   );
 }

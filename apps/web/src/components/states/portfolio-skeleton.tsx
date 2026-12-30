@@ -357,7 +357,7 @@ function HistoryPlaceholder() {
   return (
     <Card>
       <CardHead title="History">
-        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-8 w-52 md:w-64" />
       </CardHead>
       <SimpleTable
         aria-label="Loading history"
@@ -368,7 +368,7 @@ function HistoryPlaceholder() {
           total:
             index === 0 ? (
               'Total'
-            ) : (
+            ) : label === '' ? null : (
               <span className="flex justify-end">
                 <Skeleton className="h-4 w-16" />
               </span>
@@ -384,7 +384,7 @@ function HistoryPlaceholder() {
               </div>
             ) : (
               <span className="flex justify-end">
-                <Skeleton className="h-4 w-20" />
+                <Skeleton className={label === '' ? 'size-9' : 'h-4 w-20'} />
               </span>
             ),
         }))}

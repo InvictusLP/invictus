@@ -15,6 +15,7 @@ import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
 import { CalendarTab } from './calendar-tab';
 import { PerformanceTab } from './performance-tab';
+import { SimpleTable } from './simple-table';
 import { SummaryTab } from './summary-tab';
 import { WalletsTab } from './wallets-tab';
 
@@ -72,6 +73,26 @@ it('lists the history on a phone with every figure under its name, and no table 
   expect(rows).toBeGreaterThan(1);
   for (const label of ['Net PnL', 'Capital', 'Fees'])
     expect(times(textOf(list), ` ${label} `)).toBeGreaterThanOrEqual(rows);
+});
+
+it('keeps a zero and the action of the total in the phone list', () => {
+  const column = (id: string, total: ReactNode) => ({ id, label: id, cell: () => 0, total });
+  const html = show(
+    <SimpleTable
+      aria-label="Results"
+      columns={[
+        column('Pool', 'Total'),
+        column('Wins', 0),
+        column('Fees', 1),
+        { ...column('', 'Share total'), id: 'x' },
+      ]}
+      rows={['row']}
+      rowKey={(row) => row}
+      total
+    />,
+  );
+  expect(html.match(/<dd[^>]*>0<\/dd>/g)).toHaveLength(3);
+  expect(html).toContain('Share total');
 });
 
 it('names a day by its date, its result and how many positions closed', () => {
