@@ -12,6 +12,8 @@ use alloy_primitives::{Address, Bytes, address, hex};
 use alloy_sol_types::SolValue;
 use std::sync::Mutex;
 
+mod refusal;
+
 const FIRST: u64 = 149_476_606;
 const START: u64 = FIRST - 1;
 const POOL: Address = address!("52e65b17fb6e5ba00ed806f37afcd2daa50271ca");
@@ -30,6 +32,9 @@ struct Node {
     range: u64,
     refusal: (u16, i64, &'static str),
     fail_from: Option<u64>,
+    empty: Vec<(u64, u64)>,
+    rereads: Vec<Value>,
+    fail_reread: bool,
     /// Gas one call really gets, whatever it asks for.
     gas: u64,
     asked: Vec<u64>,
@@ -52,6 +57,9 @@ impl Node {
             range: 101,
             refusal: (400, 35, RANGE),
             fail_from: None,
+            empty: vec![],
+            rereads: vec![],
+            fail_reread: false,
             gas: u64::MAX,
             asked: vec![],
             calls: vec![],
@@ -84,6 +92,18 @@ impl Node {
                 )
             }
             "eth_getLogs" => {
+                if let Some(hash) = q.get("blockHash") {
+                    self.rereads.push(hash.clone());
+                    if self.fail_reread {
+                        return Err(json!({"code":-32000,"message":"block unavailable"}));
+                    }
+                    return Ok(self
+                        .logs
+                        .iter()
+                        .filter(|l| l["blockHash"] == *hash)
+                        .cloned()
+                        .collect());
+                }
                 let (from, to) = (height(&q["fromBlock"]), height(&q["toBlock"]));
                 self.asked.push(to - from + 1);
                 if to - from >= self.range {
@@ -91,6 +111,9 @@ impl Node {
                 }
                 if self.fail_from == Some(from) {
                     return Err(json!({"code":-32602,"message":"invalid block range params"}));
+                }
+                if self.empty.contains(&(from, to)) {
+                    return Ok(json!([]));
                 }
                 let inside = |l: &&Value| (from..=to).contains(&height(&l["blockNumber"]));
                 Ok(self.logs.iter().filter(inside).cloned().collect())
@@ -123,9 +146,8 @@ impl Node {
         }
     }
 }
-fn source(node: &Arc<Mutex<Node>>, max: u64) -> Source<Rpc> {
-    let node = node.clone();
-    let wire = service_fn(move |packet: RequestPacket| -> TransportFut<'static> {
+fn responder(node: Arc<Mutex<Node>>) -> impl Fn(RequestPacket) -> TransportFut<'static> + Clone {
+    move |packet| {
         let sent = serde_json::to_value(&packet).unwrap();
         let mut node = node.lock().unwrap();
         let mut status = 200;
@@ -144,10 +166,18 @@ fn source(node: &Arc<Mutex<Node>>, max: u64) -> Source<Rpc> {
         };
         let result = answer(&packet, status, body.to_string().as_bytes());
         Box::pin(async move { result })
-    });
+    }
+}
+fn source(node: &Arc<Mutex<Node>>, max: u64) -> Source<Rpc> {
+    routed(
+        RpcClient::new(service_fn(responder(node.clone())), false),
+        max,
+    )
+}
+fn routed(client: RpcClient, max: u64) -> Source<Rpc> {
     let mut op = Operator::new("test".into(), "https://test.invalid".into()).unwrap();
     op.route = Some(Route {
-        client: RpcClient::new(wire, false),
+        client,
         runtime: Handle::current(),
     });
     let rpc = Rpc::guarded(vec![op], false, 3, 3, Handle::current(), Arc::new(|| 1));

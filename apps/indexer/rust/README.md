@@ -97,9 +97,10 @@ A chain reads at most `maxRange` blocks of logs at a time, from its entry in the
 `src/process/chains.txt` without one. Robinhood starts at 100, which its public nodes accept. Give a node that takes
 more a wider `maxRange`, up to `ringSize`. The audit operator is asked for up to `indexer.audit.span` blocks.
 
-When a node names a range limit, the range is split and read whole before the cursor moves. The width that worked holds
-until the chain restarts, and stderr names the operator, the reason and the new range. Any other refused request is not
-narrowed. It fails the run, and the crash limit halts the chain with the cursor where it was.
+When a node names a range limit, the range is split and read whole before the cursor moves. Each child keeps its tip
+and, when empty, its midpoint check. A matching header bloom prompts a read by block hash. The width that worked holds
+until the chain restarts, and stderr names the operator, the reason and the new range. An invalid request is not a range
+limit. It fails the run, and the crash limit halts the chain with the cursor where it was.
 
 ## Pools older than the index
 

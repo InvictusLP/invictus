@@ -2,6 +2,8 @@
 //! The independent receipt audit covers omissions between sampled headers.
 use super::*;
 
+const MAX_LOGS: usize = 50_000;
+
 impl<E: Endpoint> Source<E> {
     /// Use timestamped range logs on a metered endpoint. Replay can supply
     /// complete linked headers instead.
@@ -39,7 +41,12 @@ impl<E: Endpoint> Source<E> {
         Ok(self.ancestor(child, height)?.header.block)
     }
 
-    fn page(&mut self, r: Range, items: &mut Vec<Value>) -> Result<bool> {
+    fn page(
+        &mut self,
+        r: Range,
+        items: &mut Vec<Value>,
+        samples: &mut BTreeSet<u64>,
+    ) -> Result<bool> {
         let filter = self
             .filter(json!({"fromBlock":format!("{:#x}",r.from),"toBlock":format!("{:#x}",r.to)}));
         let known = self.span.limit().is_some_and(|n| r.to - r.from >= n);
@@ -59,24 +66,29 @@ impl<E: Endpoint> Source<E> {
                 Ok(page.clone())
             })
         };
+        let mid = r.from.midpoint(r.to);
         match result {
             Ok(page) => {
                 // A split may produce many valid pages. Bound the combined
                 // batch too, so the runner can retry a shorter prefix.
-                if items.len() + page.len() > 50_000 {
+                if items.len() + page.len() > MAX_LOGS {
                     return Err(TooLarge);
+                }
+                if page.is_empty() && r.from < r.to {
+                    samples.insert(mid);
                 }
                 items.extend(page);
                 Ok(false)
             }
             Err(e @ (TooLarge | TooWide)) if r.from < r.to => {
-                let mid = r.from.midpoint(r.to);
+                samples.insert(mid);
                 let left = self.page(
                     Range {
                         from: r.from,
                         to: mid,
                     },
                     items,
+                    samples,
                 )?;
                 if e == TooWide {
                     self.span.accepted(mid - r.from + 1);
@@ -87,6 +99,7 @@ impl<E: Endpoint> Source<E> {
                         to: r.to,
                     },
                     items,
+                    samples,
                 )?;
                 // A range limit is remembered, so only a large answer shrinks the next range.
                 Ok(e == TooLarge || left || right)
@@ -95,7 +108,7 @@ impl<E: Endpoint> Source<E> {
         }
     }
 
-    // O(logs log span) time, one header per distinct missing timestamp.
+    // Each split boundary is a child tip. Empty pages also check their own midpoint.
     pub(super) fn range_logs(
         &mut self,
         r: Range,
@@ -103,16 +116,13 @@ impl<E: Endpoint> Source<E> {
         cursor: Option<Full>,
     ) -> Result<(Vec<Log>, bool)> {
         let mut items = vec![];
-        let split = self.page(r, &mut items)?;
+        let mut missing = BTreeSet::new();
+        let split = self.page(r, &mut items, &mut missing)?;
         let mut anchors = BTreeMap::from([(r.to, tip)]);
         if let Some(c) = cursor {
             anchors.insert(c.header.block.height, c);
         }
-        let mut missing = BTreeSet::new();
         let mut seen = BTreeMap::new();
-        if items.is_empty() && r.from < r.to {
-            missing.insert(r.from.midpoint(r.to));
-        }
         for item in &items {
             let n = quantity(&item["blockNumber"])?;
             let hash = bytes::<32>(&item["blockHash"])?;
@@ -180,15 +190,22 @@ impl<E: Endpoint> Source<E> {
             }
             logs.push(decode(&item, &self.topics, Block { height, hash }, ms)?);
         }
-        let params = tail
-            .iter()
-            .map(|b| self.filter(json!({"blockHash":hex::encode_prefixed(b.header.block.hash)})))
-            .collect::<Vec<_>>();
         let topics = self.topics.clone();
-        for part in self.many("eth_getLogs", &params, |i, v| {
-            parse_logs(v, &topics, std::slice::from_ref(tail[i]))
-        })? {
-            logs.extend(part);
+        for group in tail.chunks(3) {
+            let params = group
+                .iter()
+                .map(|b| {
+                    self.filter(json!({"blockHash":hex::encode_prefixed(b.header.block.hash)}))
+                })
+                .collect::<Vec<_>>();
+            for part in self.many("eth_getLogs", &params, |i, v| {
+                parse_logs(v, &topics, std::slice::from_ref(group[i]))
+            })? {
+                if logs.len() + part.len() > MAX_LOGS {
+                    return Err(TooLarge);
+                }
+                logs.extend(part);
+            }
         }
         logs.sort_by_key(|l| (l.at.height, l.at.index));
         if logs

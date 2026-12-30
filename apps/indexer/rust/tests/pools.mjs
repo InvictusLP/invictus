@@ -42,6 +42,9 @@ try {
     'many_unanswered',
     'refusal_in_the_second_half_replays_both_halves',
     'refusal_halts_before_the_cursor_and_a_restart_recovers',
+    'refusal::direct_children',
+    'refusal::split_children',
+    'refusal::failed_reread_preserves_checkpoint',
   ]) {
     const db = await createTestDatabase(container.url);
     try {
