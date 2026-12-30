@@ -105,7 +105,9 @@ export function SubjectAlerts({ type, id, name }: { type: keyof typeof SUBJECT_K
           <div className="flex flex-col gap-4 p-5">
             <p className="truncate text-fg-soft">{name}</p>
             {rules.isError ? (
-              <StaleBar error={rules.error} at={rules.dataUpdatedAt} onRetry={() => void rules.refetch()} />
+              <div className="-mx-3 sm:mx-0">
+                <StaleBar error={rules.error} at={rules.dataUpdatedAt} onRetry={() => void rules.refetch()} />
+              </div>
             ) : null}
             <ul className="flex flex-col gap-2">
               {mine.map((rule) => (
