@@ -35,13 +35,7 @@ export function AlertRules() {
           <h1 className="font-semibold text-pair text-white">Alerts</h1>
           <p className="text-fg-soft">Rules that tell you when something needs you. Each says where it is delivered.</p>
         </header>
-        <ViewState
-          query={rules}
-          name="The alert rules could not be loaded"
-          isEmpty={() => false}
-          empty={null}
-          skeleton="dashboard"
-        >
+        <ViewState query={rules} view="alerts">
           {({ rules: list }) => (
             <>
               {list.length === 0 ? <p className="text-fg-soft">You have no alert rules yet.</p> : null}
