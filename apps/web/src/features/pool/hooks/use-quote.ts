@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { ApiError, get, pollEvery, queryKeys } from '@/api';
 import { useAttention, useDebounce } from '@/hooks';
 import { shownNumber } from '@/lib/measured';
+import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf, poolPath } from '../model/listed';
 import type { PoolLive } from '../model/live';
 
@@ -24,6 +25,8 @@ export const QUIET_MS = 15_000;
 const IDLE_MS = 60_000;
 const retry = (failures: number, error: unknown) =>
   failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server');
+const termsOf = (quote: unknown) =>
+  JSON.stringify(quote, (key, value) => (['asOf', 'observedAt', 'expiresAt'].includes(key) ? undefined : value));
 
 /** The pool's live price, as its live state holds it, or null while it is not known. */
 export function useLivePrice(identity: PoolPathIdentity, detailAsOf: number) {
@@ -47,26 +50,26 @@ export function useLivePrice(identity: PoolPathIdentity, detailAsOf: number) {
  * its `expiresAt`, so a panel never sends one older than its signing window. `query` null asks for nothing; a
  * refusal (400, 409) is not tried again: the same question gets the same answer.
  *
- * `drift` tells a question that changed only because the price moved (a range that follows it) from one the user
- * changed. The quote keeps the rhythm of the backend's (no new quote on a small move of the price):
- * a drifted question waits for the next 15 s ask, or for `latest` and `resume`, which ask it as it is then.
+ * `intent` is what the user picked before the range followed the market. The full request still determines
+ * the price and terms. Only passive price movement can wait until the next refresh.
  */
 export function useQuote<T extends { expiresAt: number }>(
   identity: PoolPathIdentity,
   route: 'zap-quote' | 'swap-quote',
   schema: z.ZodType<T>,
   query: Record<string, string> | null,
-  drift?: (asked: Record<string, string>, next: Record<string, string>) => boolean,
+  intent?: string,
 ) {
   const client = useQueryClient();
-  const textOf = (question: Record<string, string> | null) =>
-    question ? new URLSearchParams(question).toString() : null;
-  // The question the quote answers: the user's latest one, or an older one the price alone has moved away from.
-  const [asked, setAsked] = useState(query);
-  const now = textOf(query);
-  const drifted = query !== null && asked !== null && now !== textOf(asked) && (drift?.(asked, query) ?? false);
-  if (!drifted && now !== textOf(asked)) setAsked(query);
-  const text = drifted ? textOf(asked) : now;
+  const pool = poolKeyOf(identity);
+  const { priceImpactPercent, maxGasUsd, confirmTransactions, gasReserve } = usePreferences();
+  const now = query ? new URLSearchParams(query).toString() : null;
+  const edit = now === null ? null : (intent ?? now);
+  const [asked, setAsked] = useState({ pool, edit, text: now });
+  const changed = pool !== asked.pool || edit !== asked.edit;
+  if (changed) setAsked({ pool, edit, text: now });
+  const text = changed ? now : asked.text;
+  const drifted = text !== now;
   const settled = useDebounce(text, PAUSE_MS);
   const present = useAttention(IDLE_MS);
   const [paused, setPaused] = useState(false);
@@ -81,7 +84,6 @@ export function useQuote<T extends { expiresAt: number }>(
   }
   const live = !paused && present;
 
-  const pool = poolKeyOf(identity);
   const waiting = text !== settled;
   const ask = (question: string | null, signal: AbortSignal) =>
     get(`${poolPath(identity)}/${route}`, schema, {
@@ -105,25 +107,29 @@ export function useQuote<T extends { expiresAt: number }>(
   });
 
   const input = useMemo(
-    () => (live && !result.isPaused && now !== null ? ([...queryKeys.pool(pool), route, now] as const) : null),
-    [live, result.isPaused, pool, route, now],
+    () =>
+      live && !result.isPaused && edit !== null
+        ? { pool, route, edit, priceImpactPercent, maxGasUsd, confirmTransactions, gasReserve }
+        : null,
+    [live, result.isPaused, pool, route, edit, priceImpactPercent, maxGasUsd, confirmTransactions, gasReserve],
   );
-  const active = useRef(input);
+  const active = useRef({ input, now });
   useLayoutEffect(() => {
-    active.current = input;
+    active.current = { input, now };
     return () => {
-      active.current = null;
+      active.current = { input: null, now: null };
     };
-  }, [input]);
+  }, [input, now]);
 
   const { refetch, dataUpdatedAt } = result;
   // Asks again: the question as it is now, when the price has moved it, else the same one.
   const again = () => {
-    if (drifted) setAsked(query);
+    if (drifted) setAsked({ pool, edit, text: now });
     else void refetch();
   };
   // The next quiet ask: 15 s after the answer on screen, while the user is here.
-  const refreshAt = live && !waiting && result.isSuccess && dataUpdatedAt > 0 ? dataUpdatedAt + QUIET_MS : null;
+  const refreshAt =
+    live && !waiting && !result.isFetching && result.isSuccess && dataUpdatedAt > 0 ? dataUpdatedAt + QUIET_MS : null;
   // Each answer is asked again once: a moved question's own answer sets the next time.
   const asks = useRef<number | null>(null);
   // The timer is set by the answer, and asks what is current when it goes.
@@ -154,17 +160,19 @@ export function useQuote<T extends { expiresAt: number }>(
   // The quote asked again now, for the moment the user sends: the answer to the question as it is now (moved with the
   // price, if it was), or undefined when there is none.
   const latest = async () => {
-    if (!input || active.current !== input || waiting || expired || !result.isSuccess || result.isPlaceholderData)
+    if (!input || active.current.input !== input || waiting || expired || !result.isSuccess || result.isPlaceholderData)
       return;
-    if (drifted) setAsked(query);
+    if (drifted) setAsked({ pool, edit, text: now });
     try {
       const data = await client.fetchQuery({
-        queryKey: input,
+        queryKey: [...queryKeys.pool(pool), route, now],
         queryFn: ({ signal }) => ask(now, signal),
         staleTime: 0,
         retry,
       });
-      return active.current === input && data.expiresAt * 1000 > Date.now() ? data : undefined;
+      if (active.current.input !== input || data.expiresAt * 1000 <= Date.now()) return;
+      const reviewRequired = drifted || active.current.now !== now || termsOf(data) !== termsOf(result.data);
+      return { ...data, reviewRequired };
     } catch (error) {
       if (error instanceof ApiError || isCancelledError(error)) return;
       throw error;

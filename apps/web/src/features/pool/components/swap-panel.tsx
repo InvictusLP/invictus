@@ -175,7 +175,7 @@ export function SwapPanel({
     setTurns(turns + 1);
     setPayPick(receive);
     setReceivePick(pay);
-    setAmount(current ? unitsText(current.receives.units, current.receives.token.decimals) : '');
+    setAmount(shown && !stale ? unitsText(shown.receives.units, shown.receives.token.decimals) : '');
   };
 
   // Swap asks the quote once more and sends that answer (always the latest quote).
@@ -239,9 +239,8 @@ export function SwapPanel({
       done: () => `Swapped ${tokenAmountText(fresh.pays)} for ${fresh.receives.token.symbol}`,
       operation: () => request ?? [],
     };
-    if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
-    // Checked here as well as where it is sent: a blocked swap never leaves the panel.
     if (spec.blocked?.({})) return;
+    if (preferences.confirmTransactions || fresh.reviewRequired) return onReview ? onReview(spec) : setReview(spec);
     void sendSpec(spec);
   };
 

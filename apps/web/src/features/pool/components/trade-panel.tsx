@@ -272,8 +272,13 @@ export function TradePanel({
   // number of bins on a bin pool, the same ratio elsewhere, with the bins painted in its shape. A preset stays lit, and
   // the amounts are left as typed: only the user's own moves rebalance them.
   const followed = useRef<number | null>(null);
-  // The range and shape the price moved last, so the quote can tell them from the user's own (`drift`).
-  const moved = useRef<{ range: PriceRange; shape: BinShape } | null>(null);
+  const moved = useRef<{ range: PriceRange; shape: BinShape; original: { range: RangeDraft; shape: BinShape } } | null>(
+    null,
+  );
+  const picked =
+    moved.current && moved.current.range === range && moved.current.shape === shape
+      ? moved.current.original
+      : { range, shape };
   // Only a move of the live price moves the range: the rest is read as it is then.
   const follow = useEffectEvent((livePrice: number) => {
     const before = followed.current;
@@ -298,7 +303,7 @@ export function TradePanel({
       if (ratio === 1) return;
       next = { low: priceRange.low * ratio, high: priceRange.high * ratio };
     }
-    moved.current = { range: next, shape: nextShape };
+    moved.current = { range: next, shape: nextShape, original: picked };
     typedMove.current = true;
     if (range === placed) setPlaced(next);
     if (range === narrowedTo) setNarrowedTo(next);
@@ -434,25 +439,17 @@ export function TradePanel({
           speed: speedOf(preferences.priority),
         })
       : null;
-  // Only the price moved the question when the range and shape are the ones it moved, and the rest is as asked: the
-  // range and the weights then wait for the quote's next ask.
-  const byPrice = moved.current !== null && moved.current.range === priceRange && moved.current.shape === shape;
-  // A zap's two amounts are what its coin buys at the price, so they move with it too: while the coin and its amount
-  // are as asked, a new split of them waits as well. Each question keeps the coin and amount it was made of.
-  const paid = `${fund}:${pay}`;
-  const madeOf = useRef(new WeakMap<Record<string, string>, string>());
-  if (query) madeOf.current.set(query, paid);
-  const quote = useZapQuote(identity, query, (asked, next) => {
-    const split = zapping && madeOf.current.get(asked) === paid;
-    if (!byPrice && !split) return false;
-    const rest = (question: Record<string, string>) => {
-      const others = { ...question };
-      if (byPrice) for (const key of ['low', 'high', 'weights']) delete others[key];
-      if (split) for (const key of ['amountBase', 'amountQuote']) delete others[key];
-      return new URLSearchParams(others).toString();
-    };
-    return rest(asked) === rest(next);
-  });
+  const intent = JSON.stringify([
+    fund,
+    zapping ? pay : tokenAmounts,
+    picked,
+    grid.kind,
+    balances.walletId,
+    preferences.slippagePercent,
+    preferences.priority,
+    settingKey,
+  ]);
+  const quote = useZapQuote(identity, query, intent);
   // A quote past its 20 s is never sent; the button asks for a new one first.
   const shown = quote.waiting || quote.isPlaceholderData || quote.error ? undefined : quote.data;
   const stale = shown !== undefined && (quote.expired || quote.paused);
@@ -515,7 +512,8 @@ export function TradePanel({
     if (!latest) return;
     const request = balances.walletId && query ? depositRequest(pool, balances.walletId, query, zapping) : null;
     const spec = depositPreview(pool, latest, priceRange, preferences, total, zapping, request);
-    if (preferences.confirmTransactions) {
+    if (spec.blocked?.({})) return;
+    if (preferences.confirmTransactions || latest.reviewRequired) {
       if (onReview) onReview(spec);
       else setReview(spec);
       return;

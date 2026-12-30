@@ -14,29 +14,44 @@ test.beforeAll(async () => {
       contents: `
         import { useState } from 'react';
         import { createRoot } from 'react-dom/client';
+        import { useQueryClient } from '@tanstack/react-query';
+        import { queryKeys } from '@/api';
         import { TooltipProvider } from '@/components/ui/tooltip';
         import { QueryProvider } from '@/providers/query';
+        import { applyPreferences, PreferencesProvider } from '@/providers/preferences';
+        import { poolKeyOf } from '@/features/pool/model/listed';
         import { TradePanel } from '@/features/pool/components/trade-panel';
         import { SwapPanel } from '@/features/pool/components/swap-panel';
         function Panel() {
           const [range, onRange] = useState(null);
+          const client = useQueryClient();
+          const { detail } = window;
+          window.changeLimit = () => applyPreferences({priceImpactPercent: '0.1'});
+          window.tick = () => client.setQueryData(queryKeys.poolLive(poolKeyOf(detail.pool.identity)), {
+            price: {...detail.poolPrice, value: '1.36269'}, asOf: detail.asOf + 1,
+          });
           const props = {
-            identity: window.detail.pool.identity,
-            detail: window.detail,
-            onReview: spec => document.querySelector('output').textContent = spec.rows({})[0].value,
+            identity: detail.pool.identity,
+            detail,
+            onReview: spec => {
+              const output = document.querySelector('output');
+              output.textContent = spec.rows({})[0].value;
+              output.dataset.request = JSON.stringify(spec.operation({}));
+            },
           };
           return location.hash === '#Swap'
             ? <SwapPanel {...props} />
             : <TradePanel {...props} range={range} onRange={onRange} liquidityRevision={null} zapAmount={null} />;
         }
         createRoot(document.querySelector('main')).render(
-          <QueryProvider><TooltipProvider><Panel /></TooltipProvider></QueryProvider>
+          <QueryProvider><PreferencesProvider><TooltipProvider><Panel /></TooltipProvider></PreferencesProvider></QueryProvider>
         );`,
       loader: 'tsx',
       resolveDir: process.cwd(),
     },
     alias: {
       '@/providers/auth': `data:text/javascript,export const useAuth = () => ({status:'signed-in'}); export const useAccountId = () => 'simulated';`,
+      '@/features/actions/components/action-dialog': `data:text/javascript,export const ActionDialog = () => null; export const useSendSpec = () => () => document.querySelector('output').textContent = 'Direct action';`,
     },
     bundle: true,
     write: false,
@@ -66,18 +81,22 @@ async function hold(page: Page, start: () => Promise<void>) {
   return next.promise;
 }
 
-async function open(page: Page, tab: 'Deposit' | 'Swap', base = 'RIQU') {
+async function open(page: Page, tab: 'Deposit' | 'Swap', base = 'RIQU', confirmTransactions = true) {
   const pool = runtime.market.find(
     (p) => p.identity.protocol === 'meteora' && p.base.symbol === base && p.quote.symbol === 'SOL',
   );
   if (!pool) throw new Error(`Expected the simulated ${base} / SOL pool`);
   const detail = runtime.request(poolPath(pool.identity)).body;
   await page.clock.install({ time: new Date(BUILD_EPOCH * 1000) });
-  await page.addInitScript((detail) => {
-    Object.assign(window, { detail });
-    const read = window.fetch;
-    window.fetch = (url, init) => read(url, String(url).includes('-quote?') ? { ...init, signal: null } : init);
-  }, detail);
+  await page.addInitScript(
+    ({ detail, confirmTransactions }) => {
+      Object.assign(window, { detail });
+      localStorage.setItem('invictus:preferences', JSON.stringify({ confirmTransactions }));
+      const read = window.fetch;
+      window.fetch = (url, init) => read(url, String(url).includes('-quote?') ? { ...init, signal: null } : init);
+    },
+    { detail, confirmTransactions },
+  );
   await page.route('**/v1/**', (route) => answer(route));
   await page.route('**/panels.js', (route) => route.fulfill({ contentType: 'text/javascript', body: script }));
   await page.route('**/panels', (route) =>
@@ -96,6 +115,61 @@ async function open(page: Page, tab: 'Deposit' | 'Swap', base = 'RIQU') {
   if (base === 'RIQU') await expect(terms).toContainText(tab === 'Deposit' ? '$36.84' : '0.1465 RIQU');
   await expect(action).toBeEnabled();
   return { input, terms, action, review };
+}
+
+test('Swap carries the receive units across a turn during a periodic read', async ({ page }) => {
+  const { action, terms } = await open(page, 'Swap');
+  const refresh = await hold(page, () => page.clock.fastForward(15_500));
+  await expect(action).toBeDisabled();
+  const turn = page.getByRole('button', { name: 'Pay with RIQU instead', exact: true });
+  const pending = hold(page, () => turn.click());
+  const amount = page.getByRole('textbox', { name: 'Amount of RIQU to pay', exact: true });
+  await expect(amount).toHaveValue('0.147986972');
+  const reversed = await pending;
+  expect(new URL(reversed.request().url()).searchParams.get('amount')).toBe('147986972');
+  await answer(refresh, BUILD_EPOCH + 16);
+  await expect(terms).toHaveCount(0);
+  await expect(action).toBeDisabled();
+  await expect(amount).toHaveValue('0.147986972');
+  await answer(reversed, BUILD_EPOCH + 16);
+  await expect(terms).toContainText('SOL');
+});
+
+for (const confirm of [true, false]) {
+  test(`Deposit reviews the exact quoted split and range across a price tick (review: ${confirm})`, async ({
+    page,
+  }) => {
+    const { action, review, input } = await open(page, 'Deposit', 'RIQU', confirm);
+    const range = page.getByRole('slider', { name: 'Move the range' });
+    const original = await range.getAttribute('aria-valuetext');
+    const final = await hold(page, () => action.click());
+    const asked = new URL(final.request().url()).searchParams;
+    await page.evaluate('window.tick()');
+    await expect(range).not.toHaveAttribute('aria-valuetext', original ?? '');
+    await answer(final);
+    await expect(review).toHaveText('0.2000 SOL');
+    expect(JSON.parse((await review.getAttribute('data-request')) ?? 'null')).toMatchObject({
+      amountBase: asked.get('amountBase'),
+      amountQuote: asked.get('amountQuote'),
+      range: { low: asked.get('low'), high: asked.get('high') },
+      weights: asked.get('weights'),
+      strategy: asked.get('strategy'),
+    });
+    await expect(input).toHaveValue('0.2');
+  });
+
+  for (const tab of ['Deposit', 'Swap'] as const) {
+    test(`${tab} respects a tighter impact limit during the final read (review: ${confirm})`, async ({ page }) => {
+      const { action, review, input } = await open(page, tab, 'RIQU', confirm);
+      const final = await hold(page, () => action.click());
+      await page.evaluate('window.changeLimit()');
+      await answer(final);
+      await expect(action).toHaveAccessibleName('Over your limits');
+      await expect(action).toBeDisabled();
+      await expect(review).toBeEmpty();
+      await expect(input).toHaveValue('0.2');
+    });
+  }
 }
 
 for (const tab of ['Deposit', 'Swap'] as const) {
