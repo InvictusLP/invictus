@@ -35,8 +35,9 @@ const LOOK: Record<AnnouncementLevel, { icon: typeof Info; band: string; line: s
 };
 
 /**
- * The bars over the top bar: an update of the servers, or anything else the team must tell every user now. Each one
- * stays until it is closed; a closed one stays closed in this browser, and a new one (a new id) shows again.
+ * The bars between the page and the status bar: an update of the servers, or anything else the team must tell every
+ * user now. They take their own row, so they cover no control, and sit at the bottom, so the page above keeps its place.
+ * Each one stays until it is closed; a closed one stays closed in this browser, and a new one (a new id) shows again.
  */
 export function AnnouncementBar() {
   const announcements = useAnnouncements();
@@ -46,7 +47,7 @@ export function AnnouncementBar() {
   const open = announcements.data.banners.filter((banner) => !seen.closed.includes(banner.id));
   if (open.length === 0) return null;
   return (
-    <div className="absolute inset-x-0 bottom-12 z-40 in-[.mobile-shell:has(main_:focus-visible)]:top-0 in-[.mobile-shell:has(main_:focus-visible)]:bottom-auto max-h-[40dvh] overflow-y-auto lg:bottom-9">
+    <div className="max-h-[40dvh] shrink-0 overflow-y-auto">
       {open.map((banner) => (
         <Bar key={banner.id} banner={banner} />
       ))}
@@ -58,8 +59,8 @@ export function AnnouncementBar() {
 const FOLD_MS = 300;
 
 /**
- * One bar. It comes down from the top with a band of light crossing it once, and folds up when it is closed, without moving
- * the contents of the page.
+ * One bar. It comes up from the bottom with a band of light crossing it once, and folds away when it is closed, giving
+ * its row back to the page.
  */
 function Bar({ banner }: { banner: AnnouncementBanner }) {
   const [closing, setClosing] = useState(false);
@@ -75,7 +76,7 @@ function Bar({ banner }: { banner: AnnouncementBanner }) {
     <div className="fold" data-closing={closing ? '' : undefined}>
       <div
         role={banner.level === 'info' ? 'status' : 'alert'}
-        className="relative isolate flex min-h-0 animate-in items-center justify-center overflow-hidden bg-panel px-11 fade-in-0 slide-in-from-top-2 duration-500 ease-ui motion-reduce:animate-none"
+        className="relative isolate flex min-h-0 animate-in items-center justify-center overflow-hidden bg-panel px-11 fade-in-0 slide-in-from-bottom-2 duration-500 ease-ui motion-reduce:animate-none"
       >
         <span aria-hidden className={cn('absolute inset-0 -z-10 bg-linear-to-r', look.band)} />
         <span
@@ -84,7 +85,7 @@ function Bar({ banner }: { banner: AnnouncementBanner }) {
         />
         <span
           aria-hidden
-          className={cn('absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent to-transparent', look.line)}
+          className={cn('absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent', look.line)}
         />
         <p className="flex min-h-9 min-w-0 py-1.5 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-center text-fg-strong text-meta">
           <span

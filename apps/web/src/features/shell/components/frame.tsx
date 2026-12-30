@@ -36,14 +36,13 @@ function MobileShell({
 }) {
   return (
     <div className="mobile-shell relative isolate flex h-dvh flex-col overflow-hidden bg-app">
-      {/* Notices float above the list, clear of the navigation and page controls. */}
-      {notice}
       <div className="relative isolate shrink-0">
         {/* Decoration only: faint dots behind the top bar, fading out to the right and before the bar ends. */}
         <DotField pattern="halftone" className="inset-x-0 top-0 -z-10 h-16" />
         {header}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+      {notice}
       {status}
     </div>
   );

@@ -674,7 +674,7 @@
   }
 }
 
-/* A notice bar folds up as it is closed, so the top bar under it slides up instead of jumping. */
+/* A notice bar folds away as it is closed, so the page above it grows into its row instead of jumping. */
 @utility fold {
   display: grid;
   grid-template-rows: 1fr;
