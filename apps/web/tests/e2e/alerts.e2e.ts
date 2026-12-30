@@ -15,7 +15,7 @@ for (const width of [375, 1280]) {
     });
     await page.goto('/alerts/');
     const main = page.locator('main');
-    await expect(main.getByRole('heading', { name: 'Range and account alerts' })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Your alerts' })).toBeVisible();
     await expect(main).not.toContainText(/liquidity|balances|earnings/i);
     await expect(main.locator('.content-enter')).toHaveCSS('animation-name', 'none');
     const signIn = main.getByRole('button', { name: 'Sign in' });
