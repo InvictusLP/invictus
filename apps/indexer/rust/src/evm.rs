@@ -23,12 +23,13 @@ use Failure::*;
 #[cfg(feature = "live-store")]
 pub(crate) mod budget;
 pub(crate) mod config;
+mod getters;
 mod range;
 mod verify;
 pub use config::{Plan, plan};
-pub use verify::Limits;
 #[cfg(feature = "live-store")]
 pub(crate) use verify::{Call, address, ask};
+pub use verify::{Identity, Limits, Resolution};
 pub trait Endpoint {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value>;
     fn checked<T>(
@@ -58,11 +59,12 @@ pub struct Source<E> {
     topics: BTreeSet<Hash>,
     bits: Vec<[usize; 3]>,
     span: Span,
-    last_head: Option<u64>,
+    last_head: Option<Block>,
     capacity: NonZeroUsize,
     order: VecDeque<u64>,
     ring: BTreeMap<u64, Full>,
-    rejected: BTreeSet<Address>,
+    /// Emitters not followed for now, and whether they failed to answer.
+    rejected: BTreeMap<Address, bool>,
     expiry: VecDeque<(Address, u64)>,
 }
 #[derive(Debug, Clone)]
@@ -228,7 +230,7 @@ impl<E: Endpoint> Source<E> {
             capacity: ring,
             order: VecDeque::new(),
             ring: BTreeMap::new(),
-            rejected: BTreeSet::new(),
+            rejected: BTreeMap::new(),
             expiry: VecDeque::new(),
         })
     }
@@ -359,7 +361,7 @@ impl<E: Endpoint> Source<E> {
             .map(|b| b.header.time_ms)
     }
     pub fn last_head(&self) -> Option<u64> {
-        self.last_head
+        self.last_head.map(|b| b.height)
     }
     #[cfg(feature = "live-store")]
     pub(crate) fn audit_span(&self, limit: NonZeroU64) -> NonZeroU64 {
@@ -413,8 +415,8 @@ impl<E: Endpoint> Source<E> {
         let high = head.header.block.height;
         // Defer a regression for one poll. The next range still has to prove
         // its cursor, even if the previous high-water mark was spurious.
-        let previous = self.last_head.replace(high);
-        if self.sparse && previous.is_some_and(|n| high < n) {
+        let previous = self.last_head.replace(head.header.block);
+        if self.sparse && previous.is_some_and(|b| high < b.height) {
             return Ok(Read::Idle);
         }
         let Some(range @ Range { from, to }) = follow::next(

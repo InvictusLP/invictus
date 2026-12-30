@@ -1434,6 +1434,90 @@ async fn fork() {
     }
 }
 
+/// One fork takes back trades of a pool that stays, and every trade of two that were first observed above it: one goes,
+/// one is still named by a position.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn observed() {
+    let mut db = connection().await;
+    let mut owner = PgConnection::connect_with(&container_config())
+        .await
+        .unwrap();
+    execute(&mut owner, PRICED).await;
+    let start = 1_800_000_000u64;
+    let to = Block {
+        height: (start - 100) / 2,
+        hash: hash((start - 100) / 2),
+    };
+    sqlx::query(
+        "UPDATE market.pools SET observed_block=$1,verified_block=$1,verified_hash=decode(repeat('07',32),'hex')
+         WHERE pool_id>1",
+    )
+    .bind(start as i64 / 2)
+    .execute(&mut owner)
+    .await
+    .unwrap();
+    execute(
+        &mut owner,
+        "INSERT INTO market.positions(chain_no,variant_id,position_model,pool_id,position_ref,owner,status,block_number)
+         SELECT chain_no,variant_id,'nft',pool_id,'\\x01',decode(repeat('04',20),'hex'),'open',1
+         FROM market.pools WHERE pool_id=3",
+    )
+    .await;
+    let mut directory = one_pool();
+    let scale = directory["pool"].scale;
+    directory.extend([2, 3].map(|id| (id.to_string(), Pool { id, scale })));
+    let mut events = vec![swap(start - 500_000, 1)];
+    events.extend((0..60u32).map(|n| swap(start - 216_000 + u64::from(n) * 3000, n + 2)));
+    let mut cursor = Cursor::take(&mut db, 7).await.unwrap();
+    cursor = write(&mut db, cursor, &directory, "pool", events, 0).await;
+    for (pool, n) in [("2", 100), ("3", 200), ("pool", 300)] {
+        let events = (0..3u32).map(|i| swap(start + u64::from(n + i), n + i));
+        cursor = write(&mut db, cursor, &directory, pool, events.collect(), 0).await;
+    }
+    refresh_now(&mut db, &mut owner).await;
+    // Three seconds of trades cover no frame yet, but do have their minute.
+    for (pool, frames) in [(1, 6), (2, 0), (3, 0)] {
+        assert_eq!(oracle(&mut db, pool).await, (0, frames), "pool {pool}");
+    }
+    rollback(&mut db, cursor, to, &directory).await.unwrap();
+    refresh_now(&mut db, &mut owner).await;
+    assert_eq!(oracle(&mut db, 1).await, (0, 6));
+    let left = |table: &'static str| {
+        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+            "SELECT DISTINCT pool_id FROM market.{table} ORDER BY 1"
+        )))
+    };
+    for (table, pools) in [
+        ("swap_minutes", vec![1]),
+        ("pools", vec![1, 3]),
+        ("pool_windows", vec![1, 3]),
+        // The removed pool stays until the worker takes it out of the directory.
+        ("pool_due", vec![1, 2, 3]),
+        (
+            "pool_due WHERE rebuild_from_at IS NOT NULL OR revalue<>'{}'",
+            vec![],
+        ),
+    ] {
+        assert_eq!(
+            left(table).fetch_all(&mut db).await.unwrap(),
+            pools,
+            "{table}"
+        );
+    }
+    let kept: Vec<(Option<i64>, Option<i64>, String)> = sqlx::query_as(
+        "SELECT w.swaps::bigint,p.observed_block,w.gaps->>'swaps' FROM market.pool_windows w
+         JOIN market.pools p USING(pool_id) WHERE pool_id=3",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(
+        kept,
+        vec![(None, None, "incomplete swap coverage".to_owned()); 6]
+    );
+}
+
 /// Late prices that hold for a shorter time than the price they replace leave none of its trades behind.
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]

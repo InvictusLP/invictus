@@ -11,7 +11,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DrawerClose, DrawerContent, DrawerSection } from '@/components/ui/drawer';
 import { Skeleton } from '@/components/ui/skeleton';
 import { notices } from '@/components/ui/toast';
-import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
 import { usePoolFacets } from '../hooks/use-pool-list';
 
@@ -32,11 +31,14 @@ const grouped = (number: string) => {
 /** One end of a range: a number typed freely, with a button that empties it once it is set. */
 function Bound({
   label,
+  of,
   value,
   signed,
   onChange,
 }: {
   label: string;
+  /** The range it is an end of, for its accessible name: "TVL". */
+  of: string;
   value: string;
   signed: boolean;
   onChange: (next: string) => void;
@@ -64,7 +66,7 @@ function Bound({
       <input
         inputMode="decimal"
         autoComplete="off"
-        aria-label={label}
+        aria-label={`${of} ${label}`}
         aria-invalid={invalid}
         // Thousands are separated while the field is at rest, and not while it is being typed in.
         value={editing ? typed : grouped(typed)}
@@ -79,7 +81,7 @@ function Bound({
       {set ? (
         <button
           type="button"
-          aria-label={`Clear ${label}`}
+          aria-label={`Clear ${of} ${label}`}
           onClick={() => onType('')}
           className="absolute right-1 flex size-5.5 items-center justify-center rounded-seg text-fg-soft transition-colors duration-200 ease-ui hover:text-white"
         >
@@ -124,6 +126,7 @@ function RangeField({ range, timeframe, value, onChange }: RangeFieldProps) {
       >
         <Bound
           label="Min"
+          of={range.label}
           value={min}
           signed={'signed' in range}
           onChange={(next) => onChange({ [`${range.id}Min`]: next })}
@@ -131,13 +134,16 @@ function RangeField({ range, timeframe, value, onChange }: RangeFieldProps) {
         <span aria-hidden className="my-2.5 w-px bg-line" />
         <Bound
           label="Max"
+          of={range.label}
           value={max}
           signed={'signed' in range}
           onChange={(next) => onChange({ [`${range.id}Max`]: next })}
         />
       </div>
       {empty ? (
-        <span className="text-meta text-neg">The least value is above the greatest, so no pool can pass.</span>
+        <span role="alert" className="text-meta text-neg">
+          Min is above max
+        </span>
       ) : null}
     </div>
   );
@@ -263,7 +269,8 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
       <RangeField key={range.id} range={range} timeframe={timeframe} value={value} onChange={onChange} />
     ));
   const ticks = (group: 'token' | 'pool') => (
-    <div className="grid grid-cols-2 gap-2">
+    // A tick left alone in its row takes the whole of it, so its name is never cut.
+    <div className="grid grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2">
       {FLAGS.filter((item) => item.group === group).map((item) => (
         <Tick
           key={item.id}
@@ -280,7 +287,8 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
     const count = setIn(value, group);
     return count > 0 ? (
       <span className="num rounded-pill bg-accent/14 px-2 py-0.5 font-medium text-accent-hi text-meta">
-        {count} set
+        {count}
+        <span className="sr-only"> set</span>
       </span>
     ) : null;
   };
@@ -288,7 +296,7 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
     data ? (
       <div className="flex flex-wrap gap-1.5">{content(data)}</div>
     ) : facets.isError ? (
-      <p className="text-fg-soft">These choices could not be read.</p>
+      <p className="text-fg-dim text-meta">Unavailable</p>
     ) : (
       <div className="flex flex-wrap gap-1.5">
         {['a', 'b', 'c', 'd'].map((key) => (
@@ -299,7 +307,7 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
 
   return (
     <DrawerContent
-      title="Filter by"
+      title="Filters"
       onOpenAutoFocus={(event) => {
         // Focusing Close opens its tooltip and makes the first Escape dismiss only that tooltip.
         if (event.currentTarget instanceof HTMLElement) {
@@ -338,9 +346,9 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
       {/* What is set, each with its own way off. It stays at the top while the groups scroll under it. */}
       <div className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-1.5 border-line-soft border-b bg-panel/95 px-5 py-2.5 backdrop-blur-md">
         {set.length === 0 ? (
-          <span className="text-fg-soft">
-            {data ? `${data.total.toLocaleString('en-US')} pools. No filter is set.` : 'No filter is set.'}
-          </span>
+          data ? (
+            <span className="num text-fg-soft text-meta">{data.total.toLocaleString('en-US')} pools</span>
+          ) : null
         ) : (
           set.map((item) => (
             <span
@@ -348,26 +356,27 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
               className="num flex h-7 items-center rounded-pill bg-accent/10 pl-2.5 font-medium text-meta text-white inset-ring inset-ring-accent/45"
             >
               {item.label}
-              <Tooltip content="Remove filter">
-                <button
-                  type="button"
-                  aria-label={`Remove ${item.label}`}
-                  onClick={() => onChange(item.clear)}
-                  className="flex h-full items-center pr-2 pl-1.5 text-fg-soft transition-colors duration-200 ease-ui hover:text-white"
-                >
-                  <X aria-hidden className="size-3" />
-                </button>
-              </Tooltip>
+              <button
+                type="button"
+                aria-label={`Remove ${item.label}`}
+                onClick={() => onChange(item.clear)}
+                className="flex h-full items-center pr-2 pl-1.5 text-fg-soft transition-colors duration-200 ease-ui hover:text-white"
+              >
+                <X aria-hidden className="size-3" />
+              </button>
             </span>
           ))
         )}
       </div>
 
       {facets.isError ? (
-        <div className="flex items-center justify-between gap-3 border-line-soft border-b px-5 py-3 text-fg-soft">
-          The choices could not be read from the API.
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border-line-soft border-b px-5 py-3 text-fg-soft"
+        >
+          Some filters are unavailable
           <Button variant="quiet" size="sm" onClick={() => void facets.refetch()}>
-            Retry
+            Try again
           </Button>
         </div>
       ) : null}
@@ -404,7 +413,7 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
           {launchpadsOpen || value.launchpads.length > 0
             ? choices((facet) =>
                 facet.launchpads.length === 0 && value.launchpads.length === 0 ? (
-                  <p className="text-fg-soft">No pool here came from a launchpad.</p>
+                  <p className="text-fg-soft">None</p>
                 ) : (
                   withChosen(facet.launchpads, value.launchpads, (id) => ({ id, name: id, count: 0 })).map((item) => (
                     <Choice

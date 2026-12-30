@@ -35,22 +35,22 @@ impl Endpoint for Fake {
                     .unwrap()
                     .parse::<Address>()
                     .unwrap();
-                let words = if params[0]["gas"] == format!("{:#x}", 500000 * 6) {
-                    vec![
+                if params[0].get("to").is_none() {
+                    // The getters of one pool: a flag before each word.
+                    let mut answered = [0; 32];
+                    answered[31] = 1;
+                    let words = [
                         factory.into_word().0,
                         Address::repeat_byte(1).into_word().0,
                         Address::repeat_byte(2).into_word().0,
                         [0; 32],
                         [0; 32],
                         [0; 32],
-                    ]
-                } else {
-                    vec![pool.into_word().0]
-                };
-                let items = words
-                    .into_iter()
-                    .map(|w| (true, Bytes::copy_from_slice(&w)))
-                    .collect::<Vec<_>>();
+                    ];
+                    let answer = words.map(|w| [answered, w].concat()).concat();
+                    return Ok(json!(hex::encode_prefixed(answer)));
+                }
+                let items = vec![(true, Bytes::copy_from_slice(pool.into_word().as_slice()))];
                 Ok(json!(hex::encode_prefixed(items.abi_encode())))
             }
             "eth_getBlockByNumber" => {

@@ -14,10 +14,13 @@ import {
   Pencil,
   Shuffle,
   Trash2,
+  Wallet as WalletIcon,
 } from 'lucide-react';
 import { type CSSProperties, useMemo, useState } from 'react';
 import { Group, Panel as ResizablePanel } from 'react-resizable-panels';
+import { Logo } from '@/components/identity/logo';
 import { CHAINS, chainOf } from '@/components/identity/registry';
+import { EmptyState } from '@/components/states/empty-state';
 import { Button } from '@/components/ui/button';
 import { DotField } from '@/components/ui/dot-field';
 import { Input } from '@/components/ui/input';
@@ -30,7 +33,7 @@ import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ActionDialog, type ActionSpec } from '@/features/actions/components/action-dialog';
 import { stepUp } from '@/features/actions/model/step-up';
-import { useCopied, useMediaQuery, useMoney } from '@/hooks';
+import { useCopied, useMediaQuery, useMoney, useReturnFocus } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatUsd, shortAddress } from '@/lib/format';
@@ -62,7 +65,7 @@ import {
   worthOf,
 } from '../model/wallet-rules';
 import { ApprovalsButton } from './approvals';
-import { CardHead, Subject } from './card';
+import { CardHead, Subject, TwoLines } from './card';
 import { Receive } from './receive';
 import { type Column, SimpleTable } from './simple-table';
 import { Usd, useHidden } from './values';
@@ -397,7 +400,7 @@ const moveProblem = (kind: Move, wallet: Wallet, wallets: readonly Wallet[]) => 
   const peers = peersOf(wallet, wallets);
   const empty = wallet.holdings.length === 0;
   if (kind === 'consolidate') return peers.length > 0 ? null : `No other ${FAMILY[wallet.family]} wallet`;
-  if (empty) return 'This wallet holds nothing to move';
+  if (empty) return 'No tokens';
   if ((kind === 'transfer' || kind === 'distribute') && peers.length === 0)
     return `No other ${FAMILY[wallet.family]} wallet`;
   if (kind === 'bridge' && !wallet.holdings.some((item) => bridgeTargets(item, CHAINS, wallets).length > 0))
@@ -408,6 +411,7 @@ const moveProblem = (kind: Move, wallet: Wallet, wallets: readonly Wallet[]) => 
 function QuickActions({ wallet, wallets }: { wallet: Wallet; wallets: readonly Wallet[] }) {
   const [move, setMove] = useState<Move | null>(null);
   const [receiving, setReceiving] = useState(false);
+  useReturnFocus(move !== null || receiving);
   const { gasReserve } = usePreferences();
   const money = useMoney();
   // A key that cannot start says why in its tooltip; Receive always can.
@@ -474,23 +478,6 @@ const PART = [
   'bg-white/8',
 ];
 
-/** A share as a figure over a short bar, in the colour of its part in the line of the wallet above. */
-/** A holding's part of its wallet; a dash and no bar while the wallet's value is not known. */
-function Share({ percent, rank }: { percent: string | null; rank: number }) {
-  if (percent === null) return <span className="num text-fg-dim">—</span>;
-  return (
-    <span className="flex flex-col items-end gap-1.5">
-      <span className="num font-medium text-fg-strong">{formatApr(percent)}</span>
-      <span aria-hidden className="relative block h-0.75 w-16 overflow-hidden rounded-full bg-fill-3">
-        <span
-          className={cn('grow-w absolute inset-y-0 left-0 rounded-full', PART[Math.min(rank, PART.length - 1)])}
-          style={{ '--w': `${Math.max(Number(percent), 2)}%` } as CSSProperties}
-        />
-      </span>
-    </span>
-  );
-}
-
 /**
  * A balance, and under it what of it cannot be spent now, each only when there is some: the part
  * an operation in flight holds, and what a bridge is still bringing, which is not in the balance and is counted
@@ -504,10 +491,12 @@ function Amount({ holding }: { holding: Holding }) {
     <span className="flex flex-col items-end gap-0.5">
       <span className="num font-medium text-white">{mask(amountText(holdingText(holding, 'amount')))}</span>
       {reserved ? (
-        <span className="num text-fg-dim text-meta">{mask(amountText(holdingText(holding, 'reserved')))} held</span>
+        <span className="num whitespace-nowrap text-fg-dim text-meta">
+          {mask(amountText(holdingText(holding, 'reserved')))} held
+        </span>
       ) : null}
       {arriving ? (
-        <span className="num text-fg-dim text-meta">
+        <span className="num whitespace-nowrap text-fg-dim text-meta">
           +{mask(amountText(holdingText(holding, 'inTransit')))} arriving
         </span>
       ) : null}
@@ -538,17 +527,20 @@ function Holdings({ wallet, asOf }: { wallet: Wallet; asOf: number }) {
         ),
       },
       { id: 'balance', label: 'Balance', cell: (row) => <Amount holding={row} /> },
-      { id: 'value', label: 'Value', cell: (row) => <Usd value={row.valueUsd} asOf={asOf} /> },
       {
-        id: 'share',
-        label: 'Share',
-        cell: (row) => <Share percent={row.percent} rank={wallet.holdings.indexOf(row)} />,
+        id: 'value',
+        label: 'Value',
+        // Under it, its part of the wallet: the bar over the table draws the same parts, largest first.
+        cell: (row) => (
+          <TwoLines under={(row.percent === null ? null : formatApr(row.percent)) ?? '—'}>
+            <Usd value={row.valueUsd} asOf={asOf} />
+          </TwoLines>
+        ),
       },
     ],
-    [asOf, wallet.holdings],
+    [asOf],
   );
-  if (wallet.holdings.length === 0)
-    return <p className="py-10 text-center text-fg-soft text-meta">This wallet holds no token</p>;
+  if (wallet.holdings.length === 0) return <p className="py-10 text-center text-fg-soft text-meta">No tokens</p>;
   return (
     <SimpleTable
       aria-label={`Holdings of ${wallet.name}`}
@@ -663,11 +655,9 @@ function Wallets({ data }: { data: WalletList }) {
 
   if (!wallet)
     return (
-      <p className="py-16 text-center text-fg-soft">
-        {every.length === 0
-          ? 'No wallet is left. Create one.'
-          : `No wallet on ${chain.name} yet. Create one, or switch the chain above.`}
-      </p>
+      <EmptyState icon={WalletIcon} action={<WalletNew full={full} onCreate={create} />}>
+        {every.length === 0 ? 'No wallets' : `No wallets on ${chain.name}`}
+      </EmptyState>
     );
   const list = (
     <>
@@ -676,9 +666,7 @@ function Wallets({ data }: { data: WalletList }) {
           <Usd value={total} asOf={data.asOf} />
           {/* Import rests until it goes through the wallet provider's own import with a step-up: a key is never typed
               into the terminal itself. */}
-          <Tooltip
-            content={room ? 'Import comes with a verified step-up' : `Up to ${MOST_WALLETS} wallets of each family`}
-          >
+          <Tooltip content={room ? 'Coming soon' : `Limit: ${MOST_WALLETS} per family`}>
             <span className="flex">
               {/* On a phone the two buttons are their icons, so the name of the card keeps its room. */}
               <Button variant="chip" size={phone ? 'icon' : 'lg'} aria-label="Import" disabled>
@@ -747,8 +735,9 @@ function Wallets({ data }: { data: WalletList }) {
   const actions = (
     <>
       <CardHead title="Quick actions">
-        <span className="truncate text-fg-muted text-meta">
-          {wallet.name} · {chain.name}
+        <span className="flex min-w-0 items-center gap-1.5 text-fg-muted text-meta">
+          <Logo name={chain.name} src={chain.logo} size={16} shape="square" />
+          <span className="truncate">{wallet.name}</span>
         </span>
       </CardHead>
       <QuickActions wallet={wallet} wallets={wallets} />
@@ -757,10 +746,7 @@ function Wallets({ data }: { data: WalletList }) {
   const holdings = (
     <>
       <CardHead title="Holdings" count={wallet.holdings.length}>
-        <span className="flex items-center gap-3">
-          <ApprovalsButton walletId={wallet.id} name={wallet.name} />
-          <Usd value={wallet.valueUsd} asOf={data.asOf} />
-        </span>
+        <ApprovalsButton walletId={wallet.id} name={wallet.name} />
       </CardHead>
       <div className="shrink-0 px-5 pb-3">
         <Composition wallet={wallet} />
@@ -787,13 +773,13 @@ function Wallets({ data }: { data: WalletList }) {
             <ResizablePanel defaultSize="62" minSize="40" className="flex min-w-0 flex-col">
               <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>{list}</section>
             </ResizablePanel>
-            <ResizeHandle />
+            <ResizeHandle label="Resize quick actions" />
             <ResizablePanel minSize="26" className="flex min-w-0 flex-col">
               <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>{actions}</section>
             </ResizablePanel>
           </Group>
         </ResizablePanel>
-        <ResizeHandle across />
+        <ResizeHandle across label="Resize holdings" />
         <ResizablePanel minSize="24" className="flex min-h-0 flex-col">
           <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>{holdings}</section>
         </ResizablePanel>
@@ -810,13 +796,7 @@ function Wallets({ data }: { data: WalletList }) {
 export function WalletsTab() {
   const query = useWallets();
   return (
-    <ViewState
-      fill
-      query={query}
-      name="The wallets"
-      isEmpty={(data) => data.wallets.length === 0}
-      empty="No wallet yet. Sign in to get one, or link your own."
-    >
+    <ViewState fill query={query} view="wallets">
       {(data) => <Wallets data={data} />}
     </ViewState>
   );
@@ -846,7 +826,7 @@ function ExportKey({ address, family, name }: { address: string; family: 'evm' |
     }
   };
   return (
-    <Tooltip content="Export the key, after you sign a step-up">
+    <Tooltip content="Sign to export key">
       <Button
         variant="ghost"
         size="icon"

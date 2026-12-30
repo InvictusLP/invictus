@@ -26,6 +26,15 @@ pub async fn rollback(
     for row in &deleted {
         affected.insert(row.try_get("pool_id")?);
     }
+    // Count the logs of the new branch too.
+    sqlx::query(
+        "UPDATE network.quarantine SET raw=raw||jsonb_build_object('lastBlock',$2::bigint)
+        WHERE chain_no=$1 AND reason='emitter-unanswered' AND (raw->>'lastBlock')::bigint>$2",
+    )
+    .bind(chain)
+    .bind(height)
+    .execute(&mut *tx)
+    .await?;
     let known: BTreeSet<i64> = directory.values().map(|p| p.id).collect();
     if !affected.is_subset(&known) {
         return Err("unknown pool during rollback".into());
@@ -80,21 +89,39 @@ pub async fn rollback(
     .fetch_all(&mut *tx)
     .await?;
     affected.extend(&created);
+    // Every event that led to these pools is gone, and so is the block that
+    // proved them. They are found again when they next emit.
+    let observed: Vec<i64> = sqlx::query_scalar(
+        "SELECT pool_id FROM market.pools WHERE chain_no=$1 AND created_block IS NULL AND observed_block>$2",
+    )
+    .bind(chain)
+    .bind(height)
+    .fetch_all(&mut *tx)
+    .await?;
+    affected.extend(&observed);
     let invalidated: Vec<_> = affected.into_iter().collect();
     sqlx::query("INSERT INTO market.pool_invalidations(chain_no,pool_id,block_number)
  SELECT $1,id,$2 FROM unnest($3::bigint[]) id ON CONFLICT(chain_no,pool_id) DO UPDATE SET block_number=
  CASE WHEN pool_invalidations.block_number IS NULL THEN NULL ELSE least(pool_invalidations.block_number,excluded.block_number) END")
  .bind(chain).bind(height).bind(&invalidated).execute(&mut *tx).await?;
     if !created.is_empty() {
-        for query in [
-            "DELETE FROM market.pool_days WHERE pool_id=ANY($1)",
-            "DELETE FROM market.pool_reserves WHERE pool_id=ANY($1)",
-            "DELETE FROM market.pool_depth_changes WHERE pool_id=ANY($1)",
-            "DELETE FROM market.pool_depth WHERE pool_id=ANY($1)",
-            "DELETE FROM market.pool_state WHERE pool_id=ANY($1)",
-            "DELETE FROM market.pools WHERE pool_id=ANY($1)",
-        ] {
-            sqlx::query(query).bind(&created).execute(&mut *tx).await?;
+        delete(&mut tx, &created).await?;
+    }
+    for id in observed {
+        let mut attempt = tx.begin().await?;
+        match delete(&mut attempt, &[id]).await {
+            Ok(()) => attempt.commit().await?,
+            // A position, a watchlist or an earlier swap still names the pool. It
+            // stays, without the evidence this fork removed.
+            Err(Error::Database(e))
+                if e.as_database_error()
+                    .is_some_and(|e| e.is_foreign_key_violation()) =>
+            {
+                attempt.rollback().await?;
+                sqlx::query("UPDATE market.pools SET observed_block=NULL,verified_block=NULL,verified_hash=NULL WHERE pool_id=$1")
+                    .bind(id).execute(&mut *tx).await?;
+            }
+            Err(e) => return Err(e),
         }
     }
     sqlx::query("UPDATE market.pool_due q SET window_at=now(),balance_block=NULL,
@@ -104,4 +131,18 @@ pub async fn rollback(
     tx.commit().await?;
     windows::refresh(db, chain).await?;
     Ok((next, invalidated))
+}
+
+async fn delete(db: &mut PgConnection, pools: &[i64]) -> Result<()> {
+    for query in [
+        "DELETE FROM market.pool_days WHERE pool_id=ANY($1)",
+        "DELETE FROM market.pool_reserves WHERE pool_id=ANY($1)",
+        "DELETE FROM market.pool_depth_changes WHERE pool_id=ANY($1)",
+        "DELETE FROM market.pool_depth WHERE pool_id=ANY($1)",
+        "DELETE FROM market.pool_state WHERE pool_id=ANY($1)",
+        "DELETE FROM market.pools WHERE pool_id=ANY($1)",
+    ] {
+        sqlx::query(query).bind(pools).execute(&mut *db).await?;
+    }
+    Ok(())
 }

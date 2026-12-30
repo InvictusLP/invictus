@@ -178,17 +178,8 @@ impl Runner {
             }
         }
         if !repairs.is_empty() {
-            let (batch, _) = self.prepare(db, live, repairs, self.stop_ms, &now).await?;
-            self.check(now(), self.stop_ms)?;
-            self.cursor = store::flush(
-                db,
-                self.cursor,
-                tip,
-                &batch,
-                &self.loaded.directory,
-                self.bound.get(),
-            )
-            .await?;
+            let plan = self.prepare(live, repairs, tip, &now)?;
+            self.commit(db, plan, tip, None, None, &now).await?;
         }
         if !report.remove.is_empty() {
             self.check(now(), self.stop_ms)?;

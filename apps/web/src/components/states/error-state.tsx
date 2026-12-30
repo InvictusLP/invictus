@@ -35,8 +35,7 @@ export function ErrorState({ title, error, onRetry }: ErrorStateProps) {
         ) : undefined
       }
     >
-      {/* When the API said how long to wait, the sentence says that instead of "a moment". */}
-      {wait ? found.message.replace('a moment', `${wait} seconds`) : found.message}
+      {wait ? `${found.title}. Wait ${wait} s.` : found.title}
     </StateScreen>
   );
 }

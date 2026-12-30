@@ -91,6 +91,28 @@ The Rust-only audit exercise runs in a rolled-back transaction with a separate R
 Every selected row is compared field by field. The comparer preserves the spelling of JSON numbers to avoid
 rounding large integers. It reports independent database clock values separately and fails on other differences.
 
+## Pools older than the index
+
+A pool created before the first block read has no creation event. When an unknown contract emits, the runner reads its
+factory, tokens and tier and asks that factory for the pool, once per group of emitters and pinned to one canonical
+block. A listed pool is stored with its events and the cursor in one transaction. Its creation stays unknown,
+`observed_block` is the block of its first event read, and `verified_block` with `verified_hash` is the block that named
+it. Its depth is `unavailable` (`incomplete-history`). A family whose factory has no reverse listing here (`uniswap/v2`,
+`ramses/v2`, `ramses/dlmm`, `metric/omm`, stable `aerodrome/v2`) is still followed only from its creation event, as is a
+pool inside a singleton.
+
+The fields come from one `eth_call` of creation code (`evm/getters.rs`) for up to 20 contracts. Each getter gets 100,000
+gas and one word of its answer is copied, so a contract decides only its own fields. A request takes at most 15,200,000
+gas, 3,000 bytes sent and 7,680 bytes answered, and every node must allow that. A node that no longer holds the block is
+asked once more at the last head seen.
+
+- A request that fails is a failure of the node. It ends the run and leaves the cursor before the events.
+- A contract that gives no usable answer is not registered. Its logs are skipped and counted in `network.quarantine`
+  (`emitter-unanswered`, one row per contract, with the first and last block), and the cursor moves on.
+- A foreign contract is skipped. Both kinds are asked again after `rejectedTtlMs`.
+
+`cargo test -p invictus-indexer --test pools` runs these cases on Testcontainers. Docker and Node must be available.
+
 ## Runtime boundaries
 
 Supply a bounded chain transport implementing `evm::Endpoint` for each operator. Use `evm::plan` with the

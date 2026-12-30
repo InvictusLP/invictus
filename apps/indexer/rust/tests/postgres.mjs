@@ -603,8 +603,11 @@ async function positions() {
     await db.drop();
   }
 }
-async function windows(test) {
-  const db = await createTestDatabase(container.url, [Buffer.alloc(20, 1)]);
+async function windows(test, pools = [1]) {
+  const db = await createTestDatabase(
+    container.url,
+    pools.map((n) => Buffer.alloc(20, n)),
+  );
   try {
     runRust(test, db.url);
   } finally {
@@ -626,6 +629,7 @@ async function rollup() {
 try {
   await rollup();
   for (const test of ['quiet', 'rebuild', 'fork', 'shorter', 'compressed']) await windows(test);
+  await windows('observed', [1, 2, 3]);
   await discovery();
   const stream = await migrated(container.url);
   try {

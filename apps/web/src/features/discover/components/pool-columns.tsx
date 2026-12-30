@@ -76,7 +76,6 @@ function AgeCell({
   return (
     <MetricCell
       name="Pool created"
-      meaning="How long this pool has existed, and how long its token has."
       value={createdAt}
       format={(at) => formatAgePair(asOf - Number(at))}
       formatExact={(at) => formatMoment(Number(at))}
@@ -96,7 +95,7 @@ type UsdColumn = {
   id: string;
   header: string;
   name: string;
-  meaning: string;
+  meaning?: string;
   /** What the change under the figure is called: "Change over 1d". */
   changeName: string;
   read: (pool: PoolRow) => Measured<string>;
@@ -113,7 +112,7 @@ const usdColumn = (timeframe: PoolTimeframe, column: UsdColumn) =>
     cell: ({ row: { original: pool } }) => (
       <MetricCell
         name={column.name}
-        meaning={column.meaning}
+        {...(column.meaning ? { meaning: column.meaning } : {})}
         value={column.read(pool)}
         format={column.format ?? usd}
         formatExact={usdExact}
@@ -166,7 +165,6 @@ export const poolColumns = (
       id: 'price',
       header: 'Price',
       name: 'Price',
-      meaning: 'What one base token costs right now, in US dollars.',
       changeName: over,
       read: (pool) => pool.priceUsd,
       readChange: (pool) => pool.priceChangePercent,
@@ -187,7 +185,7 @@ export const poolColumns = (
       id: 'marketCap',
       header: 'MCap',
       name: 'Market cap',
-      meaning: 'What all circulating tokens are worth: price × circulating supply.',
+      meaning: 'Price × circulating supply',
       changeName: over,
       read: (pool) => pool.marketCapUsd,
       readChange: (pool) => pool.marketCapChangePercent,
@@ -203,7 +201,7 @@ export const poolColumns = (
       id: 'tvl',
       header: 'TVL',
       name: 'TVL',
-      meaning: 'Total value locked: the liquidity deposited in this pool.',
+      meaning: 'Liquidity in this pool',
       changeName: over,
       read: (pool) => pool.tvlUsd,
       readChange: (pool) => pool.tvlChangePercent,
@@ -212,7 +210,6 @@ export const poolColumns = (
       id: 'volume',
       header: `Vol ${timeframe}`,
       name: `Volume ${timeframe}`,
-      meaning: `How much was traded through this pool in the last ${timeframe}.`,
       changeName: against,
       read: (pool) => pool.volumeUsd,
       readChange: (pool) => pool.volumeChangePercent,
@@ -221,7 +218,7 @@ export const poolColumns = (
       id: 'fees',
       header: `Fees ${timeframe}`,
       name: `Fees ${timeframe}`,
-      meaning: `Swap fees paid to this pool's liquidity providers in the last ${timeframe}.`,
+      meaning: 'Paid to liquidity providers',
       changeName: against,
       read: (pool) => pool.feesUsd,
       readChange: (pool) => pool.feesChangePercent,
@@ -232,7 +229,7 @@ export const poolColumns = (
       cell: ({ row: { original: pool } }) => (
         <MetricCell
           name="Fee APR"
-          meaning={`Fees of the last ${timeframe} as a yearly rate on liquidity. Past earnings, not a promise.`}
+          meaning={`Fees of the last ${timeframe} as a yearly rate. Not a promise.`}
           value={pool.feeAprPercent}
           format={apr}
           formatExact={aprExact}
@@ -294,24 +291,21 @@ const PoolIdentity = memo(function PoolIdentity(pool: PoolIdentityProps) {
 });
 
 /**
- * What each column is, in a sentence: the tooltip of its header, which takes the keyboard focus. The figures of a cell
- * are explained by the cell itself.
+ * What a header does not say by itself: a short name written out, or what stands on the second line. The arrows of a
+ * header already say that it sorts.
  */
 export const poolColumnHints = (timeframe: PoolTimeframe): Record<string, string> => ({
-  price: 'Sort by price',
-  trend: `Price over the last ${timeframe}`,
-  marketCap: 'Sort by market cap',
-  age: 'Sort by pool age',
-  tvl: 'Sort by liquidity',
-  volume: `Sort by ${timeframe} volume`,
-  fees: `Sort by ${timeframe} fees`,
-  apr: 'Sort by fee APR',
+  trend: `Price over ${timeframe}`,
+  marketCap: 'Market cap',
+  age: 'Pool age, token age',
+  tvl: 'Total value locked',
+  apr: 'Fee APR',
 });
 
 /** The width and alignment of each column. From `lg` the width that is left is shared by the columns. */
 export const POOL_COLUMN_CLASS: Record<string, string> = {
-  pool: 'w-52 shrink-0 md:w-60 lg:w-auto lg:min-w-70 lg:flex-1',
-  price: 'w-28 shrink-0 justify-end lg:w-32',
+  pool: 'w-60 shrink-0 lg:w-auto lg:min-w-74 lg:flex-1',
+  price: 'w-28 shrink-0 justify-end lg:w-30',
   // Wide enough for the word "Unknown".
   age: 'w-26 shrink-0 justify-end',
   marketCap: 'w-26 shrink-0 justify-end',
@@ -319,7 +313,7 @@ export const POOL_COLUMN_CLASS: Record<string, string> = {
   volume: 'w-26 shrink-0 justify-end',
   fees: 'w-26 shrink-0 justify-end',
   apr: 'w-24 shrink-0 justify-end',
-  trend: 'w-30 shrink-0 justify-end',
+  trend: 'w-28 shrink-0 justify-end',
   // Wide enough for the button when it has opened.
   action: 'w-28 shrink-0 justify-end',
 };

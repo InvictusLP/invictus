@@ -202,7 +202,7 @@ type ResultTableProps = { group: Group; rows: readonly ResultRow[]; total?: Tota
  * added up here.
  */
 export function ResultTable({ group, rows, total, asOf }: ResultTableProps) {
-  if (rows.length === 0) return <p className="py-10 text-center text-fg-soft text-meta">No position was closed.</p>;
+  if (rows.length === 0) return <p className="py-10 text-center text-fg-soft text-meta">No closed positions</p>;
   return (
     <SimpleTable
       aria-label={`History by ${group}`}

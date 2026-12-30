@@ -80,6 +80,7 @@ import readonlyPublicReads from './0067_readonly_public_reads.ts';
 import marketWork from './0068_market_work.ts';
 import positionHistories from './0069_position_histories.ts';
 import swapMinutes from './0070_swap_minutes.ts';
+import poolObservation from './0071_pool_observation.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -164,4 +165,5 @@ export const migrations: Record<string, Migration> = {
   '0068_market_work': marketWork,
   '0069_position_histories': positionHistories,
   '0070_swap_minutes': swapMinutes,
+  '0071_pool_observation': poolObservation,
 };

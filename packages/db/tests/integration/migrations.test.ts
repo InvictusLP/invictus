@@ -638,7 +638,7 @@ describe('migrations', () => {
         await writer.query('COMMIT');
         expect((await up).error).toBeUndefined();
         expect(await queued()).toEqual([1, 3, 4]);
-        expect((await migrator.migrateDown()).error).toBeUndefined();
+        expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
         expect((await migrator.migrateToLatest()).error).toBeUndefined();
         expect(await queued()).toEqual([1, 3, 4]);
       } finally {
@@ -661,7 +661,7 @@ describe('migrations', () => {
       const writer = await sessions.connect();
       try {
         expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
-        for (const run of [() => migrator.migrateToLatest(), () => migrator.migrateDown()]) {
+        for (const run of [() => migrator.migrateToLatest(), () => migrator.migrateTo('0069_position_histories')]) {
           await writer.query('BEGIN');
           await writer.query(`LOCK TABLE ${first} IN ROW EXCLUSIVE MODE`);
           const done = run();
@@ -678,6 +678,66 @@ describe('migrations', () => {
         writer.release(true);
         await sessions.end();
       }
+    },
+    SLOW,
+  );
+
+  it(
+    'takes 0070 before or after 0071, and both down and up again, to the same schema',
+    async () => {
+      const facts = async () => {
+        const { rows } = await pool.query<{ fact: string }>(
+          `
+          SELECT format('column %s.%s %s %s %s', attrelid::regclass, attname, format_type(atttypid, atttypmod),
+                   attnotnull, attacl) AS fact
+            FROM pg_attribute JOIN pg_class c ON c.oid = attrelid
+            WHERE relnamespace::regnamespace::text = ANY ($1) AND relkind IN ('r', 'p') AND attnum > 0 AND NOT attisdropped
+          UNION ALL SELECT format('default %s %s', adrelid::regclass, pg_get_expr(adbin, adrelid))
+            FROM pg_attrdef JOIN pg_class c ON c.oid = adrelid WHERE relnamespace::regnamespace::text = ANY ($1)
+          UNION ALL SELECT format('table %s %s', oid::regclass, relacl) FROM pg_class
+            WHERE relnamespace::regnamespace::text = ANY ($1) AND relkind IN ('r', 'p')
+          UNION ALL SELECT format('constraint %s %s %s', conrelid::regclass, conname, pg_get_constraintdef(oid))
+            FROM pg_constraint WHERE connamespace::regnamespace::text = ANY ($1)
+          UNION ALL SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+            WHERE relnamespace::regnamespace::text = ANY ($1)
+          UNION ALL SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_class c ON c.oid = tgrelid
+            WHERE relnamespace::regnamespace::text = ANY ($1) AND NOT tgisinternal
+          UNION ALL SELECT format('%s %s', pg_get_functiondef(oid), proacl) FROM pg_proc
+            WHERE pronamespace::regnamespace::text = ANY ($1) AND prokind = 'f'
+          UNION ALL SELECT format('job %s %s %s', proc_name, hypertable_name, config - 'hypertable_id')
+            FROM timescaledb_information.jobs WHERE hypertable_schema = ANY ($1)
+          ORDER BY 1`,
+          [ours],
+        );
+        return rows.map((row) => row.fact);
+      };
+      const undone = async () => {
+        expect((await migrator.migrateTo('0069_position_histories')).error).toBeUndefined();
+        return facts();
+      };
+      expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      const inOrder = await facts();
+      expect(inOrder.some((fact) => fact.startsWith('job policy_compression swap_minutes'))).toBe(true);
+      const base = await undone();
+      expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      expect(await facts()).toEqual(inOrder);
+      expect(await undone()).toEqual(base);
+
+      // A database that took 0071 while 0070 was not merged yet.
+      const { '0070_swap_minutes': _, ...merged } = migrations;
+      const earlier = new Migrator({
+        db,
+        allowUnorderedMigrations: true,
+        provider: { getMigrations: async () => merged },
+      });
+      expect((await earlier.migrateToLatest()).results?.map((r) => r.migrationName)).toEqual(['0071_pool_observation']);
+      const late = await migrator.migrateToLatest();
+      expect(late.error).toBeUndefined();
+      expect(late.results?.map((r) => r.migrationName)).toEqual(['0070_swap_minutes']);
+      expect(await facts()).toEqual(inOrder);
+      expect(await undone()).toEqual(base);
+      expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      expect(await facts()).toEqual(inOrder);
     },
     SLOW,
   );

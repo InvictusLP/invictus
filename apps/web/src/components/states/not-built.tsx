@@ -26,7 +26,7 @@ export function NotBuilt({ screen }: { screen: string }) {
             </Button>
           }
         >
-          {found.message}
+          {found.title}
         </StateScreen>
       </main>
     </EnsureAppFrame>
