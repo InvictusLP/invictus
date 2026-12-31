@@ -466,6 +466,9 @@ async fn refusal_halts_before_the_cursor_and_a_restart_recovers() {
             coalesce_ms: 1.try_into().unwrap(),
         };
         let policy = AuditPolicy {
+            soft_keys: 50_000,
+            hard_keys: 100_000,
+            max_spans: 50_000,
             lag: 1_000_000,
             span: 1000.try_into().unwrap(),
             retry_ms: 1000.try_into().unwrap(),

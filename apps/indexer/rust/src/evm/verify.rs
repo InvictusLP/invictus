@@ -185,10 +185,10 @@ impl<E: Endpoint> Source<E> {
             .collect()
     }
     #[cfg(feature = "live-store")]
-    pub(crate) fn first_recheck(&self, limits: Limits) -> Option<u64> {
-        self.expiry
-            .front()
-            .map(|(_, seen)| seen.saturating_add(limits.ttl_ms.get()).saturating_add(1))
+    pub(crate) fn recheck_emitter(&mut self, emitter: Address) {
+        if self.rejected.remove(&emitter).is_some() {
+            self.expiry.retain(|(a, _)| *a != emitter);
+        }
     }
 
     /// Name each unknown emitter from the state of one canonical block: `at`, or

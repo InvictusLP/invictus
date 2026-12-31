@@ -45,6 +45,10 @@ fn valid(id: &str, row: &Value) -> bool {
             serde_json::from_value::<Limits>(row.clone()).is_ok_and(|r| r.validate().is_ok())
         }
         "indexer.solana" => row["degradedMaxTailed"].as_u64() <= row["maxTailed"].as_u64(),
+        "indexer.audit" => row["hardKeys"]
+            .as_u64()
+            .zip(row["softKeys"].as_u64())
+            .is_some_and(|(hard, soft)| hard.saturating_sub(soft) >= evm::MAX_LOGS as u64),
         _ => true,
     }
 }
@@ -107,11 +111,34 @@ pub struct Follow {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Audit {
+    pub soft_keys: usize,
+    pub hard_keys: usize,
+    pub max_spans: usize,
     pub receipt_concurrency: usize,
     pub header_concurrency: usize,
     span: NonZeroU64,
     queue_capacity: NonZeroUsize,
     retry_ms: NonZeroU64,
+}
+#[test]
+fn audit_limits_reserve_one_maximum_page() {
+    let schema = include_str!("bounds.txt")
+        .lines()
+        .map(|s| serde_json::from_str::<Schema>(s).unwrap())
+        .find(|s| s.id == "indexer.audit")
+        .unwrap();
+    let mut legacy = schema.defaults.clone();
+    for k in ["softKeys", "hardKeys", "maxSpans"] {
+        legacy.as_object_mut().unwrap().remove(k);
+    }
+    assert_eq!(
+        normalize(&schema.fields, &legacy),
+        Some(schema.defaults.clone())
+    );
+    let mut row = schema.defaults;
+    assert!(valid(&schema.id, &row));
+    row["hardKeys"] = Value::from(99_999);
+    assert!(!valid(&schema.id, &row));
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -185,6 +212,9 @@ impl Settings {
     }
     pub fn policy(&self, evm: &Evm) -> runner::AuditPolicy {
         runner::AuditPolicy {
+            soft_keys: self.audit.soft_keys,
+            hard_keys: self.audit.hard_keys,
+            max_spans: self.audit.max_spans,
             lag: evm.lag,
             span: self.audit.span,
             retry_ms: self.audit.retry_ms,

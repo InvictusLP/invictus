@@ -1,19 +1,49 @@
 use super::*;
 use alloy_primitives::hex;
+use serde_json::{Value, json};
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Subject {
+    tx: Hash,
+    emitter: Address,
+    pool: Vec<u8>,
+    topic: Hash,
+}
+impl Subject {
+    fn matches(&self, emitter: Address, topics: &[Hash]) -> bool {
+        emitter == self.emitter
+            && topics.first() == Some(&self.topic)
+            && (self.pool.len() == 20 || topics.get(1).is_some_and(|id| self.pool == id.as_slice()))
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Evidence {
+    pub done: BTreeSet<String>,
+    pub moves: Vec<Value>,
+    pub missing: bool,
+    pub unattempted: Vec<String>,
+}
+fn hash(row: &sqlx::postgres::PgRow, col: usize) -> Result<Hash> {
+    row.try_get::<Vec<u8>, _>(col)?
+        .try_into()
+        .map_err(|_| "invalid audit hash".into())
+}
 impl Runner {
-    pub(in crate::runner) fn replaced(
+    pub(in crate::runner) async fn replaced(
         &self,
+        db: &mut PgConnection,
         live: &mut Source<impl Endpoint>,
         fork: Block,
         head: Block,
-    ) -> Result<BTreeSet<Key>> {
+    ) -> Result<Vec<String>> {
+        let rows=sqlx::query("SELECT from_block,block_hash::bytea,work_id FROM network.audit_work
+            WHERE chain_no=$1 AND kind IN ('event','destination') AND from_block>$2 AND from_block<=$3")
+            .bind(self.cursor.chain).bind(fork.height as i64).bind(head.height as i64).fetch_all(db).await?;
         let mut blocks = BTreeMap::new();
-        for &(height, _, _) in self
-            .pending
-            .keys()
-            .filter(|k| k.0 > fork.height && k.0 <= head.height)
-        {
+        let mut done = vec![];
+        for row in rows {
+            let height = row.try_get::<i64, _>(0)? as u64;
             if let std::collections::btree_map::Entry::Vacant(entry) = blocks.entry(height) {
                 entry.insert(
                     live.fresh_header(height)
@@ -22,8 +52,11 @@ impl Runner {
                         .hash,
                 );
             }
+            if blocks[&height] != hash(&row, 1)? {
+                done.push(row.try_get(2)?);
+            }
         }
-        if !blocks.is_empty()
+        if !done.is_empty()
             && live
                 .fresh_header(head.height)
                 .map_err(|_| "rollback head unavailable")?
@@ -32,78 +65,175 @@ impl Runner {
         {
             return Err("rollback head changed".into());
         }
-        Ok(self
-            .pending
-            .keys()
-            .filter(|k| blocks.get(&k.0).is_some_and(|hash| *hash != k.2))
-            .copied()
-            .collect())
+        Ok(done)
+    }
+    pub(in crate::runner) async fn rewind(
+        &mut self,
+        db: &mut PgConnection,
+        fork: Block,
+        done: &[String],
+    ) -> Result<()> {
+        self.audit.frontier = self.audit.frontier.min(fork.height + 1);
+        self.audit.guard(db, self.cursor).await?;
+        sqlx::query("DELETE FROM network.audit_work WHERE chain_no=$1 AND work_id=ANY($2)")
+            .bind(self.cursor.chain)
+            .bind(done)
+            .execute(&mut *db)
+            .await?;
+        sqlx::query("DELETE FROM network.audit_work WHERE chain_no=$1 AND kind='excluded' AND reason='disabled'
+            AND from_block>$2").bind(self.cursor.chain).bind(fork.height as i64).execute(&mut *db).await?;
+        sqlx::query(
+            "UPDATE network.audit_work SET to_block=$2 WHERE chain_no=$1 AND kind='excluded'
+            AND reason='disabled' AND to_block>$2",
+        )
+        .bind(self.cursor.chain)
+        .bind(fork.height as i64)
+        .execute(db)
+        .await?;
+        Ok(())
     }
 
-    pub(super) fn absent(
-        &mut self,
-        range: follow::Range,
-        ours: &[Position],
-        logs: &[Log],
+    pub(super) async fn evidence(
+        &self,
+        db: &mut PgConnection,
         live: &mut Source<impl Endpoint>,
         other: &mut Source<impl Endpoint>,
-        now: u64,
-    ) -> Result<BTreeSet<Key>> {
-        let present: BTreeSet<_> = ours
-            .iter()
-            .map(key)
-            .chain(logs.iter().map(|l| key(&l.at)))
-            .collect();
-        let mut missing = self
-            .pending
-            .range_mut((range.from, 0, [0; 32])..=(range.to, u32::MAX, [255; 32]))
-            .filter(|(k, _)| !present.contains(k))
-            .collect::<Vec<_>>();
-        missing.sort_by_key(|(_, (_, last))| *last);
-        missing.truncate(MISSING_PER_STEP);
-        for (_, (_, last)) in &mut missing {
-            *last = now.saturating_add(1);
+        scan: &Scan<'_>,
+        page: &Page,
+        stored: &[Position],
+    ) -> Result<Evidence> {
+        let mut result = Evidence::default();
+        let r = scan.range;
+        let rows=sqlx::query("SELECT work_id,from_block,block_hash::bytea,log_index,tx_hash::bytea,emitter,pool_ref::bytea,topic::bytea,log_count
+            FROM network.audit_work WHERE chain_no=$1 AND kind IN ('event','destination')
+            AND from_block BETWEEN $2 AND $3 ORDER BY retry_at,work_id")
+            .bind(self.cursor.chain).bind(r.from as i64).bind(r.to as i64).fetch_all(&mut *db).await?;
+        if rows.is_empty() {
+            return Ok(result);
         }
-        let txs = missing
-            .iter()
-            .filter_map(|(_, (tx, _))| *tx)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>();
+        let seen: BTreeMap<_, _> = page.logs.iter().map(|l| (key(&l.at), l)).collect();
+        let ours: BTreeSet<_> = stored.iter().map(|p| (key(p), p.tx)).collect();
+        let mut missing = BTreeMap::<(Subject, BlockKey), Vec<(String, i64)>>::new();
+        let mut txs = BTreeSet::new();
+        for row in rows {
+            let id: String = row.try_get(0)?;
+            let height = row.try_get::<i64, _>(1)? as u64;
+            let block = hash(&row, 2)?;
+            let subject = Subject {
+                tx: hash(&row, 4)?,
+                emitter: Address::from_slice(&row.try_get::<Vec<u8>, _>(5)?),
+                pool: row.try_get(6)?,
+                topic: hash(&row, 7)?,
+            };
+            if let Some(i) = row.try_get::<Option<i64>, _>(3)? {
+                let k = (height, i as u32, block);
+                if page
+                    .skipped
+                    .get(&k)
+                    .is_some_and(|l| l.at.tx == subject.tx && subject.matches(l.emitter, &l.topics))
+                {
+                    result.done.insert(id);
+                    continue;
+                }
+                if let Some(log) = seen.get(&k) {
+                    if log.at.tx == subject.tx
+                        && subject.matches(log.emitter, &log.topics)
+                        && ours.contains(&(k, subject.tx))
+                    {
+                        result.done.insert(id);
+                    }
+                    continue;
+                }
+            }
+            if missing.len() >= 3 && !missing.contains_key(&(subject.clone(), (height, block))) {
+                result.unattempted.push(id);
+                result.missing = true;
+                continue;
+            }
+            txs.insert(subject.tx);
+            missing
+                .entry((subject, (height, block)))
+                .or_default()
+                .push((id, row.try_get::<Option<i64>, _>(8)?.unwrap_or(1)));
+        }
+        if missing.is_empty() {
+            return Ok(result);
+        }
+        let txs = txs.into_iter().collect::<Vec<_>>();
         let replies = other
             .receipt_evidence(&txs)
             .map_err(|_| "receipt unavailable")?;
         let receipts: BTreeMap<_, _> = txs.into_iter().zip(replies).collect();
-        let stored = ours
-            .iter()
-            .map(|p| ((p.tx, p.block_hash), p.height))
-            .collect::<BTreeMap<_, _>>();
         let tip = self.cursor.tip.ok_or("missing tip")?;
-        let mut done = BTreeSet::new();
-        let mut headers = BTreeMap::new();
-        for (k, (tx, _)) in missing {
-            let moved = tx.and_then(|tx| {
-                let receipt = receipts.get(&tx)?.as_ref()?;
-                let hash = receipt.hash;
-                let height = receipt
-                    .height
-                    .or_else(|| stored.get(&(tx, hash)).copied())?;
-                (hash != k.2 && height <= tip.height).then_some(Block { height, hash })
+        let mut checked = BTreeMap::new();
+        let mut ids = vec![];
+        for ((s, (height, old)), items) in missing {
+            let receipt = receipts.get(&s.tx).and_then(Option::as_ref);
+            let destination = receipt.and_then(|b| {
+                b.height.or_else(|| {
+                    stored
+                        .iter()
+                        .find(|p| p.tx == s.tx && p.block_hash == b.hash)
+                        .map(|p| p.height)
+                })
             });
-            let height = moved.map_or(k.0, |p| p.height);
-            if let std::collections::btree_map::Entry::Vacant(entry) = headers.entry(height) {
+            let target = destination.unwrap_or(height);
+            if target > tip.height {
+                result.missing = true;
+                continue;
+            }
+            if let std::collections::btree_map::Entry::Vacant(entry) = checked.entry(target) {
                 entry.insert(
-                    live.fresh_header(height)
-                        .map_err(|_| "missing audit header")?
+                    live.fresh_header(target)
+                        .map_err(|_| "canonical header unavailable")?
                         .block
                         .hash,
                 );
             }
-            if moved.map_or(headers[&height] != k.2, |p| headers[&height] == p.hash) {
-                done.insert(*k);
+            let canonical = checked[&target];
+            let count = items.iter().map(|(_, n)| n).sum::<i64>();
+            let replaced = target == height && canonical != old;
+            let Some(receipt) = receipt.filter(|b| b.hash == canonical) else {
+                if replaced {
+                    ids.extend(items.into_iter().map(|(id, _)| id));
+                } else {
+                    result.missing = true;
+                }
+                continue;
+            };
+            let matches = receipt
+                .events
+                .as_ref()
+                .map(|logs| logs.iter().filter(|(a, t)| s.matches(*a, t)).count() as i64);
+            let moved = old != canonical;
+            let stored_indices:Vec<i32>=sqlx::query_scalar("SELECT DISTINCT s.event_index FROM market.swaps s
+                JOIN market.pools p USING(chain_no,pool_id) LEFT JOIN dex.contracts c ON c.deployment_id=p.deployment_id
+                 AND c.role='pool_manager' AND p.pool_model='singleton'
+                WHERE s.chain_no=$1 AND s.block_number=$2 AND s.block_hash=$3 AND s.tx_hash=$4
+                 AND p.pool_ref=$5 AND coalesce(c.address::bytea,p.pool_ref)=$6")
+                .bind(self.cursor.chain).bind(target as i64).bind(canonical.as_slice()).bind(s.tx.as_slice())
+                .bind(&s.pool).bind(s.emitter.as_slice()).fetch_all(&mut *db).await?;
+            let stored_count = stored_indices
+                .iter()
+                .filter(|&&i| {
+                    seen.get(&(target, i as u32, canonical))
+                        .is_some_and(|l| l.at.tx == s.tx && s.matches(l.emitter, &l.topics))
+                })
+                .count() as i64;
+            let destination_item = items.iter().any(|(id, _)| id.starts_with("destination:"));
+            let decision =
+                model::destination(moved, destination_item, count, matches, stored_count);
+            if decision != model::Decision::Close {
+                result.missing = true;
+                let model::Decision::Transfer(required) = decision else {
+                    continue;
+                };
+                result.moves.push(json!({"h":target,"hash":hex::encode(canonical),"tx":hex::encode(s.tx),
+                    "a":hex::encode(s.emitter),"pool":hex::encode(s.pool),"topic":hex::encode(s.topic),"n":required}));
             }
+            ids.extend(items.into_iter().map(|(id, _)| id));
         }
-        if !done.is_empty()
+        if !ids.is_empty()
             && live
                 .fresh_header(tip.height)
                 .map_err(|_| "audit tip unavailable")?
@@ -112,70 +242,8 @@ impl Runner {
         {
             return Err("audit tip changed".into());
         }
-        Ok(done)
-    }
-
-    pub(super) async fn exclusions(
-        &self,
-        db: &mut PgConnection,
-        logs: &[Log],
-        foreign: &BTreeSet<Address>,
-    ) -> Result<BTreeSet<Key>> {
-        let mut candidates = BTreeMap::new();
-        let mut rows = vec![];
-        for log in logs {
-            let k = key(&log.at);
-            if !self.pending.contains_key(&k) {
-                continue;
-            }
-            let manager = self
-                .loaded
-                .sources
-                .get(&log.emitter)
-                .filter(|s| s.ends_with("/poolManager"));
-            let reason = if foreign.contains(&log.emitter) {
-                "audit-unsupported-pool"
-            } else if let Some(source) = manager {
-                let decoded = decode(
-                    BTreeMap::from([(log.emitter, source.clone())]),
-                    vec![log.clone()],
-                    &BTreeMap::new(),
-                )?;
-                if decoded.events.len() != 1 || log.topics.len() < 2 {
-                    continue;
-                }
-                "audit-unregistered-singleton"
-            } else {
-                continue;
-            };
-            let id = format!("audit:{}:{}", hex::encode(k.2), k.1);
-            candidates.insert(id.clone(), k);
-            rows.push(serde_json::json!({"id":id,"reason":reason,"height":k.0,
-                "emitter":hex::encode(log.emitter),"pool":log.topics.get(1).map(hex::encode),"manager":manager}));
-        }
-        if rows.is_empty() {
-            return Ok(BTreeSet::new());
-        }
-        let mut tx = db.begin().await?;
-        let revision: i64 = sqlx::query_scalar("SELECT revision FROM network.checkpoints WHERE chain_no=$1 AND dataset='swaps' AND scope='' FOR UPDATE")
-            .bind(self.cursor.chain).fetch_one(&mut *tx).await?;
-        if revision != self.cursor.revision {
-            return Err(Error::Cas);
-        }
-        let saved: Vec<String> = sqlx::query_scalar(
-            "INSERT INTO network.quarantine(chain_no,key,reason,raw)
-             SELECT $1,j.id,j.reason,to_jsonb(j) FROM jsonb_to_recordset($2::jsonb)
-             AS j(id text,reason text,height bigint,emitter text,pool text,manager text)
-             WHERE j.reason='audit-unsupported-pool' OR (
-                SELECT count(*)=1 AND count(p.pool_id)=0 AND bool_and(protocol.slug||'/'||v.slug||'/poolManager'=j.manager)
-                FROM dex.contracts c JOIN dex.deployments d USING(deployment_id)
-                JOIN dex.variants v USING(variant_id) JOIN dex.protocols protocol USING(protocol_id)
-                LEFT JOIN market.pools p ON p.chain_no=$1 AND p.deployment_id=d.deployment_id AND p.pool_ref=decode(j.pool,'hex')
-                WHERE d.chain_no=$1 AND d.vm='evm' AND c.role='pool_manager' AND c.address=decode(j.emitter,'hex')
-             )
-             ON CONFLICT(chain_no,key) DO UPDATE SET reason=excluded.reason,raw=excluded.raw RETURNING key")
-            .bind(self.cursor.chain).bind(serde_json::Value::Array(rows).to_string()).fetch_all(&mut *tx).await?;
-        tx.commit().await?;
-        Ok(saved.iter().map(|id| candidates[id]).collect())
+        result.done.extend(ids);
+        Ok(result)
     }
 }
+type BlockKey = (u64, Hash);

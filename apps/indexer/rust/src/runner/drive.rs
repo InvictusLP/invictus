@@ -25,6 +25,8 @@ pub struct Databases<'a> {
 }
 pub enum Status<'a> {
     Standby,
+    Audit(String),
+    Saturated(i64),
     Started,
     Processed(&'a Step, &'a AuditResult),
     /// The log range the nodes hold the live and the audit reads to.
@@ -139,7 +141,7 @@ impl Service<'_> {
                     return Ok(Phase::Draining)
                 },
                 result=timeout(Duration::from_millis(self.runtime.lease_stop_ms.into()),
-                    Runner::start(db.work,io.live,&self.lease,self.settings,&now))=>
+                    Runner::start_with_limit(db.work,io.live,&self.lease,self.settings,io.policy.max_spans,&now))=>
                     result.unwrap_or(Err(Error::Invalid("lease acquisition stalled"))),
             };
             let error = match acquired {
@@ -203,6 +205,15 @@ impl Service<'_> {
                             Err(error) => break Err(error),
                         };
                         report(Status::Processed(&step, &audit));
+                        if runner.audit.saturated && !runner.audit.announced {
+                            report(Status::Saturated(runner.marker));
+                        }
+                        runner.audit.announced = runner.audit.saturated;
+                        match runner.summary(db.work, now()).await {
+                            Ok(Some(summary)) => report(Status::Audit(summary)),
+                            Ok(None) => (),
+                            Err(e) => break Err(e),
+                        }
                         if matches!(step, Step::Idle)
                             || matches!(runner.state.phase, Phase::Live | Phase::Polled)
                         {

@@ -196,7 +196,11 @@ impl Worker {
                             }
                         }
                     }
-                    Status::Processed(_, runner::AuditResult::Retry(_)) => {
+                    Status::Audit(summary) => eprintln!("{scope} audit {summary}"),
+                    Status::Saturated(height) => {
+                        eprintln!("{scope} audit saturated, unproven from {height}")
+                    }
+                    Status::Processed(_, runner::AuditResult::Retry(r)) if r.mode != "capacity" => {
                         eprintln!("{scope} audit deferred")
                     }
                     _ => (),
