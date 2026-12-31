@@ -81,7 +81,7 @@ impl Endpoint for Fake {
             "eth_getTransactionReceipt" if self.pending => Ok(Value::Null),
             "eth_getTransactionReceipt" if !self.answers && self.page.is_some() => Ok(json!({
                 "transactionHash":params[0],"blockNumber":format!("{:#x}", self.tip.height),
-                "blockHash":hex::encode_prefixed(self.tip.hash)
+                "blockHash":hex::encode_prefixed(self.tip.hash),"status":"0x0","logs":[]
             })),
             "eth_getTransactionReceipt" => Ok(
                 json!({"blockHash":if self.answers{self.log["blockHash"].clone()}else{json!(hex::encode_prefixed([1u8;32]))}}),
@@ -147,6 +147,9 @@ pub async fn replay(
         span_step: 1,
     };
     let policy = AuditPolicy {
+        soft_keys: 50_000,
+        hard_keys: 100_000,
+        max_spans: 50_000,
         span: 1.try_into().unwrap(),
         lag: 0,
         retry_ms: 5.try_into().unwrap(),
@@ -193,7 +196,7 @@ pub async fn replay(
             .bind(i64::try_from(height).unwrap())
     };
     assert_eq!(count().fetch_one(&mut *outer).await.unwrap(), 0);
-    runner.queue.push(range);
+    runner.queue.push(range.clone());
     let repaired = runner
         .audit_step(
             &mut outer,
@@ -311,10 +314,114 @@ pub async fn replay(
             .unwrap()
     );
     outer.rollback().await.unwrap();
+    let mut upgrade = db.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO network.checkpoints(chain_no,dataset,scope,cursor_block,cursor_hash)
+        SELECT 7,'audit_item',encode($1,'base64')||':'||idx,$2,$3 FROM unnest($4::bigint[]) idx",
+    )
+    .bind(hex::decode(log["blockHash"].as_str().unwrap()).unwrap())
+    .bind(height as i64)
+    .bind(hex::decode(log["transactionHash"].as_str().unwrap()).unwrap())
+    .bind(vec![
+        i64::from_str_radix(
+            log["logIndex"].as_str().unwrap().trim_start_matches("0x"),
+            16,
+        )
+        .unwrap(),
+        999,
+    ])
+    .execute(&mut *upgrade)
+    .await
+    .unwrap();
+    let mut live = source(true, false);
+    let mut upgraded = Runner::start(&mut upgrade, &mut live, &service.lease, &settings, || 0)
+        .await
+        .unwrap()
+        .unwrap();
+    upgraded.queue = Queue::new(settings.capacity);
+    assert!(matches!(
+        upgraded
+            .audit_step(
+                &mut upgrade,
+                &mut live,
+                &mut source(true, false),
+                &policy,
+                || 10
+            )
+            .await
+            .unwrap(),
+        AuditResult::Retry(_)
+    ));
+    let retained:(i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM network.checkpoints WHERE chain_no=7 AND dataset='audit_item'),
+        (SELECT count(*) FROM network.audit_work WHERE chain_no=7 AND reason='legacy')")
+        .fetch_one(&mut *upgrade).await.unwrap();
+    assert_eq!(retained, (2, 1));
+    service.lease.release(&mut upgrade).await.unwrap();
+    sqlx::query("UPDATE network.checkpoints SET revision=revision+1 WHERE chain_no=7 AND dataset='swaps' AND scope=''")
+        .execute(&mut *upgrade).await.unwrap();
+    sqlx::query("UPDATE network.checkpoints SET cursor_block=1 WHERE chain_no=7 AND dataset='audit_guard' AND scope='writer'")
+        .execute(&mut *upgrade).await.unwrap();
+    Runner::start(&mut upgrade, &mut live, &service.lease, &settings, || 11)
+        .await
+        .unwrap()
+        .unwrap();
+    let replay:i64=sqlx::query_scalar("SELECT cursor_block FROM network.checkpoints WHERE chain_no=7 AND dataset='audit_frontier' AND scope=''")
+        .fetch_one(&mut *upgrade).await.unwrap();
+    assert_eq!(replay, 1);
+    upgrade.rollback().await.unwrap();
+    let mut dense = db.begin().await.unwrap();
+    let mut writer = Runner::start(&mut dense, &mut live, &service.lease, &settings, || 0)
+        .await
+        .unwrap()
+        .unwrap();
+    writer.queue = Queue::new(settings.capacity);
+    writer.queue.push(range);
+    let mut huge = Source::new(
+        vec![Fake {
+            log: log.clone(),
+            tip,
+            answers: true,
+            offline: false,
+            page: Some(vec![Value::Null; 50_001]),
+            pending: false,
+        }],
+        invictus_indexer::evm::plan("eip155:4663").unwrap().audit,
+        1,
+        1.try_into().unwrap(),
+    )
+    .unwrap();
+    assert!(matches!(
+        writer
+            .audit_step(&mut dense, &mut live, &mut huge, &policy, || 10)
+            .await
+            .unwrap(),
+        AuditResult::Retry(_)
+    ));
+    assert!(matches!(
+        writer
+            .audit_step(
+                &mut dense,
+                &mut live,
+                &mut source(false, false),
+                &policy,
+                || 20
+            )
+            .await
+            .unwrap(),
+        AuditResult::Retry(_)
+    ));
+    let disputed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM network.audit_work WHERE chain_no=7 AND reason='dense'",
+    )
+    .fetch_one(&mut *dense)
+    .await
+    .unwrap();
+    assert_eq!(disputed, 1);
+    dense.rollback().await.unwrap();
     for (warm, total) in [(31, 32), (101, 104)] {
         let mut trial = db.begin().await.unwrap();
-        sqlx::query("INSERT INTO network.checkpoints(chain_no,dataset,cursor_block) VALUES(7,'audit_held',$1)")
-            .bind(height as i64).execute(&mut *trial).await.unwrap();
+        sqlx::query("INSERT INTO network.checkpoints(chain_no,dataset,cursor_block) VALUES(7,'audit_held',-1)")
+            .execute(&mut *trial).await.unwrap();
         let mut page = vec![log.clone()];
         for i in 1..total {
             let mut item = log.clone();
@@ -443,8 +550,8 @@ pub async fn replay(
                 ),
                 "{result:?}"
             );
-            let exclusions:i64=sqlx::query_scalar("SELECT count(*) FROM network.quarantine WHERE chain_no=7 AND reason='audit-unregistered-singleton' AND raw->>'pool'=$1")
-                .bind(hex::encode([91u8;32])).fetch_one(&mut *trial).await.unwrap();
+            let exclusions:i64=sqlx::query_scalar("SELECT count(*) FROM network.audit_work WHERE chain_no=7 AND kind='excluded' AND reason='unregistered' AND pool_ref=$1")
+                .bind([91u8;32].as_slice()).fetch_one(&mut *trial).await.unwrap();
             assert_eq!(exclusions, 1);
         } else {
             assert!(matches!(
@@ -486,7 +593,11 @@ pub async fn replay(
                 .await
                 .unwrap()
                 .unwrap();
-            assert_eq!(r.queue.oldest(), Some(height));
+            assert_eq!(r.queue.oldest(), Some(tip.height - settings.bound.get()));
+            assert_eq!(
+                marker().fetch_one(&mut *trial).await.unwrap(),
+                height as i64
+            );
             enqueue(&mut r);
             assert!(matches!(
                 r.audit_step(&mut trial, &mut live, &mut node(warm, false), &policy, || 5)
@@ -560,7 +671,7 @@ pub async fn replay(
             assert_eq!(marker().fetch_one(&mut *trial).await.unwrap(), -1);
         }
         let items: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM network.checkpoints WHERE chain_no=7 AND dataset='audit_item'",
+            "SELECT count(*) FROM network.audit_work WHERE chain_no=7 AND kind<>'excluded'",
         )
         .fetch_one(&mut *trial)
         .await
@@ -568,4 +679,96 @@ pub async fn replay(
         assert_eq!(items, 0);
         trial.rollback().await.unwrap();
     }
+    let mut trial = db.begin().await.unwrap();
+    let mut live = source(true, false);
+    let mut r = Runner::start(&mut trial, &mut live, &service.lease, &settings, || 0)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut seed = 0x53d4_a83c_u64;
+    let mut observed = std::collections::BTreeSet::new();
+    let mut proven = std::collections::BTreeSet::new();
+    let mut stale = None;
+    for pass in 1..=65u64 {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let clock = pass * 10;
+        let recover = pass == 65;
+        if seed & 7 == 0 || recover {
+            service.lease.release(&mut trial).await.unwrap();
+            stale = Some(r);
+            r = Runner::start(&mut trial, &mut live, &service.lease, &settings, || clock)
+                .await
+                .unwrap()
+                .unwrap();
+        }
+        let pending = !recover && seed & 32 != 0;
+        let mut events = vec![log.clone()];
+        for i in 0..12u32 {
+            let idx = i + 40;
+            if recover || (seed >> (32 + i)) & 1 != 0 {
+                let mut event = log.clone();
+                event["logIndex"] = json!(format!("{idx:#x}"));
+                event["transactionHash"] = json!(hex::encode_prefixed([idx as u8; 32]));
+                events.push(event);
+                observed.insert(idx);
+                if !pending {
+                    proven.insert(idx);
+                }
+            }
+        }
+        let mut peer = Source::new(
+            vec![Fake {
+                log: log.clone(),
+                tip,
+                answers: true,
+                offline: false,
+                page: Some(events),
+                pending,
+            }],
+            invictus_indexer::evm::plan("eip155:4663").unwrap().audit,
+            1,
+            1.try_into().unwrap(),
+        )
+        .unwrap();
+        let set = |runner: &mut Runner| {
+            runner.queue = Queue::new(settings.capacity);
+            runner.queue.push(Range {
+                from: height,
+                to: height,
+                mode: "range".into(),
+            });
+        };
+        if let Some(mut previous) = stale.take() {
+            set(&mut previous);
+            assert!(matches!(
+                previous
+                    .audit_step(&mut trial, &mut live, &mut peer, &policy, || clock)
+                    .await,
+                Err(invictus_indexer::store::Error::Cas)
+            ));
+        }
+        set(&mut r);
+        r.audit_step(&mut trial, &mut live, &mut peer, &policy, || clock)
+            .await
+            .unwrap();
+        let debt:Vec<i64>=sqlx::query_scalar("SELECT log_index FROM network.audit_work WHERE kind='event' AND chain_no=7 ORDER BY log_index")
+            .fetch_all(&mut *trial).await.unwrap();
+        let stored:Vec<i32>=sqlx::query_scalar("SELECT event_index FROM market.swaps WHERE chain_no=7 AND block_number=$1 AND event_index>=40 ORDER BY event_index")
+            .bind(height as i64).fetch_all(&mut *trial).await.unwrap();
+        assert_eq!(
+            debt,
+            observed
+                .difference(&proven)
+                .copied()
+                .map(i64::from)
+                .collect::<Vec<_>>(),
+            "seed {seed} pass {pass}"
+        );
+        assert_eq!(
+            stored,
+            proven.iter().map(|&n| n as i32).collect::<Vec<_>>(),
+            "seed {seed} pass {pass}"
+        );
+    }
+    trial.rollback().await.unwrap();
 }
