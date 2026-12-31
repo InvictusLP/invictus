@@ -31,13 +31,11 @@ Where the chain's head is followed, such a figure can stay `exact` for a day, an
    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET handover.chain='<chain_no>'" -f infra/runbooks/indexer-handover-repair.sql
    ```
 
-   It removes the minutes that lost all their swaps, then makes every pool of the chain owe a full rebuild:
+   It removes the minutes that lost all their swaps, then makes every pool of the chain owe a full rebuild. Do not do only
+   the second part by hand: a rebuild replaces minutes that still have swaps and does not look for empty ones.
 
-   ```sql
-   UPDATE market.pool_due SET rebuild_from_at='-infinity',window_at=now() WHERE chain_no=<chain_no>;
-   ```
-
-   The update alone is not enough. A rebuild replaces minutes that still have swaps and does not look for empty ones.
+   It must exit 0 and name the pools that owe a rebuild. A chain without pools is an error. On any error nothing was
+   changed: fix the cause and run it again before going on. It allows itself 30 minutes, see Duration.
 4. Start the Rust indexer. It rebuilds the newest 48 hours of each pool in pages.
 5. Compare all six frames of every pool (`5m`, `15m`, `30m`, `1h`, `4h`, `1d`) with the raw swaps, as the same role:
 
@@ -50,23 +48,48 @@ Where the chain's head is followed, such a figure can stay `exact` for a day, an
    | Result | Do |
    | --- | --- |
    | Only `match`, `unavailable` and `expired` | Go on. `unavailable` frames state no count. See Limits for `expired` |
-   | `pending` | Wait and run it again |
+   | `pending` | Wait and run it again. The same pools still pending long after the rebuild: treat as `differs` |
    | `differs` or `missing` | **Hold.** Do not serve. Repeat from step 1 once. If it stays, keep the API out of traffic and find the cause |
-   | No rows | **Hold.** The chain number is wrong or the chain has no pools |
+   | An error | **Hold.** A chain without pools is an error: check its number |
+   | No results | The chain's pools have no swaps and no frames. There is nothing to compare |
 
-6. Pool cards copy the hour's volume and the day's APR. Wait until the worker has none left to refresh, then serve:
+   A frame that matches counts as `match` even while its pool waits for a refresh, so new prices do not hold this up.
+   Keep the `checked_at` that the last check printed.
+6. Pool cards copy the hour's volume, the TVL and the day's APR. Run this until `waiting` is 0, then serve:
 
-   ```sql
-   SELECT count(*) FROM market.pool_due WHERE chain_no=<chain_no> AND card_at<=now();
+   ```sh
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET handover.chain='<chain_no>'" -c "SET handover.checked_at='<checked_at>'" -f infra/runbooks/indexer-handover-cards.sql
    ```
+
+   It counts only cards that may be older than the check. Cards that come due later are normal work.
+
+## Duration
+
+Measured on one development machine with synthetic swaps over 29 days, the older days compressed, logged in as `indexer`:
+
+| Pools | Swaps | Repair | Check |
+| --- | --- | --- | --- |
+| 200 | 0.5 million | 30 s | 0.4 s |
+| 2,000 | 3.0 million | 1 min 57 s | 1.6 s |
+| 6,000 | 8.6 million | 5 min 10 s | 4.6 s |
+
+It grows about in line with the number of stored swaps. Production will differ: time the check before the handover. The
+repair took about 70 times as long here. If it reaches its limit of 30 minutes, nothing was changed: raise the limit at
+the top of the script. The rebuild in step 4 comes on top and was not measured.
 
 ## Limits
 
-- Prices are kept three days. A rebuilt minute without its price has its swaps but no volume, and the frame says so. If
-  a price expires between the rebuild and the check, the frame `differs` once: repeat from step 1.
-- Raw swaps are kept 30 days. A frame that ends at a trade about that old can read further back than the swaps do. The
-  check calls it `expired` when it cannot be confirmed. The API shows such a frame as `stale`, never as `exact`.
+- **The repair can lose volume for good on a chain whose head is not followed, such as Solana.** Prices are kept three
+  days. The rebuild covers every pool of the chain, also those TypeScript never touched, and values the 48 hours before
+  each pool's last trade again. Where the head is not followed, a quiet pool's frames still show those hours. Once their
+  prices are gone, the volume and fees become unavailable and cannot be restored. Counts stay right. In a test, a pool
+  quiet for 30 hours lost part of the previous day's volume and one quiet for 80 hours lost nearly all of it. Do not use
+  this runbook on Solana until that is solved.
+- A price that expires between the rebuild and the check makes a frame `differs` once: repeat from step 1.
+- Raw swaps are kept 30 days. A frame that ends at a trade about that old can read further back than the swaps do: up
+  to 48 hours, for the price it opened at. The check calls it `expired` when it cannot be confirmed. Such a frame is at
+  least 28 days old, so the API shows it as `stale`, never as `exact`. A frame that reaches back before a young
+  database's first swap is not `expired`.
 - The check does not cover TVL, APR or volatility.
-- It values two days of swaps of every pool on the chain. Its time on production data has not been measured.
-- `node apps/indexer/rust/tests/postgres.mjs` runs both scripts on a Postgres of its own, with the real TypeScript writer
-  between two Rust runs, for each case in the table.
+- `node apps/indexer/rust/tests/postgres.mjs` runs these commands, logged in as `indexer`, on a Postgres of its own with
+  the real TypeScript writer between two Rust runs, for each case in the table.

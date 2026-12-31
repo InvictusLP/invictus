@@ -1,19 +1,28 @@
 -- Every stored frame of one chain against its raw swaps. The session names it: SET handover.chain = '<chain_no>'.
 --   match        the frame equals the swaps
 --   unavailable  the frame states no count, so nothing wrong is shown
---   pending      the pool still owes a rebuild or a refresh
+--   pending      the frame does not match yet, and the pool still owes a rebuild or a refresh
 --   missing      the pool has swaps and no such frame
 --   expired      the frame reads further back than raw swaps are kept, so it cannot be compared
 --   differs      the frame is wrong
+SET statement_timeout = '10min';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM market.pool_due WHERE chain_no=current_setting('handover.chain')::smallint) THEN
+    RAISE EXCEPTION 'chain % has no pools, nothing was checked',current_setting('handover.chain');
+  END IF;
+END $$;
 WITH frames(timeframe,width) AS (
  VALUES ('5m',interval '5 minutes'),('15m',interval '15 minutes'),('30m',interval '30 minutes'),
    ('1h',interval '1 hour'),('4h',interval '4 hours'),('1d',interval '1 day')
 ), stored AS (
  SELECT q.pool_id,f.timeframe,w.as_of,w.swaps,w.buys,w.volume_usd,w.fees_usd,w.volume_prev_usd,w.fees_prev_usd,
    w.price_change_pct,(w.sources->>'swaps_prev')::bigint AS swaps_prev,
-   q.rebuild_from_at IS NOT NULL OR q.revalue<>'{}' AS owes,coalesce(q.window_at<=now(),false) AS due,
+   q.rebuild_from_at IS NOT NULL AS rebuilding,
+   q.rebuild_from_at IS NOT NULL OR q.revalue<>'{}' OR coalesce(q.window_at<=now(),false) AS due,
    date_trunc('minute',w.as_of)+interval '1 minute'-f.width AS opens,
-   date_trunc('minute',w.as_of)+interval '1 minute'-2*f.width AS previous
+   date_trunc('minute',w.as_of)+interval '1 minute'-2*f.width AS previous,
+   -- The opening price is the last trade before the frame, up to 48 hours back.
+   date_trunc('minute',w.as_of)+interval '1 minute'-interval '48 hours' AS reads_from
  FROM market.pool_due q CROSS JOIN frames f
  LEFT JOIN market.pool_windows w ON w.pool_id=q.pool_id AND w.timeframe=f.timeframe
  WHERE q.chain_no=current_setting('handover.chain')::smallint
@@ -62,9 +71,8 @@ WITH frames(timeframe,width) AS (
  GROUP BY f.pool_id,f.timeframe
 ), checked AS (
  SELECT f.pool_id,f.timeframe,CASE
-   WHEN f.owes THEN 'pending'
    WHEN f.as_of IS NULL THEN CASE WHEN f.due THEN 'pending' ELSE 'missing' END
-   WHEN f.swaps IS NULL THEN 'unavailable'
+   WHEN f.swaps IS NULL THEN CASE WHEN f.rebuilding THEN 'pending' ELSE 'unavailable' END
    WHEN (f.swaps,f.buys) IS NOT DISTINCT FROM (t.swaps,t.buys)
      AND f.volume_usd IS NOT DISTINCT FROM CASE WHEN t.valued=t.swaps THEN round(t.volume,36) END
      AND f.fees_usd IS NOT DISTINCT FROM CASE WHEN t.charged=t.swaps THEN round(t.fees,36) END
@@ -77,7 +85,8 @@ WITH frames(timeframe,width) AS (
        div((c.quote*o.base-o.quote*c.base)*1e20,o.quote*c.base)*1e-18
      THEN 'match'
    WHEN f.due THEN 'pending'
-   WHEN f.previous<(SELECT min(range_start) FROM timescaledb_information.chunks
+   -- Retention cannot have removed anything newer than 30 days, however young the oldest chunk is.
+   WHEN f.reads_from<now()-interval '30 days' AND f.reads_from<(SELECT min(range_start) FROM timescaledb_information.chunks
      WHERE hypertable_schema='market' AND hypertable_name='swaps') THEN 'expired'
    ELSE 'differs' END AS status
  FROM stored f LEFT JOIN sums t USING(pool_id,timeframe)
@@ -87,3 +96,4 @@ WITH frames(timeframe,width) AS (
 SELECT status,count(*)::int AS frames,count(DISTINCT pool_id)::int AS pools,
   (array_agg(DISTINCT pool_id ORDER BY pool_id))[1:10]::text AS first_pools
 FROM checked GROUP BY status ORDER BY status;
+SELECT clock_timestamp() AS checked_at;

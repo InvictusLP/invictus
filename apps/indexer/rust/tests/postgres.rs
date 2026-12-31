@@ -1783,27 +1783,29 @@ async fn closing_tvl() {
 #[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
 async fn handback() {
     let mut db = connection().await;
-    let mut owner = PgConnection::connect_with(&container_config())
-        .await
-        .unwrap();
-    let t = 1_800_000_030;
     let cursor = Cursor::take(&mut db, 7).await.unwrap();
-    let step = std::env::var("HANDBACK").unwrap();
-    let events = match step.as_str() {
-        "first" => {
-            execute(&mut owner, PRICED).await;
-            vec![swap(t - 180_000, 1), swap(t - 120, 2), swap(t, 3)]
-        }
-        "next" => vec![swap(t + 120, 9)],
-        _ => vec![],
+    // The swaps to write as time:number, and the wrong minutes and right frames to find afterwards.
+    let pairs = |name: &str| -> Vec<(u64, u32)> {
+        let raw = std::env::var(name).unwrap();
+        raw.split_terminator(',')
+            .map(|pair| {
+                let (a, b) = pair.split_once(':').unwrap();
+                (a.parse().unwrap(), b.parse().unwrap())
+            })
+            .collect()
     };
+    let events: Vec<_> = pairs("HANDBACK_SWAPS")
+        .into_iter()
+        .map(|(at, n)| swap(at, n))
+        .collect();
     if !events.is_empty() {
         write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
     }
     windows::refresh(&mut db, 7).await.unwrap();
-    if step.starts_with("repaired") {
-        // The minute whose swaps expired is kept.
-        let expired = i64::from(step == "repaired after expiry");
-        assert_eq!(oracle(&mut db, 1).await, (expired, 6));
+    for (minutes, frames) in pairs("HANDBACK_FINDS") {
+        assert_eq!(
+            oracle(&mut db, 1).await,
+            (minutes as i64, i64::from(frames))
+        );
     }
 }
