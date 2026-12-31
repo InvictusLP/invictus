@@ -23,7 +23,10 @@ export function reserveOf(token: TokenRef, held: Measured<string>, price: Measur
   const amount = inTokens(held, token.decimals);
   const worth =
     isExact(amount) && isExact(price) && !price.value.startsWith('-') ? times(amount.value, price.value) : null;
-  return { token, amount, price, worth };
+  // A worth is as old as the older of the two readings it is made of.
+  const worthAt =
+    worth !== null && isExact(amount) && isExact(price) ? Math.min(amount.observedAt, price.observedAt) : null;
+  return { token, amount, price, worth, worthAt };
 }
 
 export function reserveSplit(base: string | null, quote: string | null) {

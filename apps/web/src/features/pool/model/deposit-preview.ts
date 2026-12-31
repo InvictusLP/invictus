@@ -33,6 +33,10 @@ export const depositBlocked = (quote: ZapQuote, preferences: Preferences): strin
   return quote.swap ? impactBlocked(quote.swap.priceImpactPercent, preferences.priceImpactPercent) : null;
 };
 
+/** Why a deposit cannot be sent, in words, or null: no wallet to pay from, or the settings. */
+export const depositStopped = (request: OperationRequest | null, quote: ZapQuote, preferences: Preferences) =>
+  request === null ? 'There is no wallet of this chain to deposit from' : depositBlocked(quote, preferences);
+
 /**
  * The deposit as the contract takes it, from the query its quote was asked with: the same amounts in base units, range,
  * shape, slippage and speed, so what is sent is what was quoted. Null when that query does not read as a deposit.
@@ -116,8 +120,7 @@ export function depositPreview(
         value: opening === null ? 'Unknown' : cents(opening),
       },
     ],
-    blocked: () =>
-      request === null ? 'There is no wallet of this chain to deposit from' : depositBlocked(current, preferences),
+    blocked: () => depositStopped(request, current, preferences),
     commit: () => `Add ${total}`,
     progress: () => (zapping ? `Zapping ${total} into ${pair}` : `Creating a position in ${pair}`),
     done: () => (zapping ? `Zapped ${total} into ${pair}` : `Created a position of ${total} in ${pair}`),
