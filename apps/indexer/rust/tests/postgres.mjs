@@ -1,7 +1,9 @@
 // Run the entire script through the shared build gate. Only the two new
 // Testcontainer databases are passed to writers. No local stack is consulted.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { isDeepStrictEqual } from 'node:util';
 import { evmChains } from '@invictus/chains';
@@ -13,6 +15,7 @@ import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { RedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
+import pg from 'pg';
 import config from '../../config.ts';
 import { createDepthRefresh } from '../../src/chains/solana/depth.ts';
 import { solanaRegistrySeed } from '../../src/chains/solana/program-seed.ts';
@@ -71,6 +74,7 @@ function recorded() {
   return output;
 }
 const container = await startPostgres();
+const HANDOVER_PASSWORD = randomUUID();
 async function withCache(run) {
   const image = /^\s+image:\s*(redis:\S+)\s*$/m.exec(
     readFileSync(new URL('../../../../infra/compose/compose-base.yaml', import.meta.url), 'utf8'),
@@ -216,7 +220,7 @@ async function compare(a, b) {
   }
   if (differences) throw new Error(`${differences} field differences`);
 }
-function runRust(test, url, port) {
+function runRust(test, url, port, env = {}) {
   execFileSync(
     'cargo',
     [
@@ -242,6 +246,7 @@ function runRust(test, url, port) {
         CARGO_BUILD_JOBS: '2',
         INDEXER_TEST_CONTAINER: url,
         INDEXER_REDIS_CONTAINER_PORT: String(port),
+        ...env,
       },
     },
   );
@@ -614,6 +619,218 @@ async function windows(test, pools = [1]) {
     await db.close();
   }
 }
+const RUNBOOKS = new URL('../../../../infra/runbooks/', import.meta.url);
+const COMMANDS = [...readFileSync(new URL('indexer-handover.md', RUNBOOKS), 'utf8').matchAll(/^ *(psql .*)$/gm)].map(
+  ([, command]) => command,
+);
+/** Runs the runbook's own command for one of its scripts, logged in as the indexer with that role's limits. */
+function runbook(url, name, { chain = CHAIN_NO, checked = '' } = {}) {
+  const command = COMMANDS.find((line) => line.endsWith(name));
+  if (command === undefined) throw new Error(`the runbook has no command for ${name}`);
+  const database = new URL(url).pathname;
+  const line = command.replace('<chain_no>', String(chain)).replace('<checked>', checked);
+  const run = spawnSync(
+    'docker',
+    [
+      ...['exec', '-w', '/', '-e', 'PSQLRC=/dev/null', '-e'],
+      `DATABASE_URL=postgres://indexer:${HANDOVER_PASSWORD}@127.0.0.1:5432${database}`,
+      ...[container.id, 'sh', '-ec', `${line} -At -c 'SHOW statement_timeout'`],
+    ],
+    { encoding: 'utf8' },
+  );
+  const lines = run.stdout
+    .trim()
+    .split('\n')
+    .filter((row) => !/^(SET|DO)$/.test(row));
+  return { status: run.status, limit: lines.pop(), lines, error: run.stderr.trim() };
+}
+/** The number of frames in each status, and the time of the check. */
+function checkFrames(url) {
+  const { status, limit, lines, error } = runbook(url, 'indexer-handover-check.sql');
+  if (status !== 0 || limit !== '10min') throw new Error(`check: ${status} ${limit} ${error}`);
+  const checked = lines.pop();
+  return { checked, frames: Object.fromEntries(lines.map((row) => row.split('|')).map((c) => [c[0], Number(c[1])])) };
+}
+function expected(found, want, when) {
+  if (!isDeepStrictEqual(found, want)) throw new Error(`${when}: ${JSON.stringify(found)}`);
+}
+/** One pool, priced for ten days on both sides of `t`, whose Rust runs write swaps at offsets from it. */
+async function handoverPool(t, run) {
+  const db = await createTestDatabase(container.url, [Buffer.alloc(20, 1)]);
+  try {
+    await sql`UPDATE asset.tokens SET decimals=CASE token_id WHEN 1 THEN 18 ELSE 6 END WHERE chain_no=${CHAIN_NO}`.execute(
+      db.owner,
+    );
+    await sql`INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool)
+      SELECT id,to_timestamp(${t - 864_000}),to_timestamp(${t + 864_000}),usd,'routes',NULL
+      FROM (VALUES (1,2200),(2,0.999)) v(id,usd)`.execute(db.owner);
+    const rust = (swaps = [], finds = '') =>
+      runRust('handback', db.url, undefined, {
+        HANDBACK_SWAPS: swaps.map(([offset, n]) => `${t + offset}:${n}`).join(),
+        HANDBACK_FINDS: finds,
+      });
+    const typescript = async ({ undoFrom, at }) => {
+      const base = {
+        db: db.indexer,
+        chainNo: CHAIN_NO,
+        directory: new Map([[POOLS[0], { poolId: '1', decimals0: 18, decimals1: 6 }]]),
+      };
+      let { revision } = await takeCheckpoint(db.indexer, { chainNo: CHAIN_NO, dataset: 'swaps', scope: '' });
+      if (undoFrom !== undefined) {
+        const to = { block: BigInt((t + undoFrom) / 2 - 1), hash: Buffer.alloc(32, 8) };
+        await rollback({ ...base, expect: revision, to });
+        revision += 1n;
+      }
+      const swap = swapAt(POOLS[0], t + at, 60, 1n << 96n, 90000n);
+      const tip = { block: BigInt(swap.event.block), hash: Buffer.from(swap.event.blockHash.slice(2), 'hex') };
+      await flush({ ...base, expect: revision, tip, forkBound: 64, output: outputOf([swap]) });
+    };
+    const repair = () => {
+      const { status, limit, error } = runbook(db.url, 'indexer-handover-repair.sql');
+      if (status !== 0 || limit !== '30min' || !error.includes('1 pools owe a rebuild'))
+        throw new Error(`repair: ${status} ${limit} ${error}`);
+    };
+    await run({ db, rust, typescript, repair, frames: () => checkFrames(db.url).frames });
+  } finally {
+    await db.close();
+  }
+}
+/** Rust, then TypeScript, then Rust again on one database. Each case leaves the newest minute as Rust did not store it. */
+async function handback(name, { undoFrom, at, next, expire = false }) {
+  const t = 1_800_000_030;
+  await handoverPool(t, async ({ db, rust, typescript, repair, frames }) => {
+    rust([
+      [-180_000, 1],
+      [-120, 2],
+      [0, 3],
+    ]);
+    expected(frames(), { match: 6 }, `${name}, after the first Rust run`);
+    if (expire) await sql`SELECT drop_chunks('market.swaps', to_timestamp(${t - 86_400}))`.execute(db.owner);
+    await typescript({ undoFrom, at });
+    rust(next ? [[120, 9]] : []);
+    expected(frames(), { differs: 6 }, `${name}, before the repair`);
+    repair();
+    expected(frames(), { pending: 6 }, `${name}, before the rebuild`);
+    // The minute whose swaps expired is kept.
+    rust([], expire ? '1:6' : '0:6');
+    expected(frames(), { match: 6 }, `${name}, after the rebuild`);
+    await sql`UPDATE market.pool_due SET window_at=now(),revalue='{(,)}'`.execute(db.owner);
+    expected(frames(), { match: 6 }, `${name}, while a price waits`);
+    console.log('Handover repaired', name);
+  });
+}
+const headNow = (db) =>
+  db.owner.transaction().execute(async (trx) => {
+    await sql`UPDATE network.heads SET latest_time=now() WHERE chain_no=${CHAIN_NO}`.execute(trx);
+    await sql`UPDATE market.pool_due SET window_at=now()`.execute(trx);
+  });
+/** The first swaps are a day old, so the day before them has no raw chunk. Nothing has expired. */
+async function youngHandover() {
+  const t = Math.floor(Date.now() / 2000) * 2 - 36_000;
+  await handoverPool(t, async ({ db, rust, typescript, repair, frames }) => {
+    rust([
+      [-50_520, 1],
+      [0, 3],
+    ]);
+    await typescript({ undoFrom: 0, at: 0 });
+    await headNow(db);
+    rust();
+    expected(frames(), { differs: 1, match: 5 }, 'a young database, before the repair');
+    for (const script of ['repair', 'check', 'cards']) {
+      const wrong = runbook(db.url, `indexer-handover-${script}.sql`, { chain: 9, checked: 'now/1' });
+      if (wrong.status !== 3 || !wrong.error.includes('chain 9 has no pools'))
+        throw new Error(`${script} of a chain without pools: ${wrong.status} ${wrong.error}`);
+    }
+    expected(frames(), { differs: 1, match: 5 }, 'a young database, after a repair of the wrong chain');
+    repair();
+    expected(frames(), { match: 5, pending: 1 }, 'a young database, before the rebuild');
+    // The oracle wants previous figures too, which the day frame rightly does not state.
+    rust([], '0:5');
+    expected(frames(), { match: 6 }, 'a young database, after the rebuild');
+  });
+}
+/** The last trade is nearly as old as raw swaps get, and the one before it has been dropped by the retention rule. */
+async function expiredHandover() {
+  const t = Math.floor(Date.now() / 2000) * 2 - 29.5 * 86_400;
+  await handoverPool(t, async ({ db, rust, repair, frames }) => {
+    rust([
+      [-47 * 3600, 1],
+      [-120, 2],
+      [0, 3],
+    ]);
+    await sql`DELETE FROM network.heads`.execute(db.owner);
+    await sql`UPDATE market.pool_due SET window_at=now()`.execute(db.owner);
+    rust();
+    expected(frames(), { match: 6 }, 'an old trade, before its history expires');
+    await sql`SELECT drop_chunks('market.swaps', now()-interval '30 days')`.execute(db.owner);
+    // Each frame's price change opens at the expired trade.
+    expected(frames(), { expired: 6 }, 'an old trade, after its history expired');
+    // A late write to another chain brings an expired chunk back.
+    await db.owner.transaction().execute(async (trx) => {
+      // The other chain and its pool do not exist here, so skip the foreign keys.
+      await sql`SET LOCAL session_replication_role=replica`.execute(trx);
+      await sql`INSERT INTO market.swaps SELECT (jsonb_populate_record(s,jsonb_build_object('chain_no',9,'pool_id',999,
+        'block_time',now()-interval '40 days'))).* FROM market.swaps s LIMIT 1`.execute(trx);
+    });
+    expected(frames(), { expired: 6 }, 'an old trade, after a late write to another chain');
+    repair();
+    rust([], '1:0');
+    expected(frames(), { expired: 6 }, 'an old trade, after the rebuild');
+  });
+}
+/** Cards due before the check hold the last step, later ones only while they still show an older figure. */
+async function handoverCards() {
+  await handoverPool(1_800_000_030, async ({ db, rust }) => {
+    // The first swap lets the hour and the day state a volume.
+    rust([
+      [-180_000, 1],
+      [0, 3],
+    ]);
+    const waiting = (checked) => {
+      const { status, lines, error } = runbook(db.url, 'indexer-handover-cards.sql', { checked });
+      if (status !== 0) throw new Error(`cards: ${status} ${error}`);
+      return Number(lines[0]);
+    };
+    // Its sources can be dated ahead of the database's clock.
+    const card = (volume) =>
+      sql`INSERT INTO market.pool_cards AS c(pool_id,chain_no,protocol_id,variant_id,base_token_id,quote_token_id,has_hook,
+          liquidity,volume_1h_usd,tvl_usd,fee_apr_1d,as_of)
+        SELECT 1,${CHAIN_NO},1,1,1,2,false,'active',${sql.raw(volume)},h.tvl_usd,d.fee_apr,now()+interval '1 hour'
+        FROM market.pool_windows h JOIN market.pool_windows d USING(pool_id)
+        WHERE h.pool_id=1 AND h.timeframe='1h' AND d.timeframe='1d'
+        ON CONFLICT(pool_id) DO UPDATE SET volume_1h_usd=excluded.volume_1h_usd`.execute(db.owner);
+    const due = (at) => sql`UPDATE market.pool_due SET card_at=${sql.raw(at)}`.execute(db.owner);
+    await card('h.volume_usd');
+    await due("now()-interval '1 hour'");
+    let { checked } = checkFrames(db.url);
+    expected(waiting(checked), 1, 'a card due before the check');
+    await due('now()');
+    expected(waiting(checked), 0, 'a card with the checked figure, due again after the check');
+    await card('h.volume_usd+1');
+    expected(waiting(checked), 0, 'a card written after the check, due again');
+    checked = checkFrames(db.url).checked;
+    await due('now()');
+    expected(waiting(checked), 1, 'a card with an older figure, made due again after the check');
+    await due('NULL');
+    expected(waiting(checked), 0, 'a card that is not due');
+  });
+}
+/** Every command of infra/runbooks/indexer-handover.md. */
+async function handover() {
+  const admin = new pg.Client({ connectionString: container.url });
+  await admin.connect();
+  await admin.query(`ALTER ROLE indexer LOGIN PASSWORD '${HANDOVER_PASSWORD}'`);
+  await admin.end();
+  execFileSync('docker', ['exec', container.id, 'mkdir', '-p', '/infra']);
+  execFileSync('docker', ['cp', fileURLToPath(RUNBOOKS), `${container.id}:/infra/runbooks`]);
+  await handback('a second swap at the last counted instant', { at: 0, next: false });
+  await handback('a last block replaced by another of the same instant', { undoFrom: 0, at: 0, next: true });
+  await handback('a last block replaced by one in the next minute', { undoFrom: 0, at: 60, next: true });
+  await handback('every kept swap replaced by a later one', { undoFrom: -120, at: 60, next: true, expire: true });
+  await youngHandover();
+  await expiredHandover();
+  await handoverCards();
+}
 async function rollup() {
   // One pool for the random history and one for the busy history.
   const db = await createTestDatabase(
@@ -631,6 +848,7 @@ try {
   for (const test of ['quiet', 'rebuild', 'fork', 'shorter', 'compressed', 'handover', 'closing_tvl'])
     await windows(test);
   await windows('observed', [1, 2, 3]);
+  await handover();
   await discovery();
   const stream = await migrated(container.url);
   try {

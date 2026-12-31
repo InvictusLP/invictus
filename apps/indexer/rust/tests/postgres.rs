@@ -1777,3 +1777,35 @@ async fn closing_tvl() {
         None
     );
 }
+
+/// One Rust run of the handover runbook. The script runs the TypeScript writer between two of them.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn handback() {
+    let mut db = connection().await;
+    let cursor = Cursor::take(&mut db, 7).await.unwrap();
+    // The swaps to write as time:number, and the wrong minutes and right frames to find afterwards.
+    let pairs = |name: &str| -> Vec<(u64, u32)> {
+        let raw = std::env::var(name).unwrap();
+        raw.split_terminator(',')
+            .map(|pair| {
+                let (a, b) = pair.split_once(':').unwrap();
+                (a.parse().unwrap(), b.parse().unwrap())
+            })
+            .collect()
+    };
+    let events: Vec<_> = pairs("HANDBACK_SWAPS")
+        .into_iter()
+        .map(|(at, n)| swap(at, n))
+        .collect();
+    if !events.is_empty() {
+        write(&mut db, cursor, &one_pool(), "pool", events, 0).await;
+    }
+    windows::refresh(&mut db, 7).await.unwrap();
+    for (minutes, frames) in pairs("HANDBACK_FINDS") {
+        assert_eq!(
+            oracle(&mut db, 1).await,
+            (minutes as i64, i64::from(frames))
+        );
+    }
+}

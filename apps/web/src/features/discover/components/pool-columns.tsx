@@ -7,20 +7,13 @@ import { columnHelper } from '@/components/table/data-table';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapButton } from '@/components/ui/zap-button';
-import {
-  formatAgePair,
-  formatApr,
-  formatFee,
-  formatMoment,
-  formatPrice,
-  formatUsd,
-  formatUsdExact,
-} from '@/lib/format';
+import { formatApr, formatFee, formatMoment, formatPrice, formatUsd, formatUsdExact } from '@/lib/format';
 import { logoSrc } from '@/lib/logos';
 import { isExact, shownValue } from '@/lib/measured';
 import type { ZapSize } from '@/lib/preference-values';
 import { rememberPoolView } from '@/lib/recent-pools';
 import { poolRoute, zapRoute } from '@/lib/routes';
+import { useAge } from '../hooks/use-age';
 import { MetricCell } from './metric-cell';
 import { Sparkline } from './sparkline';
 
@@ -65,26 +58,38 @@ const apr = (percent: string | number) => formatApr(String(percent));
 const aprExact = (percent: string | number) => `${percent}%`;
 const noText = () => null;
 
-/** The age of the pool over the age of its token, both counted from the answer on screen. */
+const AGE_UNKNOWN = 'Pool age unknown';
+
+/**
+ * The age of the pool over the age of its token, each from its creation on chain to now. A creation that is not known
+ * has no age: no other time of the pool stands in for it.
+ */
 function AgeCell({
   createdAt,
   tokenCreatedAt,
   timeframe,
 }: Pick<PoolSummary, 'createdAt' | 'tokenCreatedAt'> & { timeframe: string }) {
   const asOf = useAnswerTime();
+  const known = 'observedAt' in createdAt ? Math.max(asOf, createdAt.observedAt) : asOf;
   const tokenAt = shownValue(tokenCreatedAt);
+  // Two sources that disagree have an age each.
+  const [created, other] =
+    createdAt.status === 'disputed' ? createdAt.values.map(({ value }) => value) : [shownValue(createdAt)];
+  const age = useAge(created ?? null, known);
+  const otherAge = useAge(other ?? null, known);
+  const tokenAge = useAge(tokenAt, known);
   return (
     <MetricCell
       name="Pool created"
-      value={createdAt}
-      format={(at) => formatAgePair(asOf - Number(at))}
+      value={createdAt.status === 'unavailable' ? { status: 'unavailable', reason: AGE_UNKNOWN } : createdAt}
+      unknown={AGE_UNKNOWN}
+      format={(at) => (at === other ? otherAge : age)}
       formatExact={(at) => formatMoment(Number(at))}
       underName="Token created"
-      second={{
-        text: tokenAt === null ? null : formatAgePair(asOf - tokenAt),
-        exact: tokenAt === null ? null : formatMoment(tokenAt),
-      }}
+      second={{ text: tokenAge, exact: tokenAt === null ? null : formatMoment(tokenAt) }}
+      {...(createdAt.status === 'stale' ? { meaning: `Stale · ${formatMoment(createdAt.observedAt)}` } : {})}
       timeframe={timeframe}
+      fixed
     />
   );
 }

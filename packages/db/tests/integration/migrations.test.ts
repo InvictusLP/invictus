@@ -11,7 +11,7 @@ const url = inject('databaseUrl');
 
 const SLOW = 120_000;
 const TABLES: Record<string, number> = {
-  network: 11,
+  network: 12,
   dex: 5,
   asset: 15,
   market: 30,
@@ -38,6 +38,17 @@ const COMPRESSED = [
   'market.position_events',
   'market.swap_minutes',
   'market.swaps',
+];
+// Every table in use that migrating 0070 down changes or drops.
+const UNDONE_BY_0070 = [
+  'market.pool_due',
+  'market.pairs',
+  'market.swap_minutes',
+  'asset.usd_observations',
+  'asset.prices',
+  'asset.tokens',
+  'asset.supply_snapshots',
+  'asset.supply_due',
 ];
 const APPEND_ONLY = [
   'asset.supply_reviews',
@@ -682,6 +693,32 @@ describe('migrations', () => {
     SLOW,
   );
 
+  it.each(UNDONE_BY_0070)(
+    'takes 0070 down beside a transaction that read %s and then reads the other tables',
+    async (first) => {
+      const sessions = new pg.Pool({ connectionString: url, max: 1 });
+      const reader = await sessions.connect();
+      try {
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+        await reader.query('BEGIN');
+        await reader.query(`SELECT FROM ${first} LIMIT 1`);
+        const down = migrator.migrateTo('0069_position_histories');
+        const blocked = 'SELECT 1 FROM pg_locks WHERE NOT granted AND relation = $1::regclass';
+        await expect
+          .poll(async () => (await pool.query(blocked, [first])).rowCount, { timeout: 9000, interval: 10 })
+          .toBe(1);
+        for (const table of UNDONE_BY_0070) await reader.query(`SELECT FROM ${table} LIMIT 1`);
+        await reader.query('COMMIT');
+        expect((await down).error).toBeUndefined();
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      } finally {
+        reader.release(true);
+        await sessions.end();
+      }
+    },
+    SLOW,
+  );
+
   it(
     'takes 0070 before or after 0071, and both down and up again, to the same schema',
     async () => {
@@ -730,7 +767,10 @@ describe('migrations', () => {
         allowUnorderedMigrations: true,
         provider: { getMigrations: async () => merged },
       });
-      expect((await earlier.migrateToLatest()).results?.map((r) => r.migrationName)).toEqual(['0071_pool_observation']);
+      expect((await earlier.migrateToLatest()).results?.map((r) => r.migrationName)).toEqual([
+        '0071_pool_observation',
+        '0072_audit_work',
+      ]);
       const late = await migrator.migrateToLatest();
       expect(late.error).toBeUndefined();
       expect(late.results?.map((r) => r.migrationName)).toEqual(['0070_swap_minutes']);
@@ -741,6 +781,165 @@ describe('migrations', () => {
     },
     SLOW,
   );
+
+  describe('EVM audit work', () => {
+    const chains = `INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+      SELECT n, 'eip155:'||n, 'chain-'||n, 'evm', 'Fixture', 1, 64, 20000 FROM generate_series(301,304) n`;
+    const work = `INSERT INTO network.audit_work (chain_no,kind,reason,from_block,to_block,emitter,pool_ref)
+      VALUES (301,'excluded','disabled',11,NULL,decode(repeat('01',20),'hex'),decode(repeat('01',20),'hex'))`;
+
+    it('limits access to the indexer and rejects inconsistent evidence', async () => {
+      await inTransaction(async (c) => {
+        await c.query(chains);
+        for (const role of [...APP_ROLES, 'signer']) {
+          const read = await failsWith(c, role, 'SELECT * FROM network.audit_work');
+          expect(read, role).toBe(role === 'indexer' ? null : '42501');
+        }
+        await c.query('SET LOCAL ROLE indexer');
+        await c.query(work);
+        expect(await failsWith(c, 'indexer', work)).toBe('23505');
+        expect(await failsWith(c, 'indexer', work.replace('11,NULL', '12,NULL'))).toBe('23505');
+        for (const change of [
+          'from_block=-1',
+          'to_block=10',
+          "reason='foreign'",
+          "kind='event', reason='receipt', retry_at=now(), to_block=11, block_hash=sha256('b'), log_index=0",
+          `kind='destination', reason='moved', retry_at=now(), to_block=11,
+           block_hash=sha256('b'), tx_hash=sha256('tx'), topic=sha256('topic')`,
+          "pool_ref=decode(repeat('02',20),'hex')",
+          'attempts=1',
+          'retry_at=now()',
+          'log_count=0',
+          'log_index=1',
+        ]) {
+          expect(await failsWith(c, 'indexer', `UPDATE network.audit_work SET ${change}`), change).toBe('23514');
+        }
+        expect((await c.query('UPDATE network.audit_work SET to_block=21')).rowCount).toBe(1);
+        expect((await c.query('DELETE FROM network.audit_work')).rowCount).toBe(1);
+      });
+    });
+
+    it('keys events by branch and index, and compacts spans independently of retry time', async () => {
+      await inTransaction(async (c) => {
+        await c.query(chains);
+        const events = `INSERT INTO network.audit_work
+          (chain_no,kind,reason,from_block,to_block,block_hash,log_index,tx_hash,emitter,pool_ref,topic,retry_at)
+          SELECT 301,'event','receipt',12,12,sha256(b::text::bytea),i,sha256('tx'),a,a,sha256('topic'),now()
+          FROM generate_series(1,2) b CROSS JOIN generate_series(0,1) i,
+          (SELECT decode(repeat('01',20),'hex') a) addr`;
+        expect((await c.query(events)).rowCount).toBe(4);
+        expect((await c.query(`${events} ON CONFLICT DO NOTHING`)).rowCount).toBe(0);
+        const span = `INSERT INTO network.audit_work
+          (chain_no,kind,reason,from_block,to_block,emitter,log_count,retry_at)
+          VALUES (301,'emitter','unanswered',7,9,decode(repeat('01',20),'hex'),1,now())`;
+        await c.query(span);
+        await c.query('UPDATE network.audit_work SET attempts=2, retry_at=now()');
+        await c.query(`${span.replace('7,9', '3,15')} ON CONFLICT (chain_no,work_id)
+          DO UPDATE SET from_block=excluded.from_block,to_block=excluded.to_block`);
+        expect((await c.query('SELECT count(*)::int AS n FROM network.audit_work')).rows).toEqual([{ n: 5 }]);
+        await c.query(`INSERT INTO network.audit_work
+          (chain_no,kind,reason,from_block,to_block,emitter,pool_ref,block_hash,tx_hash,topic,log_count,retry_at)
+          SELECT 301,'destination','moved',20,20,a,a,sha256('new'),sha256('tx'),sha256('swap'),2,now()
+          FROM (SELECT decode(repeat('01',20),'hex') a) addr`);
+        await c.query(`INSERT INTO network.audit_work
+          (chain_no,kind,reason,from_block,to_block,emitter,pool_ref,retry_at) VALUES
+          (301,'disputed','capacity',3,9,NULL,NULL,now()),
+          (301,'excluded','unregistered',10,19,decode(repeat('01',20),'hex'),sha256('pool'),NULL),
+          (301,'backfill','registered',10,19,decode(repeat('01',20),'hex'),sha256('pool'),now())`);
+        expect((await c.query('SELECT count(DISTINCT kind)::int AS n FROM network.audit_work')).rows).toEqual([
+          { n: 6 },
+        ]);
+      });
+    });
+
+    it('keeps distant disputed spans separate and replays each start once', async () => {
+      await inTransaction(async (c) => {
+        await c.query(chains);
+        const insert = `INSERT INTO network.audit_work(chain_no,kind,reason,from_block,to_block,retry_at) VALUES
+          (301,'disputed','dense',1000,1000,now()),(301,'disputed','dense',200000,200000,now()),
+          (301,'disputed','legacy',10,19,now()),(301,'disputed','legacy',500000,500009,now())`;
+        expect((await c.query(insert)).rowCount).toBe(4);
+        await c.query(
+          "UPDATE network.audit_work SET attempts=1, retry_at=now()+interval '30 seconds' WHERE chain_no=301",
+        );
+        expect((await c.query(`${insert} ON CONFLICT (chain_no,work_id) DO NOTHING`)).rowCount).toBe(0);
+        const rows = await c.query(
+          'SELECT work_id FROM network.audit_work WHERE chain_no=301 AND attempts=1 ORDER BY work_id',
+        );
+        expect(rows.rows.map((row) => row.work_id)).toEqual([
+          'disputed:dense:1000',
+          'disputed:dense:200000',
+          'disputed:legacy:10',
+          'disputed:legacy:500000',
+        ]);
+      });
+    });
+
+    it(
+      'marks lost intervals unproven atomically on Down, including exclusions',
+      async () => {
+        const down = () => migrator.migrateTo('0071_pool_observation');
+        try {
+          await pool.query(chains);
+          await pool.query(work);
+          await pool.query(`INSERT INTO network.checkpoints(chain_no,dataset,scope,cursor_block) VALUES
+          (301,'audit_held','',-1),(301,'audit_frontier','',40),(301,'audit_guard','writer',8),
+          (302,'audit_held','',4),(302,'audit_frontier','',8),(303,'audit_frontier','',0),
+          (304,'audit_held','',30),(304,'audit_frontier','',20),(304,'audit_guard','other',99)`);
+          await inTransaction(async (reader) => {
+            await reader.query('SELECT 1 FROM network.chains');
+            const started = performance.now();
+            expect((await down()).error).toMatchObject({ code: '55P03' });
+            expect(performance.now() - started).toBeLessThan(5000);
+            const rows = await pool.query(`SELECT dataset,cursor_block FROM network.checkpoints
+              WHERE chain_no=301 ORDER BY dataset`);
+            expect(rows.rows).toEqual([
+              { dataset: 'audit_frontier', cursor_block: '40' },
+              { dataset: 'audit_guard', cursor_block: '8' },
+              { dataset: 'audit_held', cursor_block: '-1' },
+            ]);
+            expect((await pool.query('SELECT 1 FROM network.audit_work WHERE chain_no=301')).rowCount).toBe(1);
+          });
+          await inTransaction(async (c) => {
+            await c.query('SELECT * FROM network.audit_work');
+            expect((await down()).error).toMatchObject({ code: '55P03' });
+            const held = await c.query(
+              "SELECT cursor_block FROM network.checkpoints WHERE chain_no=301 AND dataset='audit_held'",
+            );
+            expect(held.rows).toEqual([{ cursor_block: '-1' }]);
+          });
+          expect((await down()).error).toBeUndefined();
+          expect((await pool.query("SELECT to_regclass('network.audit_work') AS name")).rows).toEqual([{ name: null }]);
+          await inTransaction(async (c) => {
+            await c.query('UPDATE network.chains SET enabled=true WHERE chain_no=301');
+            expect((await migrator.migrateToLatest()).error).toMatchObject({ code: '55P03' });
+            expect((await c.query("SELECT to_regclass('network.audit_work') AS name")).rows).toEqual([{ name: null }]);
+          });
+          const remaining = await pool.query(`SELECT chain_no,dataset,scope,cursor_block FROM network.checkpoints
+          WHERE chain_no BETWEEN 301 AND 304 ORDER BY chain_no,dataset`);
+          expect(remaining.rows).toEqual([
+            { chain_no: 301, dataset: 'audit_held', scope: '', cursor_block: '11' },
+            { chain_no: 302, dataset: 'audit_held', scope: '', cursor_block: '4' },
+            { chain_no: 303, dataset: 'audit_held', scope: '', cursor_block: '0' },
+            { chain_no: 304, dataset: 'audit_guard', scope: 'other', cursor_block: '99' },
+            { chain_no: 304, dataset: 'audit_held', scope: '', cursor_block: '20' },
+          ]);
+          expect((await migrator.migrateToLatest()).error).toBeUndefined();
+          expect((await pool.query('SELECT * FROM network.audit_work')).rows).toEqual([]);
+          const held = await pool.query(
+            "SELECT cursor_block FROM network.checkpoints WHERE chain_no=301 AND dataset='audit_held'",
+          );
+          expect(held.rows).toEqual([{ cursor_block: '11' }]);
+        } finally {
+          await migrator.migrateToLatest();
+          await pool.query('DELETE FROM network.audit_work WHERE chain_no BETWEEN 301 AND 304');
+          await pool.query('DELETE FROM network.checkpoints WHERE chain_no BETWEEN 301 AND 304');
+          await pool.query('DELETE FROM network.chains WHERE chain_no BETWEEN 301 AND 304');
+        }
+      },
+      SLOW,
+    );
+  });
 
   it(
     'migrates down to empty and up again',

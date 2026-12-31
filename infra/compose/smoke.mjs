@@ -202,14 +202,24 @@ try {
   docker(['stop', ids.postgres]);
   // The worker exits on a failed query and restarts. The API and Console keep serving probes.
   for (const name of checked) {
-    const status = docker(['inspect', '--format', '{{.State.Status}}', ids[name]]);
-    if (workers.includes(name) && ['exited', 'restarting'].includes(status)) {
+    const inspect = () => docker(['inspect', '--format', '{{.State.Status}}', ids[name]]);
+    const stopped = (status) => ['exited', 'restarting'].includes(status);
+    const status = inspect();
+    if (workers.includes(name) && stopped(status)) {
       console.log(name, status);
-    } else {
-      assert.equal(status, 'running');
-      docker(['exec', ids[name], ...probeOf(name)], { expected: 1 });
-      console.log(name, 'not ready');
+      continue;
     }
+    assert.equal(status, 'running');
+    try {
+      docker(['exec', ids[name], ...probeOf(name)], { expected: 1 });
+    } catch (error) {
+      if (!workers.includes(name)) throw error;
+      const current = inspect();
+      if (!stopped(current)) throw error;
+      console.log(name, current);
+      continue;
+    }
+    console.log(name, 'not ready');
   }
   docker(['start', ids.postgres]);
   // Docker keeps an old healthy result through a short outage, so ask each service itself.

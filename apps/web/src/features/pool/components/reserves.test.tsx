@@ -1,11 +1,13 @@
 import { type PoolDetail, poolDetailSchema } from '@invictus/schemas';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type LiveStatus, queryKeys } from '@/api';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
-import { poolPath } from '../model/listed';
+import { poolKeyOf, poolPath } from '../model/listed';
 import type { PoolLive } from '../model/live';
 import { PoolSection } from './pool-panel';
 
@@ -29,12 +31,16 @@ const detail = {
   reserves: { base: exact('4387650000000000000019'), quote: exact('1276508752148') },
 };
 
-function render(input: PoolDetail, live: PoolLive | null = null) {
+function render(input: PoolDetail, live: PoolLive | null = null, status: LiveStatus = 'live') {
   const data = poolDetailSchema.parse(input);
+  const client = new QueryClient();
+  client.setQueryData(queryKeys.pool(poolKeyOf(data.pool.identity)), data);
   const html = renderToStaticMarkup(
-    <TooltipProvider>
-      <PoolSection identity={data.pool.identity} detail={data} live={live} status="live" section="overview" />
-    </TooltipProvider>,
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <PoolSection identity={data.pool.identity} detail={data} live={live} status={status} section="overview" />
+      </TooltipProvider>
+    </QueryClientProvider>,
   );
   const section = html.match(/<section aria-label="Reserves"[^>]*>(.*?)<\/section>/s)?.[1];
   if (!section) throw new Error('Missing reserves');
@@ -43,6 +49,13 @@ function render(input: PoolDetail, live: PoolLive | null = null) {
     split: section.match(/<svg[^>]*aria-label="([^"]+)"/)?.[1],
   };
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: BUILD_EPOCH * 1000 });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('pool reserves', () => {
   it('scales each side once before compact display, full precision, valuation and shares', () => {
@@ -90,6 +103,69 @@ describe('pool reserves', () => {
     expect(text).toContain('USD price stale');
     expect(text).not.toMatch(/[$%]/);
     expect(split).toBeUndefined();
+  });
+
+  it('counts the age from the reading, not from an answer as old as the reading', () => {
+    const observedAt = BUILD_EPOCH - 9000;
+    const stale = (value: string) => ({ status: 'stale' as const, value, observedAt });
+    const old = {
+      ...detail,
+      asOf: observedAt,
+      reserves: { base: stale('4476964228942900559618'), quote: stale('1176644878738') },
+      pool: { ...detail.pool, priceUsd: unavailable('No WETH observation') },
+      quotePriceUsd: unavailable('No USDG observation'),
+    };
+    const { text, split } = render(old);
+    expect(text.match(/2h ago/g)).toHaveLength(2);
+    expect(text).not.toContain('0s ago');
+    expect(text).toContain('4476.964228942900559618');
+    expect(text).toContain('1176644.878738');
+    expect(text).toContain('No WETH observation');
+    expect(text).toContain('No USDG observation');
+    expect(split).toBeUndefined();
+    // A device clock that runs behind the server never makes a reading younger than the server says.
+    vi.setSystemTime((observedAt - 60) * 1000);
+    expect(render({ ...old, asOf: BUILD_EPOCH }).text.match(/2h ago/g)).toHaveLength(2);
+  });
+
+  it.each(['live', 'disconnected'] as const)(
+    'says the age of an exact reading from its observation while %s',
+    (status) => {
+      // One the server still called exact, whatever its limit is, and one that was minutes old when it was read.
+      for (const [seconds, age] of [
+        [0, '0s ago'],
+        [61, '1m ago'],
+        [1680, '28m ago'],
+        [9000, '2h ago'],
+      ] as const) {
+        vi.setSystemTime((BUILD_EPOCH + seconds) * 1000);
+        const { text } = render(detail, null, status);
+        expect(text.split(age)).toHaveLength(3);
+        expect(text).toMatch(/4\.39K\s+\d+[smh] ago/);
+        expect(text).not.toContain('Stale ·');
+      }
+    },
+  );
+
+  it('leaves the word stale to the server', () => {
+    const base = { ...exact('1'), status: 'stale' as const };
+    const { text } = render({ ...detail, reserves: { ...detail.reserves, base } });
+    expect(text.match(/Stale ·/g)).toHaveLength(1);
+    expect(text.match(/0s ago/g)).toHaveLength(2);
+  });
+
+  it('dates a worth by its older price, and never makes it look newer than the amount', () => {
+    const at = (value: string, age: number) => ({ ...exact(value), observedAt: BUILD_EPOCH - age });
+    const worth = (amountAge: number, priceAge: number) =>
+      render({
+        ...detail,
+        reserves: { base: unavailable('Not measured'), quote: at('1276508752148', amountAge) },
+        quotePriceUsd: at('0.97', priceAge),
+      }).text;
+    expect(worth(60, 7200)).toMatch(/1m ago.*\$1\.2M.*2h ago.*USD ·/s);
+    // A newer price does not freshen the amount: the row keeps the age of the amount alone.
+    expect(worth(7200, 60)).toMatch(/2h ago.*\$1\.2M/s);
+    expect(worth(7200, 60)).not.toMatch(/1m ago|USD ·/);
   });
 
   it('does not fall back to the detail or the chart price when the live USD price is missing', () => {

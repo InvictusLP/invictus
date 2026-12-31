@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { type Kysely, sql } from 'kysely';
 import type { DB } from '../../schema.ts';
 import { toRecords } from '../records.ts';
 import { insertOutbox } from '../system/outbox.ts';
+
+const orientation = readFileSync(new URL('./orientation.sql', import.meta.url), 'utf8');
 
 // Write path: the indexer registers each pool from its creation event. The pool's tokens (identity only; the worker
 // fills the rest), its pair (oriented provisionally; the worker orients) and its hook are found or inserted first, then
@@ -131,7 +134,7 @@ export const registerPools = async (
     const token = (address: Buffer | null) =>
       byAddress.get(address === null ? null : address.toString('hex')) as { token_id: string; member: string };
 
-    // The pair is the two members in id order; the later member quotes until the worker orients the pair.
+    // The pair key stores the two members in id order, independently of the quote.
     const members = (pool: NewPool) =>
       [token(pool.token0).member, token(pool.token1).member].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
     // Two tokens that resolve to one member (a wrapper and its coin) cannot form a pair: such a pool stays out.
@@ -141,11 +144,11 @@ export const registerPools = async (
     if (usable.length === 0) return { inserted: 0, unpairable };
     const memberPairs = usable.map(members);
     await sql`
-      INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
-      SELECT ${chainNo}, a, b, b, 'address_order', 'low', 0
-      FROM jsonb_to_recordset(${toRecords(memberPairs.map(([a, b]) => ({ a, b })))}::jsonb)
-        AS m(a bigint, b bigint)
-      ON CONFLICT (chain_no, token_a_id, token_b_id) DO NOTHING`.execute(trx);
+      WITH pairs AS (
+        SELECT ${chainNo}::smallint AS chain_no, lo, hi
+        FROM jsonb_to_recordset(${toRecords(memberPairs.map(([lo, hi]) => ({ lo, hi })))}::jsonb)
+          AS m(lo bigint, hi bigint)
+      ) ${sql.raw(orientation)}`.execute(trx);
     const pairs = await sql<{ pair_id: string; a: string; b: string }>`
       SELECT pair_id::text AS pair_id, token_a_id::text AS a, token_b_id::text AS b FROM market.pairs
       WHERE chain_no = ${chainNo} AND token_a_id = ANY(${memberPairs.map((m) => m[0])}::bigint[])

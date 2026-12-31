@@ -135,7 +135,7 @@ test('mixed-script names stay inspectable while reconnecting in a resized pane',
   await symbol.focus();
   await expect(page.getByRole('tooltip')).toContainText(name);
   await header.getByRole('button', { name: /Reconnect/ }).press('Enter');
-  await expect(header.getByRole('status')).toHaveText('Live');
+  await expect(header.getByRole('status')).toHaveText('Connected');
   await expect(header.getByRole('status')).toBeFocused();
   expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   const pane = page.getByRole('region', { name: 'Pool', exact: true });
