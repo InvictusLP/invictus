@@ -11,6 +11,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod v4;
+
 const EVENTS: [&str; 4] = [
     "Transfer",
     "IncreaseLiquidity",
@@ -99,8 +101,16 @@ fn share(
     if moved.is_empty() {
         return Err(Error::NotReady);
     }
-    Ok(receipt.fee.map(|fee| {
-        let units = (fee / U256::from(moved.len())).to_string();
+    Ok(gas(receipt, moved.len(), usd, decimals))
+}
+fn gas(
+    receipt: &logs::Receipt,
+    positions: usize,
+    usd: Option<&str>,
+    decimals: Option<u8>,
+) -> Option<ledger::Gas> {
+    receipt.fee.map(|fee| {
+        let units = (fee / U256::from(positions)).to_string();
         ledger::Gas {
             payer: hex::encode(receipt.payer),
             usd: usd
@@ -108,7 +118,7 @@ fn share(
                 .and_then(|(usd, decimals)| ledger::fed(&units, usd, decimals)),
             units,
         }
-    }))
+    })
 }
 
 /// Both answers belong to one block. No code at the address answers with nothing, which is before any mint.
@@ -207,6 +217,7 @@ struct Due {
     caip2: String,
     contract: String,
     pool: String,
+    v4: Option<v4::Pool>,
     /// Per token and then for the gas coin: what its feed is named by, and its decimals.
     slugs: [Option<String>; 3],
     decimals: [Option<u8>; 3],
@@ -448,11 +459,12 @@ impl<'a> Market<'a> {
     async fn rates(
         &mut self,
         pool: &logs::Stream<'_>,
+        price: &str,
         slugs: &[Option<String>],
         block: i64,
         at: i64,
     ) -> Result<ledger::Rates, Error> {
-        let slot = pool.call(SLOT0, block).await?.ok_or(Error::NotReady)?;
+        let slot = pool.call(price, block).await?.ok_or(Error::NotReady)?;
         let sqrt = slot.get(..32).ok_or(Error::NotReady)?;
         let mut usd = [None, None];
         for (slug, usd) in slugs.iter().zip(&mut usd) {
@@ -496,7 +508,8 @@ pub(in crate::intake) async fn pass(
         if end < due.block_number {
             return Ok(None);
         }
-        let pool = due.pool.parse().map_err(|_| Error::InvalidConfig)?;
+        let address = due.v4.as_ref().map_or(&due.pool, |v| &v.view);
+        let pool = address.parse().map_err(|_| Error::InvalidConfig)?;
         let pool = logs::Stream::open(endpoint, client, pool, pages, stop).await?;
         let mut market = Market {
             feeds: market::oracle::Feeds::new()?,
@@ -514,6 +527,20 @@ pub(in crate::intake) async fn pass(
         if fed && due.decimals[..ledger::GAS].contains(&None) {
             return Err(Error::NotReady);
         }
+        if let Some(v4) = &due.v4 {
+            let manager = v4.manager.parse().map_err(|_| Error::InvalidConfig)?;
+            let mut core = logs::Stream::open(endpoint, client, manager, pages, stop).await?;
+            return v4::history(
+                due,
+                v4,
+                (&stream, &mut blocks, &pool, &mut core),
+                &mut market,
+                end,
+                probes,
+            )
+            .await
+            .map(Some);
+        }
         let stream = &stream;
         let [position, owner] = STATE.map(|call| format!("{call}{:0>64}", due.position_ref));
         let read = async |block| {
@@ -527,7 +554,7 @@ pub(in crate::intake) async fn pass(
             let mut own = own(page, &due.position_ref)?;
             if let Some(at) = own.iter().find(|log| log.moves()).map(|log| log.at_s) {
                 let rates = market
-                    .rates(&pool, &due.slugs[..ledger::GAS], block, at)
+                    .rates(&pool, SLOT0, &due.slugs[..ledger::GAS], block, at)
                     .await?;
                 for log in own.iter_mut().filter(|log| log.moves()) {
                     log.rates = Some(rates.clone());

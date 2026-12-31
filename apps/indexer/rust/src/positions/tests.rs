@@ -20,6 +20,7 @@ struct Chain {
     height: u64,
     nfts: BTreeMap<u64, Nft>,
     requests: usize,
+    view: Option<Address>,
 }
 fn tokens() -> [Address; 2] {
     [2, 3].map(Address::repeat_byte)
@@ -58,6 +59,46 @@ impl Chain {
                 .filter(move |(_, n)| n.owner.into_word().0 == wallet)
                 .map(|(id, _)| *id as usize)
         };
+        if let Some(view) = self.view {
+            let key = [
+                small(0),
+                tokens()[1].into_word().0,
+                small(500),
+                small(60),
+                small(usize::from(self.nfts.contains_key(&2))),
+            ];
+            let id = keccak256(key.concat()).0;
+            if to == view {
+                assert_eq!(at(0), id);
+                if is("getPositionInfo(bytes32,address,int24,int24,bytes32)") {
+                    assert_eq!(at(1), self.manager.into_word().0);
+                    assert_eq!([at(2), at(3), at(4)], [signed(-120), signed(60), small(1)]);
+                    return Some([small(10), U256::MAX.to_be_bytes(), small(5)].concat());
+                }
+                assert!(is("getFeeGrowthInside(bytes32,int24,int24)"));
+                return Some(
+                    [
+                        (U256::ONE.wrapping_shl(129) - U256::ONE).to_be_bytes(),
+                        small(5),
+                    ]
+                    .concat(),
+                );
+            }
+            assert_eq!(to, self.manager);
+            if is("getPoolAndPositionInfo(uint256)") {
+                let mut packed = id;
+                packed[25..28].copy_from_slice(&signed(60)[29..]);
+                packed[28..31].copy_from_slice(&signed(-120)[29..]);
+                packed[31] = 0;
+                return Some([key.concat(), packed.to_vec()].concat());
+            }
+            if is("getPositionLiquidity(uint256)") {
+                return Some(small(10).to_vec());
+            }
+            if is("getApproved(uint256)") {
+                return Some(small(0).to_vec());
+            }
+        }
         let word = if to == self.factory && is("getPool(address,address,int24)") {
             assert_eq!(number(2), 60);
             pool(60).into_word().0
@@ -120,6 +161,17 @@ impl Endpoint for &mut Chain {
             return Ok(
                 json!({"number":format!("{:#x}",self.height),"hash":hash,"parentHash":hash,
                 "timestamp":format!("{:#x}",1_700_000_000+self.height),"logsBloom":hex::encode_prefixed([0;256])}),
+            );
+        }
+        if method == "eth_getLogs" {
+            assert_eq!(params[0]["address"], hex::encode_prefixed(self.manager));
+            let (&token, nft) = self.nfts.first_key_value().unwrap();
+            let owner = hex::encode_prefixed(nft.owner.into_word());
+            assert_eq!(params[0]["topics"][2][0], owner);
+            let topic = hex::encode_prefixed(keccak256("Transfer(address,address,uint256)"));
+            return Ok(
+                json!([{"address":hex::encode_prefixed(self.manager),"topics":[topic,hex::encode_prefixed(small(0)),owner,
+                hex::encode_prefixed(small(token as usize))],"data":"0x","blockNumber":"0x1"}]),
             );
         }
         assert_eq!(method, "eth_call");
@@ -199,10 +251,12 @@ fn the_newest_positions_are_read_when_a_wallet_holds_too_many() {
         height: 7,
         nfts: (1..=5).map(|id| (id, held_by(owner))).collect(),
         requests: 0,
+        view: None,
     };
     let manager = Manager {
         pair: "uniswap/v3".into(),
         deployment: 1,
+        view: None,
         address: MANAGER,
         factory: FACTORY,
     };
@@ -236,6 +290,7 @@ fn only_slipstream_skips_staked_liquidity_in_tick_growth() {
         let manager = Manager {
             pair: pair.into(),
             deployment: 1,
+            view: None,
             address: MANAGER,
             factory: FACTORY,
         };
@@ -245,6 +300,7 @@ fn only_slipstream_skips_staked_liquidity_in_tick_growth() {
             height: 7,
             nfts: BTreeMap::new(),
             requests: 0,
+            view: None,
         };
         let mut source = source(&mut chain);
         let tip = source.head().unwrap();
@@ -304,11 +360,12 @@ async fn followed_wallets_from_an_empty_database() {
     assert_eq!(role, "indexer");
     let mut conn = db.acquire().await.unwrap();
     let managers = managers(&mut conn, no).await.unwrap();
-    let [aero, pancake, manager] = &managers[..] else {
-        panic!("expected three Base managers")
+    let [aero, pancake, manager, fourth] = &managers[..] else {
+        panic!("expected four Base managers")
     };
     assert_eq!(aero.pair, "aerodrome/slipstream");
     assert_eq!(pancake.pair, "pancake/v3");
+    assert!(fourth.view.is_some());
     let wallets = tracked(&mut conn)
         .await
         .unwrap()
@@ -331,6 +388,7 @@ async fn followed_wallets_from_an_empty_database() {
         height: 10,
         nfts: [(1, nft(3000, 50)), (300, nft(3000, 0)), (301, nft(500, 9))].into(),
         requests: 0,
+        view: None,
     };
     let rows = async || -> Vec<String> {
         sqlx::query_scalar(
@@ -432,4 +490,38 @@ async fn followed_wallets_from_an_empty_database() {
             ("uniswap-v3".into(), Some(3000000), 60, "146".into()),
         ]
     );
+
+    chain.manager = fourth.address;
+    chain.view = fourth.view;
+    chain.nfts = [(2, nft(60, 10))].into();
+    let refused = read(
+        &db,
+        &mut source(&mut chain),
+        no,
+        std::slice::from_ref(fourth),
+        &wallets,
+        limits(),
+        NonZeroUsize::MIN,
+    )
+    .await
+    .unwrap();
+    assert_eq!((refused.written, refused.refused), (0, 1));
+    chain.nfts = [(1, nft(60, 10))].into();
+    let report = read(
+        &db,
+        &mut source(&mut chain),
+        no,
+        std::slice::from_ref(fourth),
+        &wallets,
+        limits(),
+        NonZeroUsize::MIN,
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.written, 1);
+    let v4:(i32,String,String)=sqlx::query_as("SELECT octet_length(pool.pool_ref),a.standard,
+        p.state#>>'{unclaimed,amounts,0}' FROM market.positions p JOIN market.pools pool USING(pool_id)
+        JOIN asset.tokens a ON a.token_id=pool.token0_id WHERE pool.deployment_id=$1")
+        .bind(fourth.deployment).fetch_one(&db).await.unwrap();
+    assert_eq!(v4, (32, "native".into(), "20".into()));
 }

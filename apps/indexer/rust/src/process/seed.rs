@@ -22,6 +22,7 @@ struct Manager {
     chain: String,
     pair: String,
     address: String,
+    view: Option<String>,
 }
 
 fn managers() -> Result<String, Error> {
@@ -31,8 +32,21 @@ fn managers() -> Result<String, Error> {
         .map(|m| {
             let address: alloy_primitives::Address =
                 m.address.parse().map_err(|_| "invalid manager address")?;
-            Ok(json!({"chain":m.chain,"slug":m.pair.replace('/',"-"),
-                "addressHex":alloy_primitives::hex::encode(address)}))
+            let view = m
+                .view
+                .map(|s| {
+                    s.parse::<alloy_primitives::Address>()
+                        .map(alloy_primitives::hex::encode)
+                })
+                .transpose()
+                .map_err(|_| "invalid state view")?;
+            if (m.pair == "uniswap/v4") != view.is_some() {
+                return Err("missing or unexpected state view".into());
+            }
+            Ok(
+                json!({"view":view,"chain":m.chain,"slug":m.pair.replace('/',"-"),
+                "addressHex":alloy_primitives::hex::encode(address)}),
+            )
         })
         .collect::<Result<Value, Error>>()
         .map(|rows| rows.to_string())
@@ -146,10 +160,12 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
     }
     sqlx::query(
         "INSERT INTO dex.contracts(deployment_id,role,vm,address)
-         SELECT d.deployment_id,'position_manager',d.vm,decode(j->>'addressHex','hex')
+         SELECT d.deployment_id,m.role,d.vm,decode(m.addr,'hex')
          FROM jsonb_array_elements($1::jsonb) j
          JOIN network.chains c ON c.caip2=j->>'chain'
          JOIN dex.deployments d ON d.chain_no=c.chain_no AND d.slug=j->>'slug'
+         CROSS JOIN LATERAL (VALUES ('position_manager',j->>'addressHex'),('state_view',j->>'view')) m(role,addr)
+         WHERE m.addr IS NOT NULL
          ON CONFLICT(deployment_id,role) DO NOTHING",
     )
     .bind(managers()?)

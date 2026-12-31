@@ -130,6 +130,7 @@ fn due(through: i64, logs: &[ledger::Log]) -> Due {
         caip2: "eip155:8453".into(),
         contract: String::new(),
         pool: String::new(),
+        v4: None,
         slugs: [None, None, None],
         decimals: [Some(18), Some(6), Some(18)],
         block_number: 1,

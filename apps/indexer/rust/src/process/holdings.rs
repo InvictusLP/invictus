@@ -99,7 +99,7 @@ impl worker::Worker {
             .live;
         let mut source =
             Source::new(vec![rpc], topics, 1, NonZeroUsize::MIN).map_err(|_| "invalid source")?;
-        let report = positions::read(
+        let result = positions::read(
             &self.work,
             &mut source,
             self.chain,
@@ -108,14 +108,16 @@ impl worker::Worker {
             s.multicall(),
             s.positions.max_per_wallet,
         )
-        .await?;
-        if report.beyond + report.refused > 0 {
+        .await;
+        // A failed deployment or incomplete Transfer range must not starve the next wallets.
+        read.extend(wallets.into_iter().map(|w| (w, now)));
+        let report = result?;
+        if report.beyond > 0 || report.refused > 0 {
             eprintln!(
                 "{} left {} positions beyond the wallet bound and {} of refused pools",
                 lease.scope, report.beyond, report.refused
             );
         }
-        read.extend(wallets.into_iter().map(|w| (w, now)));
         Ok(())
     }
 }

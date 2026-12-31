@@ -18,7 +18,6 @@ pub fn fees(
     outside: [&Int; 2],
     last: &Int,
 ) -> Int {
-    let wrap = Int::from(1) << 256;
     let below = match tick >= range[0] {
         true => outside[0].clone(),
         false => global - outside[0],
@@ -27,7 +26,13 @@ pub fn fees(
         true => outside[1].clone(),
         false => global - outside[1],
     };
-    let grown = (global - below - above - last) % &wrap;
+    fees_since(liquidity, &(global - below - above), last)
+}
+
+/// The same Q128 fee accounting applies when StateView supplies inside growth directly.
+pub fn fees_since(liquidity: &Int, inside: &Int, last: &Int) -> Int {
+    let wrap = Int::from(1) << 256;
+    let grown = (inside - last) % &wrap;
     let grown = (grown + &wrap) % wrap;
     (liquidity * grown) >> 128
 }
