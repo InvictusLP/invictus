@@ -5995,6 +5995,24 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -6293,6 +6311,24 @@
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -26339,6 +26375,12 @@
             ],
             "description": "The cursor of the next page; null on the last."
           },
+          "pending": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Open positions that can't be confirmed yet, each counted once: in no row beside this, whatever the page. While there is one, the totals and counts of open positions are unavailable."
+          },
           "asOf": {
             "type": "integer",
             "minimum": 0,
@@ -26352,6 +26394,7 @@
         "required": [
           "positions",
           "nextCursor",
+          "pending",
           "asOf"
         ],
         "description": "A page of the account's open positions, the largest deposit first."
@@ -26519,10 +26562,24 @@
             "$ref": "#/components/schemas/PercentValue"
           },
           "activeRanges": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "A count of items."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A count of open positions; null while one of them can't be confirmed."
+          },
+          "pending": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A count of items."
+            "description": "Open positions that can't be confirmed yet, each counted once: in no row beside this, whatever the page. While there is one, the totals and counts of open positions are unavailable."
           },
           "totalPnlUsd": {
             "description": "What open and closed positions made, before gas, unclaimed fees included.",
@@ -26628,10 +26685,18 @@
             "type": "object",
             "properties": {
               "positions": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991,
-                "description": "A count of items."
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "A count of items."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A count of open positions; null while one of them can't be confirmed."
               },
               "largest": {
                 "anyOf": [
@@ -26724,10 +26789,18 @@
                 "type": "object",
                 "properties": {
                   "positions": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "A count of items."
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "A count of items."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A count of open positions; null while one of them can't be confirmed."
                   },
                   "valueUsd": {
                     "$ref": "#/components/schemas/UsdValue"
@@ -26753,10 +26826,18 @@
                 "type": "object",
                 "properties": {
                   "positions": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "A count of items."
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "A count of items."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A count of open positions; null while one of them can't be confirmed."
                   },
                   "valueUsd": {
                     "$ref": "#/components/schemas/UsdValue"
@@ -26782,10 +26863,18 @@
                 "type": "object",
                 "properties": {
                   "positions": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "A count of items."
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "A count of items."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A count of open positions; null while one of them can't be confirmed."
                   },
                   "valueUsd": {
                     "$ref": "#/components/schemas/UsdValue"
@@ -27042,6 +27131,7 @@
           "activeLiquidityUsd",
           "activeLiquidityChangePercent",
           "activeRanges",
+          "pending",
           "totalPnlUsd",
           "totalReturnPercent",
           "realizedAllTimeUsd",

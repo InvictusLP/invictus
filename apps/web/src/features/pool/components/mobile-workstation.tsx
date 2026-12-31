@@ -14,9 +14,10 @@ import { BottomSheet } from '@/components/ui/bottom-sheet.tsx';
 import { Button } from '@/components/ui/button';
 import { TabsContent } from '@/components/ui/tabs';
 import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
-import { sendsAtOnce } from '@/features/positions/model/actions.ts';
+import { sendsAtOnce, stillListed } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import { cn } from '@/lib/cn';
@@ -72,6 +73,10 @@ export function MobileWorkstation({
   const [selected, setSelected] = useState<string | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  const listed = query.data?.positions ?? [];
+  if (review && !stillListed(review, listed)) setReview(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, listed)) setAdding(null);
+  if (sheet === 'manage' && !query.data && sheetOpen) setSheetOpen(false);
   useReturnFocus(review !== null || adding !== null);
   const refreshHoldings = useRefreshHoldings();
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
@@ -133,6 +138,7 @@ export function MobileWorkstation({
               />
             ) : mine.length ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <PendingPositions count={query.data.pending} className="md:col-span-2" />
                 {mine.map((item) => (
                   <MobilePosition
                     key={item.id}
@@ -146,7 +152,7 @@ export function MobileWorkstation({
                 ))}
               </div>
             ) : (
-              <EmptyState>No open positions</EmptyState>
+              <EmptyState>{query.data.pending > 0 ? pendingText(query.data.pending) : 'No open positions'}</EmptyState>
             )}
           </div>
         </TabsContent>
@@ -258,8 +264,8 @@ export function MobileWorkstation({
                 else setReview(spec);
               }}
             />
-          ) : sheet === 'manage' ? (
-            <EmptyState>Position closed</EmptyState>
+          ) : sheet === 'manage' && query.data ? (
+            <EmptyState>{query.data.pending > 0 ? pendingText(query.data.pending) : 'Position closed'}</EmptyState>
           ) : null}
         </div>
         {review ? (

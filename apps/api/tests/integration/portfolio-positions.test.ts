@@ -89,6 +89,10 @@ const seed = async (
       [session.principal, address],
     )
   ).rows[0]?.id;
+  await owner.query(
+    'UPDATE market.positions SET owner = (SELECT address FROM wallet.wallets WHERE id = $1) WHERE position_id = 1',
+    [wallet],
+  );
   const holding = (
     await owner.query<{ id: string }>(
       `INSERT INTO portfolio.holdings (principal_id, wallet_id, position_id, status, opened_at, capital_usd)
@@ -161,9 +165,9 @@ describe('listPositions', () => {
         await owner.query<{ position_id: string }>(
           `INSERT INTO market.positions (chain_no, variant_id, position_model, pool_id, position_ref, owner, status,
              range_lower, range_upper, liquidity, block_number)
-           VALUES (1, 1, 'nft', 1, decode($1, 'hex'), decode(repeat('aa', 20), 'hex'), 'open', -60, 60, 1000, 1)
+           VALUES (1, 1, 'nft', 1, decode($1, 'hex'), (SELECT address FROM wallet.wallets WHERE id = $2), 'open', -60, 60, 1000, 1)
            RETURNING position_id`,
-          [ref],
+          [ref, wallet],
         )
       ).rows[0]?.position_id;
       const holding = (

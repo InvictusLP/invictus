@@ -46,6 +46,43 @@ fn bad_cursor() -> Problem {
     Problem::refused("invalid_cursor", "Invalid cursor")
 }
 
+/// The wallet `w` a holding `h` is shown under: its own, or the one its address was added again as. None once removed.
+pub(super) const HOLDING_WALLET: &str = include_str!("position_wallet.sql");
+
+/// The positions the check of the same read left out, kept for the rest of its transaction.
+const WITHHELD: &str = "(SELECT current_setting('app.withheld')::bigint[])";
+
+/// How many open positions in `scope` cannot be confirmed yet: their stored rows are missing or contradict each other.
+#[derive(Deserialize)]
+pub(super) struct Check {
+    /// Two rows may be one position or two, so not even a count is sure.
+    ambiguous: bool,
+    pending: u64,
+}
+
+impl Check {
+    pub(super) fn of(scope: &str, params: Vec<Param>) -> Statement {
+        let check = format!(
+            include_str!("position_check.sql"),
+            scope = scope,
+            wallet = HOLDING_WALLET
+        );
+        let sql = format!(
+            "SELECT ambiguous, pending, set_config('app.withheld', withheld::text, true) IS NOT NULL AS is_kept
+             FROM ({check}) checked"
+        );
+        Statement::new(sql, params)
+    }
+
+    pub(super) fn pending(rows: &[String]) -> Result<u64, ReadError> {
+        let check: Self = parse(rows)?.pop().ok_or(ReadError::InvalidOutput)?;
+        if check.ambiguous {
+            return Err(ReadError::Unavailable);
+        }
+        Ok(check.pending)
+    }
+}
+
 /// The holding a cursor names: the 16 bytes of its id. The bits past them in the last character are not read.
 fn holding(cursor: &str) -> Option<String> {
     let kept = cursor.get(..21).filter(|_| cursor.len() == 22)?;
@@ -75,13 +112,14 @@ fn cursor(id: &str) -> Result<String, ReadError> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-/// The open holdings with a stored valuation after the one `$1` names, unvalued deposits last.
+/// The open holdings that are confirmed after the one `$1` names, unvalued deposits last. One position is checked apart.
 fn open(one: bool) -> String {
     let from = "(SELECT capital_usd FROM portfolio.holdings WHERE id = $1::text::uuid AND status = 'open')";
     let filter = if one {
         format!("AND {} LIMIT 1", super::replay::MATCH_POSITION)
     } else {
-        format!("AND ($1::text IS NULL OR CASE WHEN {from} IS NULL
+        format!("AND h.position_id <> ALL ({WITHHELD}::bigint[])
+  AND ($1::text IS NULL OR CASE WHEN {from} IS NULL
     THEN h.capital_usd IS NULL AND h.id > $1::text::uuid
     ELSE h.capital_usd IS NULL OR h.capital_usd < {from} OR (h.capital_usd = {from} AND h.id > $1::text::uuid) END)
 ORDER BY h.capital_usd DESC NULLS LAST, h.id LIMIT $2::bigint")
@@ -98,7 +136,7 @@ ORDER BY h.capital_usd DESC NULLS LAST, h.id LIMIT $2::bigint")
 FROM portfolio.holdings h {POSITION_JOINS}
 JOIN portfolio.valuations va ON va.holding_id = h.id
 JOIN market.pool_cards c ON c.pool_id = p.pool_id
-JOIN wallet.wallets w ON w.id = h.wallet_id
+{HOLDING_WALLET}
 JOIN asset.tokens t0 ON t0.token_id = p.token0_id
 JOIN asset.tokens t1 ON t1.token_id = p.token1_id
 LEFT JOIN asset.prices pr0 ON pr0.token_id = p.token0_id
@@ -347,12 +385,21 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
       OR EXISTS (SELECT 1 FROM portfolio.holdings WHERE id = $1::text::uuid AND status = 'open')";
     let statements = [
         Statement::new(known, vec![after]),
+        if query.id.is_some() {
+            Check::of(super::replay::MATCH_POSITION, params.clone())
+        } else {
+            Check::of("TRUE", Vec::new())
+        },
         pools(&sql, params.clone()),
         Statement::new(sql, params),
     ];
-    let [known, pools, mut rows] = state.store.read_as(&caller, statements).await?;
+    let [known, check, pools, mut rows] = state.store.read_as(&caller, statements).await?;
     if !found(&known)? {
         return Err(bad_cursor().into());
+    }
+    let pending = Check::pending(&check)?;
+    if query.id.is_some() && pending > 0 {
+        return Err(ReadError::Unavailable);
     }
     let view = View {
         fresh: Freshness::new(now, settings.market.stale_after_seconds)?,
@@ -378,6 +425,7 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
     Ok(json!({
         "positions": positions,
         "nextCursor": last.map(|row| cursor(&row.id)).transpose()?,
+        "pending": pending,
         "asOf": rows.iter().map(|row| row.valued_at).fold(now, i64::min),
     }))
 }

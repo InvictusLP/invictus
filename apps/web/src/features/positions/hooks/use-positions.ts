@@ -1,9 +1,10 @@
 import { positionListSchema } from '@invictus/schemas';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError, get, LANES, laneOptions, newestFirst, queryKeys } from '@/api';
+import { ApiError, get, LANES, laneOptions, queryKeys } from '@/api';
 import { getBoundPositions } from '@/api/client';
 import { positionsBindingEnabled } from '@/api/positions-binding';
 import { useAuth } from '@/providers/auth';
+import { newestPositions, positionRead, positionUnavailable } from '../model/availability';
 
 /**
  * The open positions of the account. With live updates on, read again in the `visible` lane while the page is open, so
@@ -20,16 +21,22 @@ export const usePositions = (live: boolean, enabled = true) => {
   const result = useQuery({
     enabled: enabled && account !== null,
     queryKey: queryKeys.positions(account ?? ''),
-    queryFn: ({ signal }) =>
-      bound
-        ? getBoundPositions(positionListSchema, binding, signal)
-        : get('/v1/me/positions', positionListSchema, { signal }),
+    queryFn: (context) =>
+      positionRead(
+        context,
+        bound
+          ? getBoundPositions(positionListSchema, binding, context.signal)
+          : get('/v1/me/positions', positionListSchema, { signal: context.signal }),
+      ),
     staleTime: LANES.visible.everyMs,
     ...laneOptions('visible', live),
-    structuralSharing: newestFirst,
+    structuralSharing: newestPositions,
     // One more attempt, and only for a failure that may pass by itself.
     retry: (failures, error) =>
-      failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server'),
+      failures < 1 &&
+      !positionUnavailable(error) &&
+      error instanceof ApiError &&
+      (error.kind === 'network' || error.kind === 'server'),
   });
   // Never keep rendering previously accepted private values after the guard stops accepting this session.
   return bound && result.isError

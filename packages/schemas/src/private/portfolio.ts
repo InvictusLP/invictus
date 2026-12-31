@@ -25,6 +25,11 @@ export const POSITION_BAR_LIMIT = 160;
 
 /** A day in UTC, `2026-10-14`. Days are UTC for every user. */
 const day = /* @__PURE__ */ z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Open positions left out of a list and its totals because their stored data is missing or contradicts itself. */
+const pending = /* @__PURE__ */ count.meta({
+  description:
+    "Open positions that can't be confirmed yet, each counted once: in no row beside this, whatever the page. While there is one, the totals and counts of open positions are unavailable.",
+});
 const month = /* @__PURE__ */ z.string().regex(/^\d{4}-\d{2}$/);
 /** What identifies a pool on screen: enough for the pool cell and the link to its page. */
 const pool = /* @__PURE__ */ poolSummaryObject.pick({
@@ -68,7 +73,11 @@ export const positionListQuerySchema = /* @__PURE__ */ z.object({
 export const cursorQuerySchema = /* @__PURE__ */ z.object({ cursor: cursor.optional() });
 export const positionPathSchema = /* @__PURE__ */ z.object({ id: positionId });
 
-const bucket = /* @__PURE__ */ z.object({ positions: count, valueUsd: usd, percent: decimal.nullable() });
+/** A count of open positions, null while one of them can't be confirmed. */
+const openCount = /* @__PURE__ */ count
+  .nullable()
+  .meta({ description: "A count of open positions; null while one of them can't be confirmed." });
+const bucket = /* @__PURE__ */ z.object({ positions: openCount, valueUsd: usd, percent: decimal.nullable() });
 const slice = /* @__PURE__ */ z.object({
   key: z.string().min(1).max(160),
   label: z.string().min(1).max(64),
@@ -86,7 +95,8 @@ export const portfolioSummarySchema = /* @__PURE__ */ z
     portfolioTodayUsd: usd,
     activeLiquidityUsd: usd,
     activeLiquidityChangePercent: percent,
-    activeRanges: count,
+    activeRanges: openCount,
+    pending,
     /** What open and closed positions made, before gas, unclaimed fees included. */
     totalPnlUsd: usd.meta({ description: 'What open and closed positions made, before gas, unclaimed fees included.' }),
     totalReturnPercent: percent,
@@ -100,7 +110,7 @@ export const portfolioSummarySchema = /* @__PURE__ */ z
     bestDay: dayFigure,
     heat: z.array(z.object({ day, valueUsd: usd })).max(182),
     unclaimedFeesUsd: usd,
-    unclaimed: z.object({ positions: count, largest: z.object({ pool, valueUsd: usd }).nullable() }),
+    unclaimed: z.object({ positions: openCount, largest: z.object({ pool, valueUsd: usd }).nullable() }),
     health: z.object({ inRange: bucket, nearEdge: bucket, outOfRange: bucket }),
     allocation: z.object({
       chain: z.array(slice).max(8),
@@ -291,6 +301,7 @@ export const positionListSchema = /* @__PURE__ */ z
       )
       .max(100),
     nextCursor: cursor.nullable().meta({ description: 'The cursor of the next page; null on the last.' }),
+    pending,
     asOf: unixSeconds,
   })
   .meta({ description: "A page of the account's open positions, the largest deposit first." });

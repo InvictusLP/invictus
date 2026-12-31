@@ -8,6 +8,7 @@ import { Change } from '@/components/states/change';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import { useMoney, useReturnFocus } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { formatApr, formatResult, formatUsd } from '@/lib/format';
@@ -27,7 +28,9 @@ const STATE = {
   'out-of-range': { label: 'Out of range', fill: 'bg-neg', dot: 'bg-neg' },
 } as const;
 
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
+/** A count with its word; nothing while the count is not known. */
+const plural = (count: number | null, one: string) =>
+  count === null ? null : `${count} ${one}${count === 1 ? '' : 's'}`;
 /** How many rows a region shows: the regions stand side by side, and are the same height when they hold as many. */
 const ROWS = 4;
 
@@ -43,12 +46,13 @@ function Top({ data }: { data: PortfolioSummary }) {
   useReturnFocus(claiming);
   const { mask } = useHidden();
   const { positions } = data.unclaimed;
+  if (claiming && positions === null) setClaiming(false);
   const fees = isExact(data.unclaimedFeesUsd) ? (formatUsd(data.unclaimedFeesUsd.value, money) ?? '') : '';
   const claim: ActionSpec = {
     title: 'Claim fees',
     fields: () => [],
     rows: () => [
-      { label: 'Positions', value: String(positions) },
+      { label: 'Positions', value: String(positions ?? '') },
       { label: 'Fees', value: fees },
     ],
     commit: () => `Claim ${fees}`,
@@ -70,6 +74,7 @@ function Top({ data }: { data: PortfolioSummary }) {
   const losses = cells.filter((cell) => (cell.value ?? 0) < 0).length;
   return (
     <>
+      <PendingPositions count={data.pending} />
       <Figures columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {/* Written in full, it is too wide for half a phone in rupiah. Two columns wide, it also leaves no hole in the rows. */}
         <Figure
@@ -104,12 +109,7 @@ function Top({ data }: { data: PortfolioSummary }) {
             // Red, as every claim of the terminal is; its preview still confirms what is claimed.
             // On a phone it moves under the figures, so it never crowds the name of this one.
             <span className="hidden md:inline-flex">
-              <Button
-                variant="commit"
-                size="md"
-                disabled={positions === 0 || fees === ''}
-                onClick={() => setClaiming(true)}
-              >
+              <Button variant="commit" size="md" disabled={!positions || fees === ''} onClick={() => setClaiming(true)}>
                 Claim
               </Button>
             </span>
@@ -123,7 +123,7 @@ function Top({ data }: { data: PortfolioSummary }) {
         variant="commit"
         size="touchFull"
         className="md:hidden"
-        disabled={positions === 0 || fees === ''}
+        disabled={!positions || fees === ''}
         onClick={() => setClaiming(true)}
       >
         Claim fees
@@ -185,13 +185,14 @@ function Health({ data }: { data: PortfolioSummary }) {
   ] as const;
   return (
     <Region title="Range health">
+      <PendingPositions count={data.pending} />
       <ul className="flex flex-1 flex-col justify-around gap-4">
         {buckets.map((bucket) => (
           <Meter
             key={bucket.state}
             mark={<span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATE[bucket.state].dot)} />}
             name={STATE[bucket.state].label}
-            count={bucket.positions}
+            {...(bucket.positions === null ? {} : { count: bucket.positions })}
             value={<Usd value={bucket.valueUsd} asOf={data.asOf} />}
             share={shareText(bucket.percent)}
             quiet={bucket.positions === 0}
@@ -234,7 +235,9 @@ function Allocation({ data }: { data: PortfolioSummary }) {
       title="Allocation"
       control={<Segmented aria-label="Allocation by" value={by} onValueChange={setBy} options={ALLOCATIONS} />}
     >
-      {slices.length === 0 ? <p className="text-fg-dim text-meta">No liquidity</p> : null}
+      {slices.length === 0 ? (
+        <p className="text-fg-dim text-meta">{data.pending > 0 ? pendingText(data.pending) : 'No liquidity'}</p>
+      ) : null}
       <ul className="flex flex-col gap-4">
         {slices.slice(0, ROWS).map((slice, rank) => {
           const part = partOf(by, slice);
@@ -299,7 +302,8 @@ function Pools({ data }: { data: PortfolioSummary }) {
  * is, and the pools the result came from. One request for the period shown.
  */
 /** An account with nothing to sum up: no liquidity and no history. Its card is not offered to share either. */
-export const summaryEmpty = (data: PortfolioSummary) => data.realized.length === 0 && data.activeRanges === 0;
+export const summaryEmpty = (data: PortfolioSummary) =>
+  data.realized.length === 0 && data.activeRanges === 0 && data.pending === 0;
 
 export function SummaryTab({ period }: { period: Period }) {
   const query = usePortfolioSummary(period);

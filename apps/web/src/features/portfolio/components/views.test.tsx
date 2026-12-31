@@ -28,12 +28,12 @@ const performance = portfolioPerformanceSchema.parse(
 const calendar = portfolioCalendarSchema.parse(read('/v1/me/portfolio/calendar'));
 const list = walletListSchema.parse(read('/v1/me/wallets'));
 
-const answers = vi.hoisted(() => ({ wallets: null as unknown }));
+const answers = vi.hoisted(() => ({ wallets: null as unknown, summary: null as unknown }));
 const answer = (data: unknown) => ({ data, isPending: false, isError: false, error: null, refetch: () => {} });
 vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in' }), useAccountId: () => 'account-1' }));
 vi.mock('../hooks/use-portfolio', async (original) => ({
   ...(await original<typeof import('../hooks/use-portfolio')>()),
-  usePortfolioSummary: () => answer(summary),
+  usePortfolioSummary: () => answer(answers.summary ?? summary),
   usePortfolioPerformance: () => answer(performance),
   usePortfolioCalendar: () => answer(calendar),
   useWallets: () => answer(answers.wallets),
@@ -47,7 +47,11 @@ const show = (view: ReactNode) =>
       </NuqsTestingAdapter>
     </QueryClientProvider>,
   );
-const textOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const textOf = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .replaceAll('&#x27;', "'")
+    .replace(/\s+/g, ' ');
 const times = (text: string, part: string) => text.split(part).length - 1;
 
 it('writes the state of the ranges and the largest part of the liquidity once each', () => {
@@ -56,6 +60,29 @@ it('writes the state of the ranges and the largest part of the liquidity once ea
   expect(times(text, `${Number(summary.allocation.chain[0]?.percent).toFixed(1)}%`)).toBe(1);
   // The colours of the days are also words.
   expect(text).toMatch(/\d+ gain \/ \d+ loss days/);
+});
+
+it('counts the positions that are not confirmed, and shows no count or total of the open ones', () => {
+  const unread = { status: 'unavailable' as const, reason: "a position can't be confirmed yet" };
+  const unknown = { positions: null, valueUsd: unread, percent: null };
+  const open = {
+    ...{ activeRanges: null, activeLiquidityUsd: unread, unclaimedFeesUsd: unread },
+    unclaimed: { positions: null, largest: null },
+    health: { inRange: unknown, nearEdge: unknown, outOfRange: unknown },
+    allocation: { chain: [], protocol: [], token: [] },
+  };
+  answers.summary = { ...summary, pending: 2, ...open };
+  const html = show(<SummaryTab period="30d" />);
+  expect(times(textOf(html), "2 positions across your wallets can't be confirmed yet")).toBe(3);
+  expect(textOf(html)).not.toMatch(/\d+ ranges?|\d+ positions? (?!across)|No liquidity|null/);
+  expect(textOf(show(<SummaryTab period="30d" />))).toContain('In range');
+  expect(html).toContain(unread.reason.replace("'", '&#x27;'));
+  // An account with nothing else yet is not an empty one.
+  answers.summary = { ...summary, ...open, pending: 1, realized: [] };
+  const text = textOf(show(<SummaryTab period="30d" />));
+  expect(text).toContain("1 position across your wallets can't be confirmed yet");
+  expect(text).not.toContain('No liquidity');
+  answers.summary = null;
 });
 
 it('keeps what the returns are measured against, and the return itself once', () => {

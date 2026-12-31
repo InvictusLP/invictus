@@ -8,8 +8,10 @@ import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { SignInState } from '@/components/states/sign-in-state.tsx';
 import { StaleBar } from '@/components/states/stale-notice.tsx';
+import { StateScreen } from '@/components/states/state-screen';
 import { VIEWS, type ViewKey } from '@/components/states/views.ts';
 import { Button } from '@/components/ui/button';
+import { positionUnavailable } from '@/features/positions/model/availability';
 import { cn } from '@/lib/cn';
 import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
@@ -48,6 +50,21 @@ export function ViewState<T>({
   if (auth.status === 'signed-out') return <SignInState context={view} />;
   if (auth.status === 'loading' || query.isPending)
     return <ContentSkeleton variant={skeleton ?? shape} label={`Loading ${name.toLowerCase()}`} />;
+  if ((view === 'positions' || view === 'portfolio') && positionUnavailable(query.error))
+    return (
+      <StateScreen
+        alert
+        code="503"
+        title={`${name} unavailable`}
+        actions={
+          <Button variant="quiet" size="lg" onClick={retry}>
+            Try again
+          </Button>
+        }
+      >
+        Position data couldn’t be verified.
+      </StateScreen>
+    );
   if (!query.data) return <ErrorState title={`${name} could not be loaded`} error={query.error} onRetry={retry} />;
   const stale = query.isError ? <StaleBar error={query.error} at={query.dataUpdatedAt} onRetry={retry} /> : null;
   if (isEmpty?.(query.data))

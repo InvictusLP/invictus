@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import {
   PositionActions,
   PositionFees,
@@ -20,7 +21,7 @@ import {
 } from '@/features/positions/components/position-row.tsx';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
-import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '@/features/positions/model/actions.ts';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce, stillListed } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import { routes } from '@/lib/routes';
@@ -64,6 +65,9 @@ function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRa
     else setReview(spec);
   };
   const query = usePositions(false, false);
+  const listed = query.data?.positions ?? [];
+  if (review && !stillListed(review, listed)) setReview(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, listed)) setAdding(null);
   const auth = useAuth();
   if (auth.status === 'signed-out') return <SignInState context="positions" compact />;
   if (query.isPending)
@@ -79,6 +83,7 @@ function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRa
     return (
       <ErrorState title="Your positions could not be loaded" error={query.error} onRetry={() => void query.refetch()} />
     );
+  const { pending } = query.data;
   const mine = query.data.positions.filter((position) => sameIdentity(position, identity));
   if (mine.length === 0)
     return (
@@ -91,11 +96,12 @@ function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRa
           </Button>
         }
       >
-        No open positions
+        {pending > 0 ? pendingText(pending) : 'No open positions'}
       </EmptyState>
     );
   return (
     <>
+      <PendingPositions count={pending} className="border-line border-b px-3 py-2" />
       {/* Two lines to a position, so its actions and every figure fit the narrowest pane with no sideways scroll. No
           shape and no age here: the Positions page and a phone's position show them. */}
       <table className="w-full table-fixed border-collapse" aria-label="Your positions in this pool">

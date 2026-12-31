@@ -582,7 +582,7 @@ async function seedPortfolio(owner: pg.Pool): Promise<void> {
       SELECT p.chain_no, p.variant_id, 'nft', p.pool_id,
         CASE WHEN p.chain_no = 3 THEN sha256(convert_to(i::text, 'UTF8')) ELSE decode(lpad(to_hex(i * 77), CASE WHEN i < 4 THEN 2 ELSE 4 END, '0'), 'hex') END,
         decode(repeat('a1', CASE WHEN p.chain_no = 3 THEN 32 ELSE 20 END), 'hex'), -400000 - i * 60, -380000 + i * 60, 1000 + i,
-        CASE WHEN i > 9 THEN 'closed' ELSE 'open' END, CASE WHEN i > 9 THEN now() END, 1
+        CASE WHEN i = 7 OR i > 9 THEN 'closed' ELSE 'open' END, CASE WHEN i = 7 OR i > 9 THEN now() END, 1
       FROM generate_series(1, 60) i
       JOIN market.pools p ON p.pool_id = CASE WHEN i % 10 = 7 THEN ${unnamed} WHEN i % 10 = 8 THEN ${clmm} ELSE 1 + i % 3 END
       ORDER BY i;
@@ -593,12 +593,16 @@ async function seedPortfolio(owner: pg.Pool): Promise<void> {
         CASE WHEN i = 9 THEN '0190a0b0-0000-7000-8000-0000000000a3' WHEN i = 8 THEN '0190a0b0-0000-7000-8000-0000000000a2'
              WHEN i % 2 = 0 THEN '0190a0b0-0000-7000-8000-0000000000a4' ELSE '0190a0b0-0000-7000-8000-0000000000a1' END::uuid,
         i, 'open', now() - i * interval '1 day', (ARRAY[100, 100, 250.5, 0, NULL, NULL, 90, 70, 60])[i]
-      FROM generate_series(1, 9) i;
+      FROM generate_series(1, 9) i WHERE i <> 7;
+    UPDATE market.positions p SET owner = w.address
+      FROM portfolio.holdings h JOIN wallet.wallets w ON w.id = h.wallet_id
+      WHERE h.position_id = p.position_id AND h.status = 'open' AND w.vm = 'evm';
     INSERT INTO portfolio.valuations (holding_id, principal_id, amount0, amount1, pool_tick, in_range, value_usd, value_state, block_number, as_of)
       SELECT ${id(0, 'i')}, CASE WHEN i = 9 THEN '${OTHER}' ELSE '${FULL}' END::uuid, i * 1000, i, tick, tick < -379000,
         CASE WHEN i <> 3 THEN i * 33.3333333 END, CASE WHEN i = 3 THEN 'unavailable' WHEN i = 2 THEN 'stale' ELSE 'exact' END, 1,
         now() - CASE WHEN i = 4 THEN interval '1 day' ELSE i * interval '1 second' END
-      FROM unnest(ARRAY[-390000, -399900, -390000, -381000, -300000, -390000, -390000, -390000, -390000]) WITH ORDINALITY v (tick, i);
+      FROM unnest(ARRAY[-390000, -399900, -390000, -381000, -300000, -390000, -390000, -390000, -390000]) WITH ORDINALITY v (tick, i)
+      WHERE i <> 7;
 
     INSERT INTO portfolio.holdings (id, principal_id, wallet_id, position_id, status, opened_at, closed_at, capital_usd, exit_usd, fees_usd,
         realized_usd, gas_usd, net_usd, partial)

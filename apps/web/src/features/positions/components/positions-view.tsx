@@ -20,8 +20,9 @@ import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePositions } from '../hooks/use-positions';
 import { useRefreshHoldings } from '../hooks/use-refresh-holdings';
-import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '../model/actions';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce, stillListed } from '../model/actions';
 import { hasFees, isFullRange } from '../model/read';
+import { PendingPositions, pendingText } from './pending-positions';
 import { COLUMNS, PositionRow, type RowAction } from './position-row';
 
 const FILTERS = ['all', ...RANGE_STATES] as const;
@@ -45,6 +46,8 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
   useRememberTab(routes.positions, filter);
   const [action, setAction] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  if (action && !stillListed(action, rows)) setAction(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, rows)) setAdding(null);
   const sendSpec = useSendSpec();
 
   const scope = useChainScope();
@@ -155,15 +158,18 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
           query={query}
           view="positions"
           fill
-          isEmpty={(data) => data.positions.length === 0}
+          isEmpty={(data) => data.positions.length === 0 && data.pending === 0}
           empty="No open positions"
           action={<FindPool />}
         >
-          {() => (
+          {({ pending }) => (
             <PageBody>
               {/* One block, so the flex column of the page body never squeezes the head of the list; a column that
                   fills the body, so a filter that leaves nothing says so in the middle of it. */}
               <div className="flex flex-1 flex-col">
+                {positions.length > 0 ? (
+                  <PendingPositions count={pending} className="shrink-0 border-line border-b px-5 py-3" />
+                ) : null}
                 <div
                   data-head
                   className={cn(
@@ -188,9 +194,11 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
                 {shown.length === 0 ? (
                   <EmptyState>
                     {positions.length === 0
-                      ? scope.all
-                        ? 'No open positions'
-                        : 'No positions on these chains'
+                      ? pending > 0
+                        ? pendingText(pending)
+                        : scope.all
+                          ? 'No open positions'
+                          : 'No positions on these chains'
                       : `None ${FILTER_LABEL[filter].toLowerCase()}`}
                   </EmptyState>
                 ) : (
