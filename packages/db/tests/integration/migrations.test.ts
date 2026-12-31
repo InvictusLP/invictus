@@ -39,6 +39,17 @@ const COMPRESSED = [
   'market.swap_minutes',
   'market.swaps',
 ];
+// Every table in use that migrating 0070 down changes or drops.
+const UNDONE_BY_0070 = [
+  'market.pool_due',
+  'market.pairs',
+  'market.swap_minutes',
+  'asset.usd_observations',
+  'asset.prices',
+  'asset.tokens',
+  'asset.supply_snapshots',
+  'asset.supply_due',
+];
 const APPEND_ONLY = [
   'asset.supply_reviews',
   'audit.log',
@@ -676,6 +687,32 @@ describe('migrations', () => {
         expect((await migrator.migrateToLatest()).error).toBeUndefined();
       } finally {
         writer.release(true);
+        await sessions.end();
+      }
+    },
+    SLOW,
+  );
+
+  it.each(UNDONE_BY_0070)(
+    'takes 0070 down beside a transaction that read %s and then reads the other tables',
+    async (first) => {
+      const sessions = new pg.Pool({ connectionString: url, max: 1 });
+      const reader = await sessions.connect();
+      try {
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+        await reader.query('BEGIN');
+        await reader.query(`SELECT FROM ${first} LIMIT 1`);
+        const down = migrator.migrateTo('0069_position_histories');
+        const blocked = 'SELECT 1 FROM pg_locks WHERE NOT granted AND relation = $1::regclass';
+        await expect
+          .poll(async () => (await pool.query(blocked, [first])).rowCount, { timeout: 9000, interval: 10 })
+          .toBe(1);
+        for (const table of UNDONE_BY_0070) await reader.query(`SELECT FROM ${table} LIMIT 1`);
+        await reader.query('COMMIT');
+        expect((await down).error).toBeUndefined();
+        expect((await migrator.migrateToLatest()).error).toBeUndefined();
+      } finally {
+        reader.release(true);
         await sessions.end();
       }
     },

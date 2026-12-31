@@ -4,14 +4,13 @@ import { asMigrator } from './as-migrator.ts';
 
 // The indexer and the worker lock pool_due before prices in one transaction and after them in another, so no order is
 // safe. Take every table in use at once, and let go of all of them when one is busy.
-const LOCK = `
+const lock = (tables: string) => `
 DO $$
 BEGIN
   FOR attempt IN 1..100 LOOP
     BEGIN
       PERFORM set_config('lock_timeout','100ms',true);
-      LOCK TABLE market.pool_due,asset.usd_observations IN ACCESS EXCLUSIVE MODE;
-      LOCK TABLE asset.prices,asset.tokens,market.pairs IN SHARE ROW EXCLUSIVE MODE;
+      ${tables}
       PERFORM set_config('lock_timeout','10s',true);
       RETURN;
     EXCEPTION WHEN lock_not_available THEN
@@ -87,7 +86,8 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON market.swap_minutes TO indexer;
 
 -- From here on locks are held until the commit, so only the key check and the catch-up below read a whole table.
 -- Writers of prices and tokens wait, their readers do not.
-${LOCK}
+${lock(`LOCK TABLE market.pool_due,asset.usd_observations IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE asset.prices,asset.tokens,market.pairs IN SHARE ROW EXCLUSIVE MODE;`)}
 CREATE OR REPLACE TRIGGER market_dirty AFTER INSERT OR UPDATE OF price_usd,state,reason,routes,observed_at ON asset.prices
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
 ALTER TABLE asset.supply_due ADD FOREIGN KEY (token_id) REFERENCES asset.tokens;
@@ -177,7 +177,9 @@ async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
-${LOCK}
+-- Dropping a trigger, column or table keeps readers out too, so take each such table at full strength at once.
+${lock(`LOCK TABLE market.pool_due,asset.usd_observations,asset.prices,asset.tokens,market.pairs,
+        asset.supply_snapshots,asset.supply_due,market.swap_minutes IN ACCESS EXCLUSIVE MODE;`)}
 ALTER TABLE asset.supply_snapshots DROP COLUMN valid_until;
 DROP TRIGGER revise_units ON asset.tokens;
 DROP TRIGGER revise_units ON market.pairs;
