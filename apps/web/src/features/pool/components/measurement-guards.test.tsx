@@ -10,7 +10,9 @@ import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
 import { depositBlocked, depositPreview, impactBlocked } from '../model/deposit-preview';
 import { poolPath } from '../model/listed';
+import { TradeFooter } from './deposit-fields';
 import { QuoteView } from './quote-view';
+import { RouteCard } from './route-card';
 import { SecurityCard } from './security-card';
 import { fromPool, SwapPanel } from './swap-panel';
 
@@ -19,6 +21,7 @@ const state = vi.hoisted(() => ({
   latest: vi.fn(),
   preferences: {} as typeof DEFAULT_PREFERENCES,
   quote: null as unknown,
+  error: null as unknown,
   query: null as unknown,
   button: null as ComponentProps<typeof Button> | null,
 }));
@@ -41,7 +44,7 @@ vi.mock('../hooks/use-token-list', () => ({ useTokenList: () => ({ data: { token
 vi.mock('../hooks/use-swap-quote', () => ({
   useSwapQuote: (_identity: unknown, query: unknown) => {
     state.query = query;
-    return { data: state.quote, latest: state.latest, refreshAt: null };
+    return { data: state.quote, error: state.error, latest: state.latest, refreshAt: null };
   },
 }));
 vi.mock('@/components/ui/button', async (original) => {
@@ -100,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.preferences = { ...DEFAULT_PREFERENCES, confirmTransactions: false };
   state.quote = withFee(exactFee('1'));
+  state.error = null;
   state.button = null;
   state.query = null;
 });
@@ -114,7 +118,7 @@ describe('unsendable swap amounts', () => {
     expect(state.query).toBeNull();
     expect(state.button?.children).toContain('Enter an amount');
     expect(state.button?.disabled).toBe(true);
-    expect(html).not.toContain('Asking every route');
+    expect(html).not.toContain('aria-label="Best route"');
     if (amount) expect(html).toContain('<span class="text-neg">Enter an amount</span>');
     else expect(html).not.toContain('<span class="text-neg">Enter an amount</span>');
   });
@@ -190,6 +194,136 @@ describe('USD totals', () => {
     );
     expect(html).toContain('$9,007,199,254,740,992.03');
     expect(html).toContain('<span class="num font-medium text-white">$0.45</span>');
+  });
+});
+
+describe('terms of a quote', () => {
+  const terms = ['Least received', 'Slippage', 'Price impact', 'Swap fee', 'Network fee'];
+
+  it('shows every term of a swap with nothing to open', () => {
+    state.quote = { ...withFee(exactFee('1')), slippagePercent: '0.5', slippageAuto: true };
+    const html = showSwap();
+    for (const term of terms) expect(html).toContain(term);
+    expect(html).toMatch(/0\.5%<span[^>]*> auto</);
+    expect(html).not.toContain('aria-expanded');
+  });
+
+  it('says that a quote failed, on the button too, and offers another try', () => {
+    state.quote = undefined;
+    state.error = new Error('down');
+    const html = showSwap();
+    expect(state.button?.children).toContain('No quote');
+    expect(state.button?.disabled).toBe(true);
+    expect(html).toMatch(/role="alert"/);
+  });
+
+  it('keeps an unmeasured price impact and a missing fee apart from zero in a deposit', () => {
+    const base = { from: deposit.deposit.quote, to: [deposit.deposit.base], routes: 1, savedUsd: exactFee('0') };
+    const quote = {
+      ...deposit,
+      swap: { ...base, route: swap.route, priceImpactPercent: nonExact[3] },
+      fees: { ...deposit.fees, networkUsd: nonExact[3] },
+    } as typeof deposit;
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <QuoteView
+          quote={quote}
+          pending={false}
+          updating={false}
+          paused={false}
+          expired={false}
+          refreshAt={null}
+          error={null}
+          problem={null}
+          onRetry={() => {}}
+          onRefresh={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    for (const term of [...terms, 'Balancing swap', 'Platform fee', 'Cost to open']) expect(html).toContain(term);
+    expect(html.match(/Unavailable: Not read/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain('<span class="num font-medium text-white">—</span>');
+  });
+});
+
+describe('platform fee of a deposit', () => {
+  const show = (valueUsd: Measured<string>, platformFeeUsd: Measured<string>, discounted = false) =>
+    renderToStaticMarkup(
+      <TooltipProvider>
+        <QuoteView
+          quote={{
+            ...deposit,
+            pays: [{ ...deposit.deposit.base, valueUsd }],
+            fees: {
+              ...deposit.fees,
+              platformFeePercent: '0.10',
+              platformFeeUsd,
+              platformDiscountUsd: exactFee(discounted ? '0.01' : '0'),
+              platformOpenUsd: discounted ? exactFee('0.09') : platformFeeUsd,
+            },
+          }}
+          pending={false}
+          updating={false}
+          paused={false}
+          expired={false}
+          refreshAt={null}
+          error={null}
+          problem={null}
+          onRetry={() => {}}
+          onRefresh={() => {}}
+        />
+      </TooltipProvider>,
+    );
+
+  it('shows the minimum in the row before a referral discount', () => {
+    expect(show(exactFee('37'), exactFee('0.1'))).toMatch(/Platform fee \(min\).*?>\$0\.10</);
+    const discounted = show(exactFee('37'), exactFee('0.10'), true);
+    expect(discounted).toMatch(/Platform fee \(min\).*?<s [^>]*>\$0\.10<\/s>\$0\.09/);
+    expect(discounted).toContain('−$0.01');
+  });
+
+  it('uses the rate at the boundary and above, even if the fee rounds to ten cents', () => {
+    expect(show(exactFee('99.9999999999999999'), exactFee('0.10'))).toContain('Platform fee (min)');
+    expect(show(exactFee('100'), exactFee('0.10'))).toContain('Platform fee, 0.10%');
+    expect(show(exactFee('101'), exactFee('0.10'))).toContain('Platform fee, 0.10%');
+    expect(show(exactFee('250'), exactFee('0.25'))).toContain('Platform fee, 0.10%');
+  });
+
+  it('does not infer a minimum from a different fee or an uncertain amount', () => {
+    expect(show(exactFee('37'), exactFee('0.05'))).toContain('Platform fee, 0.10%');
+    for (const unknown of nonExact) {
+      expect(show(unknown, exactFee('0.10'))).not.toContain('Platform fee (min)');
+      expect(show(exactFee('37'), unknown)).not.toContain('Platform fee (min)');
+    }
+  });
+});
+
+describe('route of a quote', () => {
+  const compared = (receives: (string | null)[]) => ({
+    ...swap.route,
+    compared: receives.map((units) => ({ source: swap.route.source, receives: units, feePercent: '0' })),
+  });
+
+  it('counts only the sources that gave an offer', () => {
+    const show = (receives: (string | null)[]) =>
+      renderToStaticMarkup(<RouteCard route={compared(receives)} savedUsd={null} scanning={false} />);
+    expect(show(['3', '2', null])).toContain('best of 2');
+    expect(show(['3', null, null])).not.toContain('best of');
+  });
+
+  it('does not show what the last quote saved while a new one is asked', () => {
+    const show = (scanning: boolean) =>
+      renderToStaticMarkup(<RouteCard route={swap.route} savedUsd="0.12" scanning={scanning} />);
+    expect(show(false)).toContain('$0.12');
+    expect(show(true)).not.toContain('$0.12');
+  });
+});
+
+describe('foot of the trade panel', () => {
+  it.each(['named', 'quiet'] as const)('keeps a %s button in reach but gives it nothing to run', (busy) => {
+    renderToStaticMarkup(<TradeFooter action={{ label: 'Sending', run: () => {}, disabled: true, busy }} />);
+    expect(state.button).toMatchObject({ disabled: false, 'aria-disabled': true, 'aria-busy': true });
+    expect(state.button?.onClick).toBeUndefined();
   });
 });
 

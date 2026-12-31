@@ -2,7 +2,7 @@
 
 import type { RegistryToken, TokenLookup } from '@invictus/schemas';
 import { ArrowLeft, Check, Search, ShieldAlert } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { errorCase } from '@/api';
 import { Logo } from '@/components/identity/logo';
 import { Button } from '@/components/ui/button';
@@ -65,10 +65,18 @@ export function TokenPicker({
   const pasted = isTokenAddress(chain, address) && !list.waiting && !list.isPending && tokens.length === 0;
   const lookup = useTokenLookup(chain, pasted ? address : '');
   useEffect(() => {
-    const leave = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', leave);
-    return () => window.removeEventListener('keydown', leave);
+    // Heard before the sheet or dialog around the form, so Escape goes back a step and does not close it all.
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', leave, true);
+    return () => window.removeEventListener('keydown', leave, true);
   }, [onClose]);
+  // Focused here and not by `autoFocus`, which takes the focus before the form can note what to give it back to.
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => search.current?.focus(), []);
 
   return (
     <section aria-label="Select token" className="content-enter absolute inset-0 z-20 flex flex-col bg-panel">
@@ -86,14 +94,12 @@ export function TokenPicker({
           <Search aria-hidden className="size-4 shrink-0 text-fg-dim" />
           <input
             id={id}
-            // The picker is opened to type in it.
-            // biome-ignore lint/a11y/noAutofocus: the search is the one control of the picker.
-            autoFocus
+            ref={search}
             autoComplete="off"
             spellCheck={false}
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Search name, ticker or address"
+            placeholder="Name, ticker or address"
             className="h-full w-full min-w-0 bg-transparent text-body text-white outline-none placeholder:text-fg-dim"
           />
         </label>
@@ -135,7 +141,7 @@ export function TokenPicker({
             <p className="px-6 py-10 text-center text-fg-dim">Reading this token</p>
           )
         ) : tokens.length === 0 ? (
-          <p className="px-6 py-10 text-center text-fg-dim">No token on the Invictus list matches “{text.trim()}”</p>
+          <p className="px-6 py-10 text-center text-fg-dim">No tokens found</p>
         ) : (
           tokens.map((entry) => {
             const token = swapTokenOf(entry);

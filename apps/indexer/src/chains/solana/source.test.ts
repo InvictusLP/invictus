@@ -28,28 +28,29 @@ const txOf = (variant: string, at: number): { signature: string; tx: SolanaTrans
 };
 const [first, second] = [txOf('cpmm', 0), txOf('cpmm', 1)];
 // A transaction that touched the pool without swapping in it, and one that failed.
-const other = txOf('clmm', 0);
+const unrelated = txOf('clmm', 0);
+const other = { ...unrelated, tx: { ...unrelated.tx, slot: first.tx.slot - 2 } };
 const failedSignature = '5'.repeat(88);
+const failedSlot = first.tx.slot - 1;
 
 /** The newest-first history of one pool and the reads over it, counting calls and answering like the RPC does. */
-function chain(history: readonly { signature: string; tx: SolanaTransaction | null; failed?: boolean }[]) {
+function chain(
+  history: readonly { signature: string; tx: SolanaTransaction | null; slot?: number; failed?: boolean }[],
+) {
   const calls = { signatures: 0, transaction: 0, block: 0 };
   const newestFirst = [...history].reverse();
   const reads: SwapReads = {
-    signatures: async (_address, { limit, before, until }) => {
+    signatures: async (_address, { limit, before }) => {
       calls.signatures++;
-      let rows = newestFirst;
-      if (before !== undefined) rows = rows.slice(rows.findIndex((r) => r.signature === before) + 1);
-      if (until !== undefined)
-        rows = rows.slice(
-          0,
-          rows.findIndex((r) => r.signature === until),
-        );
+      const rows =
+        before === undefined
+          ? newestFirst
+          : newestFirst.slice(newestFirst.findIndex((r) => r.signature === before) + 1);
       // Slots fall down the list, as the RPC's do; the time is read from the block.
       return rows.slice(0, limit).map(
-        (r, at): SignatureInfo => ({
+        (r): SignatureInfo => ({
           signature: r.signature,
-          slot: 1_000_000 - at,
+          slot: r.slot ?? r.tx?.slot ?? -1,
           blockTime: null,
           failed: r.failed === true,
         }),
@@ -82,12 +83,13 @@ describe('createPollingSwapSource', () => {
     expect(transaction).toHaveBeenCalledWith(
       row.signature,
       variant === 'dlmm' || variant === 'damm' ? 'inner' : 'logs',
+      expect.objectContaining({ signature: row.signature, slot: row.tx.slot, failed: false }),
     );
   });
 
   const history = [
     { signature: other.signature, tx: other.tx },
-    { signature: failedSignature, tx: null, failed: true },
+    { signature: failedSignature, tx: null, slot: failedSlot, failed: true },
     { signature: first.signature, tx: first.tx },
     { signature: second.signature, tx: second.tx },
   ];
@@ -115,7 +117,7 @@ describe('createPollingSwapSource', () => {
     const polled = await createPollingSwapSource({ reads, settings })(pool, undefined);
     expect(polled.swaps.map((s) => s.signature)).toEqual([first.signature, second.signature]);
     expect(polled.refused).toEqual([]);
-    expect(polled.cursor).toBe(second.signature);
+    expect(polled.advance).toEqual({ signature: second.signature, slot: second.tx.slot });
     expect(polled.gap).toBe(false);
     // One page, three successful transactions (the failed one is not read) and one block read per swap's slot.
     expect(calls).toEqual({ signatures: 1, transaction: 3, block: 2 });
@@ -127,7 +129,8 @@ describe('createPollingSwapSource', () => {
     const { reads, calls } = chain(history);
     const source = createPollingSwapSource({ reads, settings });
     const polled = await source(pool, second.signature);
-    expect(polled).toMatchObject({ swaps: [], refused: [], cursor: second.signature, gap: false, calls: 1 });
+    expect(polled).toMatchObject({ swaps: [], refused: [], gap: false, calls: 1 });
+    expect(polled.advance).toBeUndefined();
     expect(calls).toEqual({ signatures: 1, transaction: 0, block: 0 });
   });
 
@@ -142,32 +145,113 @@ describe('createPollingSwapSource', () => {
       const grown = chain(history.slice(0, length));
       const step = await createPollingSwapSource({ reads: grown.reads, settings })(pool, cursor);
       live.push(...step.swaps);
-      cursor = step.cursor;
+      cursor = step.advance?.signature ?? cursor;
     }
     expect(live).toEqual(once.swaps);
-    expect(cursor).toBe(once.cursor);
+    expect(cursor).toBe(once.advance?.signature);
     const again = await source(pool, undefined);
     expect(again.swaps).toEqual(once.swaps);
   });
 
   it('stops before a transaction the node does not have yet and retries it next poll', async () => {
-    const lagging = [...history.slice(0, 3), { signature: second.signature, tx: null }];
+    const lagging = [...history.slice(0, 3), { signature: second.signature, tx: null, slot: second.tx.slot }];
     const polled = await createPollingSwapSource({ reads: chain(lagging).reads, settings })(pool, undefined);
     expect(polled.swaps.map((s) => s.signature)).toEqual([first.signature]);
-    expect(polled.cursor).toBe(first.signature);
+    expect(polled.advance).toEqual({ signature: first.signature, slot: first.tx.slot });
     expect(polled.pending).toBe(true);
-    const caught = await createPollingSwapSource({ reads: chain(history).reads, settings })(pool, polled.cursor);
+    const caught = await createPollingSwapSource({ reads: chain(history).reads, settings })(
+      pool,
+      polled.advance?.signature,
+    );
     expect(caught.swaps.map((s) => s.signature)).toEqual([second.signature]);
     expect(caught.pending).toBe(false);
   });
 
-  it('reports a gap when more is new than the pages allow, and reads no more than the pages', async () => {
+  it('holds a capped cursor and recovers every swap when the scan reaches it', async () => {
+    const { reads, calls } = chain(
+      history.map((row) => ({ ...row, slot: first.tx.slot, tx: row.tx && { ...row.tx, slot: first.tx.slot } })),
+    );
+    let swapPages = 2;
+    const source = createPollingSwapSource({
+      reads,
+      settings: () => ({ swapPage: 1, swapPages, swapConcurrency: 1 }),
+    });
+    const polled = await source(pool, other.signature);
+    expect(polled).toMatchObject({ gap: true, swaps: [], calls: 2 });
+    expect(calls).toEqual({ signatures: 2, transaction: 0, block: 0 });
+
+    swapPages = 4;
+    expect(polled.advance).toBeUndefined();
+    const recovered = await source(pool, other.signature);
+    expect(recovered.gap).toBe(false);
+    expect(recovered.swaps.map((swap) => swap.signature)).toEqual([first.signature, second.signature]);
+    expect(recovered.advance).toEqual({ signature: second.signature, slot: first.tx.slot });
+    expect(calls).toEqual({ signatures: 6, transaction: 2, block: 1 });
+  });
+
+  it.each([{ rows: [] }, { rows: history.slice(1) }])(
+    'holds the cursor when a short page lacks the anchor',
+    async ({ rows }) => {
+      const { reads, calls } = chain(rows);
+      const polled = await createPollingSwapSource({ reads, settings })(pool, other.signature);
+      expect(polled).toMatchObject({ gap: true, swaps: [], calls: 1 });
+      expect(calls).toEqual({ signatures: 1, transaction: 0, block: 0 });
+    },
+  );
+
+  it.each(['overlap', 'rising slot'] as const)(
+    'rejects %s between pages before fetching transactions',
+    async (kind) => {
+      const { reads, calls } = chain(history);
+      const inconsistent: SwapReads = {
+        ...reads,
+        signatures: async (address, options) => {
+          if (kind === 'overlap') return reads.signatures(address, { limit: options.limit });
+          const rows = await reads.signatures(address, options);
+          return options.before === undefined ? rows : rows.map((row) => ({ ...row, slot: second.tx.slot + 1 }));
+        },
+      };
+      const small = () => ({ swapPage: 2, swapPages: 3, swapConcurrency: 1 });
+      const polled = await createPollingSwapSource({ reads: inconsistent, settings: small })(pool, other.signature);
+      expect(polled).toMatchObject({ gap: true, swaps: [], calls: 2 });
+      expect(calls).toEqual({ signatures: 2, transaction: 0, block: 0 });
+    },
+  );
+
+  it.each([{ failed: true }, { slot: first.tx.slot + 1 }])(
+    'holds before a transaction that disagrees with the signature page',
+    async (change) => {
+      const { reads, calls } = chain(history);
+      const source = createPollingSwapSource({
+        reads: {
+          ...reads,
+          transaction: async (signature, required, expected) =>
+            signature === first.signature
+              ? { ...first.tx, ...change }
+              : reads.transaction(signature, required, expected),
+        },
+        settings,
+      });
+      const held = await source(pool, other.signature);
+      expect(held).toMatchObject({
+        swaps: [],
+        advance: { signature: failedSignature, slot: failedSlot },
+        pending: true,
+      });
+      expect(calls.block).toBe(0);
+    },
+  );
+
+  it('reports a refused event without committing any part of its signature', async () => {
     const { reads, calls } = chain(history);
-    const small = () => ({ swapPage: 1, swapPages: 2, swapConcurrency: 1 });
-    const polled = await createPollingSwapSource({ reads, settings: small })(pool, 'older-than-all');
-    expect(polled.gap).toBe(true);
-    expect(calls.signatures).toBe(2);
-    expect(polled.cursor).toBe(second.signature);
+    const source = createPollingSwapSource({ reads, settings });
+    const held = await source({ ...pool, token0: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' }, other.signature);
+    expect(held).toMatchObject({
+      swaps: [],
+      refused: [{ signature: first.signature }],
+      advance: { signature: failedSignature, slot: failedSlot },
+    });
+    expect(calls.block).toBe(0);
   });
 
   it('holds the cursor before a missing block even when a later swap is ready', async () => {
@@ -185,14 +269,14 @@ describe('createPollingSwapSource', () => {
     expect(held).toMatchObject({
       swaps: [],
       refused: [{ signature: first.signature, ordinal: 0, reason: 'the block has no hash or time' }],
-      cursor: failedSignature,
+      advance: { signature: failedSignature, slot: failedSlot },
       pending: true,
     });
 
     available = true;
-    const recovered = await source(pool, held.cursor);
+    const recovered = await source(pool, held.advance?.signature);
     expect(recovered.swaps.map((swap) => swap.signature)).toEqual([first.signature, second.signature]);
-    expect(recovered).toMatchObject({ cursor: second.signature, pending: false });
+    expect(recovered).toMatchObject({ advance: { signature: second.signature, slot: second.tx.slot }, pending: false });
   });
 
   it('uses the transaction time when the block has none and holds when neither has a time', async () => {
@@ -209,10 +293,11 @@ describe('createPollingSwapSource', () => {
     });
 
     const held = await source(pool, undefined);
-    expect(held).toMatchObject({ swaps: [], cursor: undefined, pending: true });
+    expect(held).toMatchObject({ swaps: [], pending: true });
+    expect(held.advance).toBeUndefined();
     blockTime = 1_700_000_000;
-    const recovered = await source(pool, held.cursor);
-    expect(recovered).toMatchObject({ cursor: first.signature, pending: false });
+    const recovered = await source(pool, held.advance?.signature);
+    expect(recovered).toMatchObject({ advance: { signature: first.signature, slot: first.tx.slot }, pending: false });
     expect(recovered.swaps).toMatchObject([{ blockHash: hash, timeMs: 1_700_000_000_000 }]);
   });
 

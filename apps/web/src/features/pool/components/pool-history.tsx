@@ -17,6 +17,7 @@ import { useBusy, useOperationList } from '@/features/actions/hooks/use-operatio
 import { phaseOf } from '@/features/actions/model/operations';
 import { markOf, STEP_LABEL } from '@/features/actions/model/steps';
 import { subjectKey } from '@/features/actions/model/subjects';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { cn } from '@/lib/cn';
 import { formatAge, formatPrice, formatUsd } from '@/lib/format';
 import { shownNumber, shownText } from '@/lib/measured';
@@ -72,7 +73,7 @@ const amountsOf = (operation: Operation) =>
 const targetOf = (operation: Operation) => {
   const order = operation.order;
   if (!order) return null;
-  return { label: 'Price', value: `$${formatPrice(order.atUsd) ?? order.atUsd}` };
+  return `$${formatPrice(order.atUsd) ?? order.atUsd}`;
 };
 
 const STEP_ICON = { waiting: Circle, pending: LoaderCircle, done: Check, failed: X } as const;
@@ -164,6 +165,7 @@ function CancelOrder({ operation }: { operation: Operation }) {
   const sendSpec = useSendSpec();
   const busy = useBusy({ type: 'operation', id: operation.id }, 'cancel-order');
   const [review, setReview] = useState<ActionSpec | null>(null);
+  useReturnFocus(review !== null);
   const type = typeOf(operation);
   const target = targetOf(operation);
   const amounts = amountsOf(operation);
@@ -172,7 +174,7 @@ function CancelOrder({ operation }: { operation: Operation }) {
     fields: () => [],
     rows: () => [
       ...(amounts ? [{ label: 'Back to your wallet', value: amounts }] : []),
-      ...(target ? [{ label: 'Target price', value: target.value }] : []),
+      ...(target ? [{ label: 'Target price', value: target }] : []),
       { label: 'Fills', value: 'Never: the order leaves the book' },
     ],
     commit: () => 'Cancel order',
@@ -218,7 +220,7 @@ export function PoolHistory({
 }: {
   identity: PoolPathIdentity;
   orders?: boolean;
-  /** For Orders: where the token trades now, for the Now and To target columns. */
+  /** For Orders: where the token trades now, for how far each target is from it. */
   market?: OrderMarket;
 }) {
   const auth = useAuth();
@@ -250,14 +252,7 @@ export function PoolHistory({
   const items = orders
     ? query.data.items.filter((operation) => !(FINAL_STATUSES as readonly string[]).includes(operation.status))
     : query.data.items;
-  if (items.length === 0)
-    return (
-      <EmptyState>
-        {orders
-          ? 'No open limit order in this pool. Place one from the Limit tab.'
-          : 'Nothing in this pool yet. A zap, a position action or a limit order shows up here.'}
-      </EmptyState>
-    );
+  if (items.length === 0) return <EmptyState>{orders ? 'No open orders' : 'No history yet'}</EmptyState>;
   return (
     <table
       // Sized by what the cells hold, on one line each: the amounts and the steps are as long as they need.
@@ -267,44 +262,33 @@ export function PoolHistory({
       <thead>
         <tr>
           <th scope="col" className={TH}>
-            Time
+            {orders ? 'Type' : 'Time'}
           </th>
-          <th scope="col" className={TH}>
-            Type
-          </th>
+          {orders ? null : (
+            <th scope="col" className={TH}>
+              Type
+            </th>
+          )}
           <th scope="col" className={TH}>
             Amount
           </th>
-          {orders ? (
-            <>
-              <th scope="col" className={cn(TH, 'text-right')}>
-                Target
-              </th>
-              <th scope="col" className={cn(TH, 'text-right')}>
-                Now
-              </th>
-              <th scope="col" className={cn(TH, 'text-right')}>
-                To target
-              </th>
-            </>
-          ) : (
-            <>
-              <th scope="col" className={cn(TH, 'text-right')}>
-                Value
-              </th>
-              <th scope="col" className={TH}>
-                Steps
-              </th>
-            </>
-          )}
-          <th scope="col" className={TH}>
-            Status
+          <th scope="col" className={cn(TH, 'text-right')}>
+            {orders ? 'Target' : 'Value'}
           </th>
           {orders ? (
             <th scope="col" className={TH}>
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">Status and actions</span>
             </th>
-          ) : null}
+          ) : (
+            <>
+              <th scope="col" className={TH}>
+                Steps
+              </th>
+              <th scope="col" className={TH}>
+                Status
+              </th>
+            </>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -316,46 +300,57 @@ export function PoolHistory({
           const order = operation.order;
           const now = order ? market?.priceUsd : null;
           const away = order && now ? ((Number(order.atUsd) - now) / now) * 100 : null;
+          const time = (
+            <ExplorerLink
+              href={operation.txHash ? explorer?.tx(operation.txHash) : undefined}
+              what="the transaction"
+              tip="View tx"
+            >
+              {formatAge(Math.max(asOf - operation.createdAt, 0))}
+            </ExplorerLink>
+          );
           return (
             <tr
               key={operation.id}
               className="transition-colors duration-200 ease-ui hover:bg-fill-1"
               title={operation.summary}
             >
-              <td className={cn(TD, 'num text-fg-soft')}>
-                <ExplorerLink
-                  href={operation.txHash ? explorer?.tx(operation.txHash) : undefined}
-                  what="the transaction"
-                  tip="View tx"
-                >
-                  {formatAge(Math.max(asOf - operation.createdAt, 0))}
-                </ExplorerLink>
-              </td>
-              <td className={cn(TD, type.tone)}>{type.word}</td>
+              {orders ? (
+                <td className={TD}>
+                  <span className={cn('block', type.tone)}>{type.word}</span>
+                  <span className="num text-fg-soft text-meta">{time}</span>
+                </td>
+              ) : (
+                <>
+                  <td className={cn(TD, 'num text-fg-soft')}>{time}</td>
+                  <td className={cn(TD, type.tone)}>{type.word}</td>
+                </>
+              )}
               <td className={cn(TD, 'num text-fg')}>{amounts ?? <Dash />}</td>
               {orders ? (
                 <>
                   <td className={cn(TD, 'num text-right text-white')}>
-                    {target ? (
+                    <span className="block">{target ?? <Dash />}</span>
+                    <span
+                      className={cn(
+                        'text-meta',
+                        away === null ? 'text-fg-faint' : away < 0 ? 'text-bear' : 'text-bull',
+                      )}
+                    >
+                      {away === null ? '—' : `${away > 0 ? '+' : ''}${away.toFixed(1)}%`}
+                      <span className="sr-only"> from now</span>
+                    </span>
+                  </td>
+                  <td className={cn(TD, 'text-right')}>
+                    {/* An order that can be cancelled is open: the button says it, and a screen reader hears both. */}
+                    {operation.status === 'confirmed' ? (
                       <>
-                        <span className="text-fg-dim">{target.label} </span>
-                        {target.value}
+                        <span className="sr-only">Open</span>
+                        <CancelOrder operation={operation} />
                       </>
                     ) : (
-                      <Dash />
+                      <Status operation={operation} />
                     )}
-                  </td>
-                  <td className={cn(TD, 'num text-right text-fg-soft')}>
-                    {now ? `$${formatPrice(String(now)) ?? now}` : <Dash />}
-                  </td>
-                  <td
-                    className={cn(
-                      TD,
-                      'num text-right',
-                      away === null ? 'text-fg-faint' : away < 0 ? 'text-bear' : 'text-bull',
-                    )}
-                  >
-                    {away === null ? '—' : `${away > 0 ? '+' : ''}${away.toFixed(1)}%`}
                   </td>
                 </>
               ) : (
@@ -364,16 +359,11 @@ export function PoolHistory({
                   <td className={TD}>
                     <Steps operation={operation} />
                   </td>
+                  <td className={TD}>
+                    <Status operation={operation} />
+                  </td>
                 </>
               )}
-              <td className={TD}>
-                <Status operation={operation} />
-              </td>
-              {orders ? (
-                <td className={cn(TD, 'text-right')}>
-                  {operation.status === 'confirmed' ? <CancelOrder operation={operation} /> : null}
-                </td>
-              ) : null}
             </tr>
           );
         })}

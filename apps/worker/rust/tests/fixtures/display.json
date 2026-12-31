@@ -1,0 +1,359 @@
+[
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "data": {
+        "attributes": {
+          "description": "  Pool  ",
+          "websites": ["http://bad.invalid", "https://EXAMPLE.com/path"],
+          "twitter_handle": "ok",
+          "telegram_handle": "a/channel?start=b"
+        }
+      }
+    },
+    "source": "gecko",
+    "status": 200,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/tokens/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": {
+      "description": "Pool",
+      "links": [{ "label": "example.com", "url": "https://example.com/path" }],
+      "socials": [
+        { "label": "X", "url": "https://x.com/ok" },
+        { "label": "Telegram", "url": "https://t.me/a/channel?start=b" }
+      ]
+    },
+    "transient": false
+  },
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "description": "  Token  ",
+      "website": "https://EXAMPLE.com",
+      "links": [
+        { "name": "Twitter", "url": "https://x.com/test" },
+        { "name": "Docs", "url": "https://example.com/docs" },
+        { "name": "Telegram", "url": "http://bad.invalid" }
+      ]
+    },
+    "source": "trust",
+    "status": 200,
+    "request": {
+      "url": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xABcdEFABcdEFabcdEfAbCdefabcdeFABcDEFabCD/info.json",
+      "types": ["text/plain", "application/json"],
+      "limit": 1048576
+    },
+    "expected": {
+      "description": "Token",
+      "links": [
+        { "label": "example.com", "url": "https://example.com/" },
+        { "label": "docs", "url": "https://example.com/docs" }
+      ],
+      "socials": [{ "label": "X", "url": "https://x.com/test" }]
+    },
+    "transient": false
+  },
+  {
+    "chain": "ethereum",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": { "data": { "attributes": {} } },
+    "source": "gecko",
+    "status": 200,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/eth/tokens/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": false
+  },
+  {
+    "chain": "ethereum",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {},
+    "source": "trust",
+    "status": 200,
+    "request": {
+      "url": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/ethereum/assets/0xABcdEFABcdEFabcdEfAbCdefabcdeFABcDEFabCD/info.json",
+      "types": ["text/plain", "application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": false
+  },
+  {
+    "chain": "bsc",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": { "data": { "attributes": { "twitter_handle": "a/b/c/d/e" } } },
+    "source": "gecko",
+    "status": 200,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/bsc/tokens/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": false
+  },
+  {
+    "chain": "bsc",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": { "links": [{ "name": "bad" }] },
+    "source": "trust",
+    "status": 200,
+    "request": {
+      "url": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/smartchain/assets/0xABcdEFABcdEFabcdEfAbCdefabcdeFABcDEFabCD/info.json",
+      "types": ["text/plain", "application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": false
+  },
+  {
+    "chain": "robinhood",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "data": {
+        "attributes": {
+          "description": "  Pool  ",
+          "websites": ["http://bad.invalid", "https://EXAMPLE.com/path"],
+          "twitter_handle": "ok",
+          "telegram_handle": "a/channel?start=b"
+        }
+      }
+    },
+    "source": "gecko",
+    "status": 200,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": {
+      "description": "Pool",
+      "links": [{ "label": "example.com", "url": "https://example.com/path" }],
+      "socials": [
+        { "label": "X", "url": "https://x.com/ok" },
+        { "label": "Telegram", "url": "https://t.me/a/channel?start=b" }
+      ]
+    },
+    "transient": false
+  },
+  {
+    "chain": "robinhood",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "description": "  Token  ",
+      "website": "https://EXAMPLE.com",
+      "links": [
+        { "name": "Twitter", "url": "https://x.com/test" },
+        { "name": "Docs", "url": "https://example.com/docs" },
+        { "name": "Telegram", "url": "http://bad.invalid" }
+      ]
+    },
+    "source": "trust",
+    "status": 200,
+    "request": null,
+    "expected": null,
+    "transient": false
+  },
+  {
+    "chain": "solana",
+    "address": "11111111111111111111111111111111",
+    "body": {
+      "data": {
+        "attributes": {
+          "description": "  Pool  ",
+          "websites": ["http://bad.invalid", "https://EXAMPLE.com/path"],
+          "twitter_handle": "ok",
+          "telegram_handle": "a/channel?start=b"
+        }
+      }
+    },
+    "source": "gecko",
+    "status": 200,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/solana/tokens/11111111111111111111111111111111/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": {
+      "description": "Pool",
+      "links": [{ "label": "example.com", "url": "https://example.com/path" }],
+      "socials": [
+        { "label": "X", "url": "https://x.com/ok" },
+        { "label": "Telegram", "url": "https://t.me/a/channel?start=b" }
+      ]
+    },
+    "transient": false
+  },
+  {
+    "chain": "solana",
+    "address": "11111111111111111111111111111111",
+    "body": {
+      "description": "  Token  ",
+      "website": "https://EXAMPLE.com",
+      "links": [
+        { "name": "Twitter", "url": "https://x.com/test" },
+        { "name": "Docs", "url": "https://example.com/docs" },
+        { "name": "Telegram", "url": "http://bad.invalid" }
+      ]
+    },
+    "source": "trust",
+    "status": 200,
+    "request": {
+      "url": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/solana/assets/11111111111111111111111111111111/info.json",
+      "types": ["text/plain", "application/json"],
+      "limit": 1048576
+    },
+    "expected": {
+      "description": "Token",
+      "links": [
+        { "label": "example.com", "url": "https://example.com/" },
+        { "label": "docs", "url": "https://example.com/docs" }
+      ],
+      "socials": [{ "label": "X", "url": "https://x.com/test" }]
+    },
+    "transient": false
+  },
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "data": {
+        "attributes": {
+          "description": "  Pool  ",
+          "websites": ["http://bad.invalid", "https://EXAMPLE.com/path"],
+          "twitter_handle": "ok",
+          "telegram_handle": "a/channel?start=b"
+        }
+      }
+    },
+    "source": "gecko",
+    "status": 429,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/tokens/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": true
+  },
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "description": "  Token  ",
+      "website": "https://EXAMPLE.com",
+      "links": [
+        { "name": "Twitter", "url": "https://x.com/test" },
+        { "name": "Docs", "url": "https://example.com/docs" },
+        { "name": "Telegram", "url": "http://bad.invalid" }
+      ]
+    },
+    "source": "trust",
+    "status": 429,
+    "request": {
+      "url": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xABcdEFABcdEFabcdEfAbCdefabcdeFABcDEFabCD/info.json",
+      "types": ["text/plain", "application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": true
+  },
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "data": {
+        "attributes": {
+          "description": "  Pool  ",
+          "websites": ["http://bad.invalid", "https://EXAMPLE.com/path"],
+          "twitter_handle": "ok",
+          "telegram_handle": "a/channel?start=b"
+        }
+      }
+    },
+    "source": "gecko",
+    "status": 404,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/tokens/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": false
+  },
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "description": "  Token  ",
+      "website": "https://EXAMPLE.com",
+      "links": [
+        { "name": "Twitter", "url": "https://x.com/test" },
+        { "name": "Docs", "url": "https://example.com/docs" },
+        { "name": "Telegram", "url": "http://bad.invalid" }
+      ]
+    },
+    "source": "trust",
+    "status": 404,
+    "request": {
+      "url": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xABcdEFABcdEFabcdEfAbCdefabcdeFABcDEFabCD/info.json",
+      "types": ["text/plain", "application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": false
+  },
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "data": {
+        "attributes": {
+          "description": "  Pool  ",
+          "websites": ["http://bad.invalid", "https://EXAMPLE.com/path"],
+          "twitter_handle": "ok",
+          "telegram_handle": "a/channel?start=b"
+        }
+      }
+    },
+    "source": "gecko",
+    "status": 502,
+    "request": {
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/tokens/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd/info",
+      "types": ["application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": true
+  },
+  {
+    "chain": "base",
+    "address": "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "body": {
+      "description": "  Token  ",
+      "website": "https://EXAMPLE.com",
+      "links": [
+        { "name": "Twitter", "url": "https://x.com/test" },
+        { "name": "Docs", "url": "https://example.com/docs" },
+        { "name": "Telegram", "url": "http://bad.invalid" }
+      ]
+    },
+    "source": "trust",
+    "status": 502,
+    "request": {
+      "url": "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/base/assets/0xABcdEFABcdEFabcdEfAbCdefabcdeFABcDEFabCD/info.json",
+      "types": ["text/plain", "application/json"],
+      "limit": 1048576
+    },
+    "expected": null,
+    "transient": true
+  }
+]

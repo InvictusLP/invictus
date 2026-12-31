@@ -67,6 +67,9 @@ beforeAll(async () => {
              (1, '1h', now() - interval '1 day', now(), 'swap', 'indexer');
     INSERT INTO asset.prices (token_id, price_usd, state, observed_at, total_supply, supply_source)
       VALUES (2, 2, 'exact', now(), NULL, NULL), (1, 5, 'exact', now(), 1000000, 'erc20_total_supply');
+    INSERT INTO asset.supply_snapshots (token_id, observed_at, valid_until, block_number, total_supply, method)
+      VALUES (1, now() - interval '2 days', now() - interval '1 day', 1, 900000, 'erc20_total_supply'),
+             (1, now(), now() + interval '12 hours', 2, 1000000, 'erc20_total_supply');
     INSERT INTO asset.risks (token_id, source, verdict, findings, checked_at)
       VALUES (1, 'goplus', 'ok', '{"checks":[{"check":"honeypot","risk":"none"}]}', now());
     INSERT INTO market.pool_risks (pool_id, source, locked_liquidity_pct, checked_at) VALUES (1, 'goplus', 80, now());
@@ -111,6 +114,40 @@ describe('getPool', () => {
       checks: [{ check: 'honeypot', risk: 'none', source: 'goplus' }],
       lockedLiquidityPercent: { source: 'goplus', value: '80' },
     });
+  });
+
+  it('reads the supply as fresh for as long as its own sample holds, however old the price is', async () => {
+    const now = Date.now;
+    let clockOffset = 60_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + clockOffset);
+    // The time it was sampled, and how long it holds from now.
+    const sample = async (age: string, holds: string) => {
+      await owner.query('DELETE FROM asset.supply_snapshots WHERE token_id = 1');
+      const { rows } = await owner.query(
+        `INSERT INTO asset.supply_snapshots (token_id, observed_at, valid_until, block_number, total_supply, method)
+         VALUES (1, now() - $1::interval, now() + $2::interval, 2, 1000000, 'erc20_total_supply')
+         RETURNING extract(epoch FROM observed_at)::int AS at`,
+        [age, holds],
+      );
+      return rows[0].at;
+    };
+    const total = async () => {
+      clockOffset += 10_000;
+      return poolDetailSchema.parse((await poolOf(1)).json()).supply.total;
+    };
+    try {
+      let observedAt = await sample('6 hours', '6 hours');
+      expect(await total()).toEqual({ status: 'exact', value: '1000000', observedAt });
+      observedAt = await sample('5 minutes', '-1 minute');
+      expect(await total()).toEqual({ status: 'stale', value: '1000000', observedAt });
+      await owner.query('UPDATE asset.supply_snapshots SET valid_until = NULL WHERE token_id = 1');
+      expect(await total()).toEqual({ status: 'stale', value: '1000000', observedAt });
+      await owner.query('DELETE FROM asset.supply_snapshots WHERE token_id = 1');
+      expect(await total()).toMatchObject({ status: 'unavailable' });
+    } finally {
+      clock.mockRestore();
+      await sample('0 seconds', '12 hours');
+    }
   });
 
   it('dates retained lock figures by the observation and hides legacy failures with no known time', async () => {

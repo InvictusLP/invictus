@@ -87,6 +87,41 @@ pnpm --filter @invictus/transactions test
   must decode to the exact length, else the whole transaction is refused with the index. A message that reads accounts
   through an address lookup table is refused until its tables are resolved by the caller.
 
+## Rust review
+
+- Use `evm::verify_confirmed` and `solana::review` for authorization checks. A decoded intent alone cannot authorize a
+  transaction. The caller supplies the trusted confirmation, current time and settings. A typed refusal stops the act.
+- Supply each swap's confirmed quote in execution order and the slippage in parts per billion. Round the permitted
+  deviation down. Exact input requires a positive output minimum at least the quote less that deviation. Exact output
+  permits at most the quote plus that deviation, never an unlimited maximum, and takes no price limit: the router
+  enforces the exact output only when `sqrtPriceLimitX96` is 0. The worst net changes must also satisfy the confirmed
+  wallet bounds.
+- Supply both confirmed minimums for every mint, increase and decrease, including a decrease in a close. At least one
+  must be positive. Neither calldata minimum may fall below its confirmed side. Each deadline must lie between the
+  supplied current time and the operation expiry, inclusive, in Unix seconds.
+- Supply each existing position's owner and pool tokens, read at the latest block. An increase, decrease or collect on
+  a position the wallet does not own is refused, as is one whose tokens are unknown.
+- The EVM simulation must report `nftOutflows`, even when empty. A four-topic ERC-721 transfer out of the wallet is
+  allowed only as a burn to the zero address for the manager and token ID of a confirmed close, once per close.
+- Supply the whole message's base fee, the confirmed total and the settings cap in lamports. For a positive compute
+  unit price require an explicit limit. Reject duplicate limits or prices. Multiply the price in micro-lamports by
+  the runtime-clamped limit, round up to whole lamports and add the base fee. The review reports `feeLamports` as
+  integer text. It must equal the confirmed total and stay within the cap.
+- Supply the confirmed pool of every Solana act, and for a swap its input in base units and the mint it pays out. The
+  encoded pool and amount must equal them, as must the mint of the account the simulation pays.
+- SOL sent to a swap's input account must sum to the confirmed input and be followed by a sync of that account. With no
+  such transfer the account pays from what it holds.
+- Supply a Meteora DLMM add's confirmed active bin, how far it may move, its bin range and its strategy byte. Every bin
+  the instruction accepts, `activeId` plus or minus `maxActiveBinSlippage`, must lie within the allowed move. The range
+  and strategy must be equal, a position opened beside it must span exactly that range, and the strategy's parameter
+  bytes must be zero. Any other act confirms no deposit.
+- A Meteora DLMM removal is always refused as `outside-bounds`: `removeLiquidityByRange2` encodes no minimum, so
+  nothing on chain would hold the confirmed one. Supporting it needs a minimum enforced in the same transaction.
+- Supply the exact DAMM v2 referral account INVICTUS selected. Explicit absence requires the program's no-referral
+  sentinel. A missing, substituted or unexpected referral refuses the swap.
+- An event id, selector or discriminator is tested against the hash of its signature or a recorded transaction, never
+  against a copy of the constant.
+
 ## Lessons learned
 
 - None yet.

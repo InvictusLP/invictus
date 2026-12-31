@@ -1,9 +1,9 @@
 'use client';
 
 import type { Measured, PoolDetail, PoolPathIdentity } from '@invictus/schemas';
-import { Check, ChevronDown, Copy, ExternalLink, Plus } from 'lucide-react';
+import { ArrowDownWideNarrow, Check, ChevronDown, Copy, ExternalLink, Plus, RotateCw } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { type ReactNode, type Ref, useRef, useState } from 'react';
 import type { LiveStatus } from '@/api';
 import { Logo } from '@/components/identity/logo';
 import { PoolCell } from '@/components/identity/pool-cell';
@@ -25,16 +25,28 @@ import { SubjectAlerts } from '@/features/alerts';
 import { useCopied, useLastTab } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
-import { formatApr, formatFee, formatPrice, formatUsd, shortAddress } from '@/lib/format';
+import {
+  formatAge,
+  formatApr,
+  formatFee,
+  formatMoment,
+  formatPrice,
+  formatTokenAmount,
+  formatUsd,
+  formatUsdExact,
+  shortAddress,
+} from '@/lib/format';
 import { logoSrc } from '@/lib/logos';
-import { hasValue, isExact, shownNumber, shownValue } from '@/lib/measured';
+import { hasValue, isExact, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
+import { useNow } from '../hooks/use-now';
 import { usePoolStats } from '../hooks/use-pool';
 import { poolKeyOf } from '../model/listed';
 import { isStale, type PoolLive } from '../model/live';
 import { invertDecimal } from '../model/prices';
-import { CreatePool } from './create-pool';
+import { reserveOf, reserveSplit } from '../model/reserves';
+import { CreatePool } from './create-trigger';
 import { MetricsTab, TokenTab } from './pool-trading';
 import { SplitBar, StatGroup, StatRow } from './stat-row';
 
@@ -42,24 +54,41 @@ const usdPrice = (value: string) => {
   const text = formatPrice(value);
   return text === null ? null : `$${text}`;
 };
-/** A token amount in short form, `375.9T` or `407.6K`: the compact form of a dollar figure, without its sign. */
-const amount = (value: string) => formatUsd(value)?.replace('$', '') ?? null;
 
-/** How the live stream stands, in a word and a dot: a figure that stopped moving is never shown as current. */
+/** How the connection stands, in a word and a dot. It says nothing about how recent the figures are. */
 function LiveBadge({ status, onReconnect }: { status: LiveStatus; onReconnect: () => void }) {
-  if (status === 'live')
-    return (
-      <StatusPill tone="pos" live>
-        Live
+  const badge = useRef<HTMLSpanElement>(null);
+  const offline = status === 'disconnected';
+  const live = status === 'live';
+  return (
+    <div className="flex flex-1 flex-wrap items-center gap-x-1 @min-[31rem]/card:flex-none">
+      <StatusPill
+        ref={badge}
+        role="status"
+        aria-label="Connection"
+        tabIndex={-1}
+        tone={live ? 'pos' : offline ? 'neg' : 'caution'}
+        className="gap-1 bg-transparent px-0"
+      >
+        {live ? 'Connected' : offline ? 'Offline' : 'Connecting'}
       </StatusPill>
-    );
-  if (status === 'disconnected')
-    return (
-      <button type="button" onClick={onReconnect} className="rounded-pill">
-        <StatusPill tone="neg">Offline · Reconnect</StatusPill>
-      </button>
-    );
-  return <StatusPill tone="caution">Connecting</StatusPill>;
+      {offline ? (
+        <Tooltip content="Reconnect">
+          <button
+            type="button"
+            aria-label="Reconnect"
+            onClick={() => {
+              badge.current?.focus();
+              onReconnect();
+            }}
+            className="inline-flex size-7 items-center justify-center rounded-control text-fg-soft transition-colors duration-150 ease-ui hover:bg-fill-4 hover:text-white"
+          >
+            <RotateCw aria-hidden className="size-3.5" />
+          </button>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
 }
 
 type PoolPanelProps = {
@@ -68,6 +97,7 @@ type PoolPanelProps = {
   live: PoolLive | null;
   status: LiveStatus;
   onReconnect: () => void;
+  collapse: ReactNode;
 };
 
 /** A short address with a button that copies it in full and, when the chain has one, a link to its explorer. */
@@ -105,40 +135,91 @@ function Address({ address, what, href }: { address: string; what: string; href:
   );
 }
 
-/** A token's share of the liquidity: its logo, amount, worth in US dollars and part of the whole. */
-function Reserve({
-  symbol,
-  logo,
-  amount: held,
-  worth,
-  share,
-  asOf,
-}: {
-  symbol: string;
-  logo: string | null;
-  amount: PoolDetail['reserves']['base'];
-  worth: number | null;
-  share: number | null;
-  asOf: number;
-}) {
+function compactWorth(worth: string) {
+  const text = formatUsd(worth);
+  return text === '$0.00' && /[1-9]/.test(worth) ? '<$0.01' : text;
+}
+
+type ReserveFigures = ReturnType<typeof reserveOf>;
+
+function priceIssue(price: Measured<string>) {
+  if (price.status === 'unavailable') return price.reason;
+  if (price.status === 'stale') return `USD price stale · ${formatMoment(price.observedAt)}`;
+  return isExact(price) ? 'Invalid USD price' : `USD price ${price.status}`;
+}
+
+function ReserveDetail({ token, amount, price, worth, worthAt }: ReserveFigures) {
+  if (amount.status === 'unavailable') return amount.reason;
+  if (amount.status === 'disputed') {
+    return amount.values.map(({ value, source }) => (
+      <span key={source}>
+        <span className="num">{value}</span> {token.symbol} · {source}
+      </span>
+    ));
+  }
   return (
-    <div className="flex items-center gap-3 px-4 py-2">
-      <Logo name={symbol} src={logo} size={22} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="num truncate text-white">
-          <MeasuredValue value={held} format={amount} asOf={asOf} />
+    <>
+      <span className="num text-white">
+        {amount.value} {token.symbol}
+      </span>
+      <span>
+        {amount.status === 'stale' ? 'Stale · ' : null}
+        {formatMoment(amount.observedAt)}
+      </span>
+      {amount.status === 'provisional' ? <span>From {amount.source} only</span> : null}
+      {worth !== null ? <span className="num">{formatUsdExact(worth)}</span> : null}
+      {worthAt !== null && worthAt < amount.observedAt ? <span>USD · {formatMoment(worthAt)}</span> : null}
+      {worth === null && (isExact(amount) || !isExact(price)) ? <span>{priceIssue(price)}</span> : null}
+    </>
+  );
+}
+
+function Reserve({ reserve, share, asOf }: { reserve: ReserveFigures; share: string | undefined; asOf: number }) {
+  const { token, amount, price, worth, worthAt } = reserve;
+  // The detail is not read again while the page stays connected, so a reading always says its age, exact or not. A
+  // stale one says it itself. The worth says its own only when an older price makes it older than the amount beside it.
+  const age = amount.status === 'unavailable' ? null : formatAge(asOf - amount.observedAt);
+  const worthAge = worthAt === null ? null : formatAge(asOf - worthAt);
+  const missingWorth = isExact(amount) && price.status === 'stale' ? 'Stale' : '—';
+  return (
+    <details className="group/reserve mx-3 rounded-control open:bg-fill-1">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-control px-1 py-2 hover:bg-fill-2 focus-visible:outline-offset-0">
+        <span aria-hidden>
+          <Logo name={token.symbol} src={logoSrc(token.logo)} size={22} />
         </span>
-        <span className="truncate text-fg-dim text-meta">{symbol}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="num wrap-anywhere text-white [&>span]:flex-wrap [&>span]:whitespace-normal">
+            <MeasuredValue
+              value={amount}
+              format={amount.status === 'disputed' ? (text) => text : formatTokenAmount}
+              asOf={asOf}
+            />
+            {age !== null && amount.status !== 'stale' ? (
+              <span className="text-fg-dim text-meta"> {age} ago</span>
+            ) : null}
+          </span>
+          <span className="flex items-center gap-1 text-fg-dim text-meta">
+            <bdi className="truncate">{token.symbol}</bdi>
+            <ChevronDown aria-hidden className="size-3 shrink-0 group-open/reserve:rotate-180" />
+          </span>
+        </span>
+        <span className="num flex max-w-[40%] flex-col items-end wrap-anywhere text-right text-meta">
+          <span className="text-fg-soft">{worth === null ? missingWorth : compactWorth(worth)}</span>
+          {worthAt !== null && amount.status !== 'unavailable' && worthAt < amount.observedAt && worthAge !== age ? (
+            <span className="text-fg-dim">{worthAge} ago</span>
+          ) : null}
+          <span className="text-fg-dim">{share ?? '—'}</span>
+        </span>
+      </summary>
+      <div className="flex flex-col gap-1 wrap-anywhere px-2 pt-1 pb-2 text-fg-soft text-meta">
+        <ReserveDetail {...reserve} />
       </div>
-      <div className="num flex flex-col items-end text-meta">
-        <span className="text-fg-soft">{worth === null ? '—' : (formatUsd(worth.toFixed(2)) ?? '—')}</span>
-        <span className="text-fg-dim">{share === null ? '—' : `${Math.round(share * 100)}%`}</span>
-      </div>
-    </div>
+    </details>
   );
 }
 
 const POOL_TABS = ['overview', 'token', 'metrics'] as const;
+const TAB_HEIGHT = 'h-11 @max-[14.5rem]/pane:h-8';
 type Tab = (typeof POOL_TABS)[number];
 
 /**
@@ -147,39 +228,67 @@ type Tab = (typeof POOL_TABS)[number];
  * how each window traded) and Metrics (active liquidity, providers, fee). Every figure is in the state it arrived in;
  * a missing one is a dash with its reason, and a tab whose figures failed says so with a retry.
  */
-export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolPanelProps) {
+export function PoolPanel({ identity, detail, live, status, onReconnect, collapse }: PoolPanelProps) {
   const [tab, setTab] = useLastTab<Tab>('pool-info', POOL_TABS, 'overview');
   // The other pools of the token open in place of the tabs, as wide as the card above them.
   const [others, setOthers] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { siblings } = detail;
+  const close = () => {
+    setOthers(false);
+    trigger.current?.focus();
+  };
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PoolHeader
-        detail={detail}
-        status={status}
-        onReconnect={onReconnect}
-        expanded={others}
-        onExpand={() => setOthers((open) => !open)}
-      />
-      {others ? (
-        <SiblingList detail={detail} onClose={() => setOthers(false)} />
-      ) : (
-        <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="flex min-h-0 flex-1 flex-col">
-          <div className="h-11 shrink-0 border-line border-b px-4">
-            <TabsList aria-label="Pool">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="token">Token</TabsTrigger>
-              <TabsTrigger value="metrics">Metrics</TabsTrigger>
+    <Tabs
+      value={tab}
+      onValueChange={(next) => setTab(next as Tab)}
+      onKeyDown={(event) => {
+        if (others && event.key === 'Escape' && event.currentTarget.contains(event.target as Node)) close();
+      }}
+      className="@container-size/pane flex min-h-0 flex-1 flex-col"
+    >
+      <div className="scroll-quiet relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [@container_pane_(height<32rem)]:block">
+        <PoolHeader
+          detail={detail}
+          status={status}
+          onReconnect={onReconnect}
+          expanded={others}
+          onExpand={others ? close : () => setOthers(true)}
+          triggerRef={trigger}
+        />
+        <div className="flex min-h-11 shrink-0 items-center gap-2 border-line border-b px-3 @max-[15rem]/pane:px-2">
+          {others ? (
+            <SiblingOrder siblings={siblings} className="flex-1" />
+          ) : (
+            <TabsList
+              aria-label="Pool"
+              className="h-auto min-w-0 flex-1 flex-wrap gap-x-2 gap-y-0 @min-[16rem]/pane:gap-x-4 @min-[17rem]/pane:gap-x-6"
+            >
+              <TabsTrigger value="overview" className={TAB_HEIGHT}>
+                Overview
+              </TabsTrigger>
+              <TabsTrigger value="token" className={TAB_HEIGHT}>
+                Token
+              </TabsTrigger>
+              <TabsTrigger value="metrics" className={TAB_HEIGHT}>
+                Metrics
+              </TabsTrigger>
             </TabsList>
-          </div>
-          <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          )}
+          {collapse}
+        </div>
+        {others ? (
+          <SiblingList detail={detail} />
+        ) : (
+          <div className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto">
             <TabsContent value={tab}>
               <PoolSection identity={identity} detail={detail} live={live} status={status} section={tab} />
             </TabsContent>
           </div>
-        </Tabs>
-      )}
+        )}
+      </div>
       {/* The one way to start a pool of this token, at the foot of the card as the trade card has its button. */}
-      <footer className="flex shrink-0 items-center gap-2 border-line border-t p-4">
+      <footer className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 border-line border-t p-4 @max-[14rem]/pane:px-2">
         <SubjectAlerts
           type="pool"
           id={poolKeyOf(identity)}
@@ -187,49 +296,34 @@ export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolP
         />
         <CreatePool
           detail={detail}
-          trigger={(open) => (
-            <Button variant="commit" size="full" onClick={open}>
-              <Plus aria-hidden />
+          trigger={(triggerProps) => (
+            <Button variant="commit" size="full" className="@max-[14rem]/pane:px-1.5" {...triggerProps}>
+              <Plus aria-hidden className="@max-[12rem]/pane:hidden" />
               Create pool
             </Button>
           )}
         />
       </footer>
-    </div>
+    </Tabs>
   );
 }
 
 /**
  * The other pools of the base token on this chain, deepest first, in place of the tabs: each drawn as the card above
- * it, and as wide. Escape closes it, as the card's arrow does.
+ * it, which stays the one place of the pool open now, and as wide. Escape closes it, as the card's arrow does.
  */
-function SiblingList({ detail, onClose }: { detail: PoolDetail; onClose: () => void }) {
+function SiblingList({ detail }: { detail: PoolDetail }) {
   const { pool, siblings } = detail;
-  useEffect(() => {
-    const leave = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', leave);
-    return () => window.removeEventListener('keydown', leave);
-  }, [onClose]);
   return (
-    <section aria-label={`Pools of ${pool.base.symbol}`} className="content-enter flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center border-line border-b pr-10 pl-4">
-        <span className="truncate text-fg-soft text-meta">
-          {siblings.length === 0
-            ? `${pool.base.symbol} trades in this pool only`
-            : `Pools of ${pool.base.symbol} on ${chainOf(pool.identity.chain)?.name ?? 'this chain'}, deepest first`}
-        </span>
-      </div>
-      <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-3 py-3">
-        <li>
-          <PoolOption pool={pool} current />
-        </li>
+    <section aria-label={`Pools of ${pool.base.symbol}`} className="flex min-h-0 flex-1 flex-col">
+      <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 @max-[17rem]/pane:px-2">
         {siblings.map((sibling) => (
-          <li key={sibling.identity.poolKey.value}>
+          <li key={poolRoute(sibling.identity)}>
             <Link
               href={poolRoute(sibling.identity)}
               className="block rounded-frame outline-none transition-colors duration-200 ease-ui hover:bg-fill-1 focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <PoolOption pool={sibling} />
+              <PoolCard pool={sibling} />
             </Link>
           </li>
         ))}
@@ -238,100 +332,82 @@ function SiblingList({ detail, onClose }: { detail: PoolDetail; onClose: () => v
   );
 }
 
-/**
- * The pool identity and live state, shared by the desktop card and the mobile page header. The card is one control
- *: pressed anywhere but its own buttons, it opens the other pools of the base token on this chain,
- * in place of the tabs under it on the desktop (`onExpand`), or as a menu as wide as the card on a phone.
- */
+/** What orders the other pools, as a sort mark over them, or that there are none. */
+function SiblingOrder({ siblings, className }: Pick<PoolDetail, 'siblings'> & { className?: string }) {
+  return (
+    <span className={cn('flex min-w-0 items-center gap-1.5 py-1 text-fg-soft text-meta', className)}>
+      {siblings.length ? (
+        <>
+          <ArrowDownWideNarrow aria-hidden className="size-3.5" />
+          <span aria-hidden>TVL</span>
+          <span className="sr-only">Most liquid first</span>
+        </>
+      ) : (
+        'No other pools'
+      )}
+    </span>
+  );
+}
+
 export function PoolHeader({
   detail,
   status,
   onReconnect,
   expanded = false,
   onExpand,
-}: Pick<PoolPanelProps, 'detail' | 'status' | 'onReconnect'> & { expanded?: boolean; onExpand?: () => void }) {
+  triggerRef,
+}: Pick<PoolPanelProps, 'detail' | 'status' | 'onReconnect'> & {
+  expanded?: boolean;
+  onExpand?: () => void;
+  triggerRef?: Ref<HTMLButtonElement>;
+}) {
   const { pool, siblings } = detail;
-  const fee = shownValue(pool.feePercent);
   const toggle = (
     <button
       type="button"
+      ref={triggerRef}
       aria-label={`Other pools of ${pool.base.symbol}`}
-      aria-expanded={onExpand ? expanded : undefined}
-      onClick={onExpand}
-      className="absolute inset-0 z-10 rounded-frame outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    />
+      {...(onExpand && { 'aria-expanded': expanded, onClick: onExpand })}
+      className="group/pools inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-control bg-fill-2 px-1.5 font-medium text-fg-soft text-meta transition-colors duration-150 ease-ui hover:bg-fill-4 hover:text-white aria-expanded:bg-fill-4 aria-expanded:text-white @max-[10rem]/card:gap-0.5 @max-[10rem]/card:px-1"
+    >
+      {siblings.length ? <span className="num">+{siblings.length}</span> : null}
+      <ChevronDown
+        aria-hidden
+        className="size-3.5 group-aria-expanded/pools:rotate-180 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui"
+      />
+    </button>
   );
   const card = (
-    <div
-      className={cn(
-        'group relative flex flex-col gap-3 rounded-frame border px-2.5 py-2.5 transition-colors duration-200 ease-ui hover:border-line-hover hover:bg-fill-1',
-        expanded ? 'border-line-hover bg-fill-1' : 'border-line',
-      )}
-    >
-      {onExpand ? toggle : <DropdownMenuTrigger asChild>{toggle}</DropdownMenuTrigger>}
-      {/* The pair's line leaves room for the corner; the fee line under it runs the card's whole width. */}
-      <div className="relative">
-        <div className="min-w-0 [&>div>div>div:first-child]:pr-24">
-          <PoolCell
-            base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
-            quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
-            chain={pool.identity.chain}
-            protocol={pool.identity.protocol}
-            version={pool.identity.variant}
-            poolKey={pool.identity.poolKey}
-            fee={(fee === null ? null : formatFee(fee)) ?? 'Fee unknown'}
-            spacing={
-              pool.spacing
-                ? {
-                    label: pool.spacing.kind === 'bin-step' ? 'Bin step' : 'Tick spacing',
-                    value: pool.spacing.value,
-                  }
-                : null
-            }
-            launchpad={pool.launchpad}
-            hook={pool.hook?.address ?? null}
-          />
-        </div>
-        {/* The stream's state, then the way to the other pools at the corner. */}
-        <div className="absolute top-0 right-0 flex h-5 items-center gap-2">
-          <span className="relative z-20">
-            <LiveBadge status={status} onReconnect={onReconnect} />
-          </span>
-          <span className="flex items-center gap-1 text-fg-dim text-meta group-hover:text-fg-soft">
-            {siblings.length === 0 ? null : `+${siblings.length}`}
-            <ChevronDown
-              aria-hidden
-              className={cn('size-3.5 transition-transform duration-200 ease-ui', expanded && 'rotate-180')}
-            />
-          </span>
-        </div>
+    <PoolCard pool={pool} compact={!onExpand}>
+      <div
+        className={cn(
+          'flex items-center gap-1',
+          onExpand
+            ? 'flex-wrap justify-between @min-[31rem]/card:shrink-0 @min-[31rem]/card:gap-2'
+            : 'ml-auto shrink-0 font-sans',
+        )}
+      >
+        <LiveBadge status={status} onReconnect={onReconnect} />
+        {onExpand ? toggle : <DropdownMenuTrigger asChild>{toggle}</DropdownMenuTrigger>}
       </div>
-      {/* The figures the Discover list leads with, as the list shows them for every pool of the token. */}
-      <span className="grid grid-cols-4 gap-2">
-        <OptionFigure label="TVL" value={figure(pool.tvlUsd, formatUsd)} />
-        <OptionFigure label="Vol 24h" value={figure(pool.volumeUsd, formatUsd)} />
-        <OptionFigure label="APR" value={figure(pool.feeAprPercent, formatApr)} />
-        <OptionFigure label="MCap" value={figure(pool.marketCapUsd, formatUsd)} />
-      </span>
-    </div>
+    </PoolCard>
   );
-  if (onExpand) return <header className="shrink-0 px-3 pt-3 pb-2">{card}</header>;
+  const layout = 'shrink-0 px-3 pt-3 pb-2 @max-[17rem]/pane:px-2 @max-[12rem]/pane:px-1.5';
+  if (onExpand) return <header className={layout}>{card}</header>;
   return (
-    <header className="shrink-0 px-3 pt-3 pb-2">
+    <header className={layout}>
       <DropdownMenu>
         {card}
-        <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
+        <DropdownMenuContent align="end" collisionPadding={12} className="w-[calc(100vw-1.5rem)]">
           <DropdownMenuLabel>
-            {siblings.length === 0
-              ? `${pool.base.symbol} trades in this pool only`
-              : `Pools of ${pool.base.symbol} on ${chainOf(pool.identity.chain)?.name ?? 'this chain'}, deepest first`}
+            <SiblingOrder siblings={siblings} />
           </DropdownMenuLabel>
           <div className="flex flex-col gap-1">
-            <PoolOption pool={pool} current />
+            <PoolCard pool={pool} current />
             {siblings.map((sibling) => (
-              <DropdownMenuItem key={sibling.identity.poolKey.value} asChild className="h-auto">
+              <DropdownMenuItem key={poolRoute(sibling.identity)} asChild className="h-auto px-0">
                 <Link href={poolRoute(sibling.identity)}>
-                  <PoolOption pool={sibling} />
+                  <PoolCard pool={sibling} />
                 </Link>
               </DropdownMenuItem>
             ))}
@@ -341,12 +417,6 @@ export function PoolHeader({
     </header>
   );
 }
-
-/** An amount at a price, for a share drawn on screen; null when either is not known. */
-const worthOf = (amount: Measured<string>, price: Measured<string>) => {
-  const [units, usd] = [shownNumber(amount), shownNumber(price)];
-  return units === null || usd === null ? null : units * usd;
-};
 
 /** A measured figure as text, or null when it is not known. */
 const figure = (value: Measured<string>, format: (text: string) => string | null) => {
@@ -359,30 +429,40 @@ function OptionFigure({ label, value }: { label: string; value: string | null })
   return (
     <span className="flex min-w-0 flex-col">
       <span className="text-caps text-fg-dim uppercase">{label}</span>
-      <span className="num truncate font-medium text-meta text-white">{value ?? '—'}</span>
+      <span className="num wrap-anywhere font-medium text-meta text-white">{value ?? '—'}</span>
     </span>
   );
 }
 
-/**
- * One pool of the base token in the menu of the header, drawn as the header's own card: the pair
- * with its protocol, fee and tick spacing or bin step, the price and the day's change, then the figures the Discover
- * list leads with. The pool open now is marked and is not a link.
- */
-function PoolOption({ pool, current }: { pool: PoolDetail['pool']; current?: boolean }) {
+/** One pool as a card. `compact` puts its controls on the fee's line, so a phone keeps the height for the panels. */
+function PoolCard({
+  pool,
+  current,
+  compact = false,
+  children,
+}: {
+  pool: PoolDetail['pool'];
+  current?: boolean;
+  compact?: boolean;
+  children?: ReactNode;
+}) {
   const fee = shownValue(pool.feePercent);
   const change = shownValue(pool.priceChangePercent);
   return (
-    <span
+    <div
+      aria-current={current ? 'page' : undefined}
       className={cn(
-        'flex w-full min-w-0 flex-col gap-3 rounded-frame border px-2.5 py-2.5',
-        current ? 'border-line-hover bg-fill-1' : 'border-line',
+        'group @container/card flex w-full min-w-0 flex-col gap-2 rounded-frame border p-2.5 transition-colors duration-200 ease-ui @max-[17rem]/pane:p-2 @max-[12rem]/pane:px-1.5',
+        current
+          ? 'border-line-hover bg-fill-1'
+          : 'border-line has-aria-expanded:border-line-hover has-aria-expanded:bg-fill-1',
       )}
     >
-      <span className="flex min-w-0 items-start justify-between gap-2">
-        <span className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-col gap-2 @min-[31rem]/card:flex-row @min-[31rem]/card:items-start">
+        <div className="min-w-0 flex-1">
           <PoolCell
-            plain
+            wrap
+            plain={!children}
             base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
             quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
             chain={pool.identity.chain}
@@ -397,21 +477,29 @@ function PoolOption({ pool, current }: { pool: PoolDetail['pool']; current?: boo
             }
             launchpad={pool.launchpad}
             hook={pool.hook?.address ?? null}
+            tags={compact ? children : undefined}
           />
-        </span>
-        {/* As the header's own corner: what this one is, and how its price moved in a day. */}
-        <span className="num flex shrink-0 flex-col items-end gap-2 text-meta">
-          {current ? <span className="font-sans text-caps text-fg-dim uppercase">This pool</span> : null}
-          {change === null ? <span className="text-fg-dim">—</span> : <Change percent={change} />}
-        </span>
-      </span>
-      <span className="grid grid-cols-4 gap-2">
+        </div>
+        {compact
+          ? null
+          : (children ?? (
+              <div className="flex flex-wrap items-center justify-between gap-1 text-fg-soft text-meta @min-[31rem]/card:flex-col @min-[31rem]/card:items-end">
+                {current ? (
+                  <Check aria-label="Current pool" className="size-3.5 text-white" />
+                ) : (
+                  <span className="num">{shortAddress(pool.identity.poolKey.value)}</span>
+                )}
+                {change === null ? <span className="text-fg-dim">—</span> : <Change percent={change} />}
+              </div>
+            ))}
+      </div>
+      <span className="grid grid-cols-2 justify-between gap-1 @min-[12rem]/card:grid-cols-[repeat(4,auto)] @min-[15rem]/card:grid-cols-4 @min-[15rem]/card:gap-2">
         <OptionFigure label="TVL" value={figure(pool.tvlUsd, formatUsd)} />
         <OptionFigure label="Vol 24h" value={figure(pool.volumeUsd, formatUsd)} />
         <OptionFigure label="APR" value={figure(pool.feeAprPercent, formatApr)} />
         <OptionFigure label="MCap" value={figure(pool.marketCapUsd, formatUsd)} />
       </span>
-    </span>
+    </div>
   );
 }
 
@@ -421,9 +509,9 @@ export function PoolSection({
   live,
   status,
   section,
-}: Omit<PoolPanelProps, 'onReconnect'> & { section: Tab }) {
+}: Pick<PoolPanelProps, 'identity' | 'detail' | 'live' | 'status'> & { section: Tab }) {
   return section === 'overview' ? (
-    <Overview detail={detail} live={live} status={status} />
+    <Overview identity={identity} detail={detail} live={live} status={status} />
   ) : (
     <TradingSection identity={identity} detail={detail} section={section} />
   );
@@ -442,12 +530,13 @@ function TradingSection({
   );
 }
 
-function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'live' | 'status'>) {
+function Overview({ identity, detail, live, status }: Pick<PoolPanelProps, 'identity' | 'detail' | 'live' | 'status'>) {
   const { pool } = detail;
   const { explorers } = usePreferences();
   const asOf = live?.asOf ?? detail.asOf;
-  // While the stream is down, a price it last sent more than a minute ago is shown as stale, with its age.
-  const old = live !== null && status !== 'live' && isStale(live.asOf, Math.floor(Date.now() / 1000), 30);
+  const now = useNow(identity, live, detail.asOf);
+  // While the stream is down, a figure last sent more than a minute ago is shown as stale, with its age.
+  const old = status !== 'live' && isStale(asOf, now, 30);
   const aged = <T extends PoolDetail['poolPrice']>(value: T) =>
     old && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
   const price = aged(live?.price ?? detail.poolPrice);
@@ -456,23 +545,22 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
 
   const chain = chainOf(pool.identity.chain);
   const explorer = chain ? explorerOf(chain.id, explorers[chain.id]) : undefined;
-  // The worth of each side, for its share of the liquidity: display figures, never sent anywhere.
-  const baseWorth = worthOf(detail.reserves.base, priceUsd);
-  const quoteWorth = worthOf(detail.reserves.quote, detail.quotePriceUsd);
-  const whole = baseWorth !== null && quoteWorth !== null ? baseWorth + quoteWorth : null;
-  const baseShare = whole !== null && whole > 0 && baseWorth !== null ? baseWorth / whole : null;
+  const base = reserveOf(pool.base, detail.reserves.base, priceUsd);
+  const quote = reserveOf(pool.quote, detail.reserves.quote, aged(detail.quotePriceUsd));
+  const split = reserveSplit(base.worth, quote.worth);
 
   return (
     <div className="flex flex-col pb-3">
       <div className="flex flex-col gap-1 px-4 pt-4">
-        <span className="text-fg-dim text-meta">
-          Price, {pool.base.symbol} in {pool.quote.symbol}
-        </span>
-        <span className="num truncate font-semibold text-title text-white">
-          <MeasuredValue value={price} format={formatPrice} asOf={asOf} />
+        <span className="flex flex-wrap items-baseline gap-x-1.5">
+          <span className="sr-only">Price of {pool.base.symbol}</span>
+          <span className="num min-w-0 truncate font-semibold text-title text-white">
+            <MeasuredValue value={price} format={formatPrice} asOf={now} />
+          </span>
+          <bdi className="min-w-0 truncate text-fg-dim text-meta">{pool.quote.symbol}</bdi>
         </span>
         <span className="num flex items-center gap-2 text-meta">
-          <MeasuredValue value={priceUsd} format={usdPrice} asOf={asOf} />
+          <MeasuredValue value={priceUsd} format={usdPrice} asOf={now} />
           {isExact(pool.priceChangePercent) ? <Change percent={pool.priceChangePercent.value} /> : null}
           <span className="text-fg-dim">24h</span>
         </span>
@@ -485,34 +573,20 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
 
       <StatGroup title="Reserves">
         <div className="flex flex-col py-1">
-          <Reserve
-            symbol={pool.base.symbol}
-            logo={logoSrc(pool.base.logo)}
-            amount={detail.reserves.base}
-            worth={baseWorth}
-            share={baseShare}
-            asOf={detail.asOf}
-          />
-          <Reserve
-            symbol={pool.quote.symbol}
-            logo={logoSrc(pool.quote.logo)}
-            amount={detail.reserves.quote}
-            worth={quoteWorth}
-            share={baseShare === null ? null : 1 - baseShare}
-            asOf={detail.asOf}
-          />
-          {baseShare !== null ? (
+          <Reserve reserve={base} share={split?.base} asOf={now} />
+          <Reserve reserve={quote} share={split?.quote} asOf={now} />
+          {split ? (
             <div className="px-4 pt-2 pb-1">
               <SplitBar
-                first={baseShare}
-                label={`${Math.round(baseShare * 100)}% ${pool.base.symbol} and ${100 - Math.round(baseShare * 100)}% ${pool.quote.symbol}`}
+                first={split.first}
+                label={`${split.base} ${pool.base.symbol} and ${split.quote} ${pool.quote.symbol}`}
                 tones={['fill-mix-quote', 'fill-mix-base']}
               />
             </div>
           ) : null}
         </div>
       </StatGroup>
-      <StatGroup title="Contracts">
+      <StatGroup title="Contracts" quiet>
         {/* A v4 pool is an id inside the pool manager, not a contract: it has no page of its own in an explorer. */}
         <StatRow label={pool.identity.poolKey.kind === 'id' ? 'Pool ID' : 'Pool'}>
           <Address
@@ -553,8 +627,7 @@ function QuickLinks({ links, pair, chain }: { links: ReturnType<typeof quickLink
   const chip =
     'flex h-9 min-w-0 items-center gap-2 rounded-control bg-fill-1 px-2.5 text-fg-soft text-meta inset-ring inset-ring-line';
   return (
-    <section aria-label="Quick links" className="flex flex-col gap-2 px-4 pt-4">
-      <h3 className="font-medium text-fg-dim text-meta">Quick links</h3>
+    <section aria-label="Quick links" className="px-4 pt-4">
       <div className="grid grid-cols-2 gap-2">
         {links.map((link) =>
           link.href ? (

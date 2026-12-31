@@ -2,11 +2,11 @@
 
 import type { LeaderboardPage } from '@invictus/schemas';
 import { useState } from 'react';
-import { errorCase } from '@/api';
 import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { SignInState } from '@/components/states/sign-in-state.tsx';
+import { StaleNotice } from '@/components/states/stale-notice.tsx';
 import { HeroDots } from '@/components/ui/hero-dots';
 import { Pill } from '@/components/ui/pill';
 import { Switch } from '@/components/ui/switch';
@@ -190,13 +190,13 @@ export function LeaderboardTab() {
         aside={<span className="text-fg-dim text-meta">As of {formatMoment(board.asOf)}</span>}
       >
         {board.rows.length === 0 ? (
-          <EmptyState>No one is ranked yet. The first snapshot is taken once someone earns points</EmptyState>
+          <EmptyState>No ranks yet</EmptyState>
         ) : (
           <>
             {query.isError ? (
-              <p role="alert" className="px-5 pb-2 text-meta text-neg">
-                Not updating: {errorCase(query.error).code} {errorCase(query.error).reason}
-              </p>
+              <div className="px-5 pb-2">
+                <StaleNotice error={query.error} />
+              </div>
             ) : null}
             <div className="overflow-x-auto px-1 pb-2">
               <table aria-label="Leaderboard" className="w-full min-w-150 border-collapse">

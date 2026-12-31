@@ -79,7 +79,7 @@ describe('operation registry', () => {
       'getExchangeRates',
     ])
       expect(ids.has(id), id).toBe(true);
-    expect(operations).toHaveLength(67);
+    expect(operations).toHaveLength(79);
   });
 
   it('pins who may call an operation for a user: a write is session-only unless listed', () => {
@@ -125,8 +125,20 @@ describe('operation registry', () => {
     expect(service.map((operation) => operation.operationId).sort()).toEqual([
       'ackDelivery',
       'createTelegramLink',
+      'getTelegramPosition',
+      'getTelegramResult',
+      'getTelegramRule',
       'getTelegramStatus',
       'listDeliveries',
+      'listTelegramInbox',
+      'listTelegramPositions',
+      'listTelegramRules',
+      'listTelegramSessions',
+      'listTelegramWallets',
+      'markTelegramInboxRead',
+      'markTelegramUnreachable',
+      'removeTelegramLink',
+      'updateTelegramRule',
     ]);
     const ack = service.find((operation) => operation.operationId === 'ackDelivery');
     expect(ack?.path).toBe('/v1/telegram/deliveries/{id}/ack');

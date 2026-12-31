@@ -73,6 +73,15 @@ import principalsCreatedIndex from './0058_principals_created_index.ts';
 import telegramQueuePage from './0061_telegram_queue_page.ts';
 import telegramPrincipalOf from './0062_telegram_principal_of.ts';
 import consoleTelegramLinksRead from './0063_console_telegram_links_read.ts';
+import workerJobs from './0064_worker_jobs.ts';
+import telegramDetails from './0065_telegram_delivery_details.ts';
+import sessionLookup from './0066_session_lookup.ts';
+import readonlyPublicReads from './0067_readonly_public_reads.ts';
+import marketWork from './0068_market_work.ts';
+import positionHistories from './0069_position_histories.ts';
+import swapMinutes from './0070_swap_minutes.ts';
+import poolObservation from './0071_pool_observation.ts';
+import auditWork from './0072_audit_work.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -150,4 +159,13 @@ export const migrations: Record<string, Migration> = {
   '0061_telegram_queue_page': telegramQueuePage,
   '0062_telegram_principal_of': telegramPrincipalOf,
   '0063_console_telegram_links_read': consoleTelegramLinksRead,
+  '0064_worker_jobs': workerJobs,
+  '0065_telegram_delivery_details': telegramDetails,
+  '0066_session_lookup': sessionLookup,
+  '0067_readonly_public_reads': readonlyPublicReads,
+  '0068_market_work': marketWork,
+  '0069_position_histories': positionHistories,
+  '0070_swap_minutes': swapMinutes,
+  '0071_pool_observation': poolObservation,
+  '0072_audit_work': auditWork,
 };

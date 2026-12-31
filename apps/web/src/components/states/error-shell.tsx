@@ -29,9 +29,6 @@ export function ErrorShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-      <footer className="flex h-8 shrink-0 items-center border-line border-t px-5 text-fg-dim text-meta">
-        Reload to reconnect to the terminal
-      </footer>
     </div>
   );
 }

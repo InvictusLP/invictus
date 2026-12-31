@@ -1,7 +1,6 @@
 'use client';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
   type ReactNode,
@@ -15,8 +14,11 @@ import {
 } from 'react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner.tsx';
 import { privyAppId } from '@/lib/env';
-import { routes } from '@/lib/routes';
 import type { AuthState } from './auth-types.ts';
+
+export const preloadSignIn = () => {
+  if (privyAppId) void import('./auth-vendor.tsx');
+};
 
 const VendorProvider = dynamic(() => import('./auth-vendor.tsx').then((module) => module.VendorAuth), { ssr: false });
 
@@ -94,49 +96,19 @@ function PrivateCache({ children }: { children: ReactNode }) {
   return children;
 }
 
-type DemoKit = typeof import('./demo.ts');
-/** The sample session's key in storage; empty in a build without the mock, where the bundler folds this to nothing. */
-const DEMO_KEY = process.env.NEXT_PUBLIC_MOCK_MODE !== 'false' ? 'invictus.demo-session' : '';
-/** The sample session's code, loaded only in a build with the mock: in any other it is not in the bundle at all. */
-const loadDemo = (): Promise<DemoKit> =>
-  process.env.NEXT_PUBLIC_MOCK_MODE !== 'false'
-    ? import('./demo.ts')
-    : Promise.reject(new Error('The sample session needs the mock.'));
-
-export function AuthProvider({ children, demoAvailable = false }: { children: ReactNode; demoAvailable?: boolean }) {
-  const pathname = usePathname();
-  const router = useRouter();
+export function AuthProvider({ children }: { children: ReactNode; demoAvailable?: boolean }) {
   const [checked, setChecked] = useState(false);
-  const [demo, setDemo] = useState(false);
-  const [demoKit, setDemoKit] = useState<DemoKit | null>(null);
   const [vendorEnabled, setVendorEnabled] = useState(false);
   const [vendor, setVendor] = useState<AuthState>({ status: 'loading' });
   const [loginRequest, setLoginRequest] = useState(0);
   useEffect(() => {
-    const entering = demoAvailable && pathname.replace(/\/$/, '') === routes.demo;
     try {
-      if (entering) localStorage.setItem(DEMO_KEY, '1');
-      setDemo(demoAvailable && localStorage.getItem(DEMO_KEY) === '1');
       if (localStorage.getItem('invictus.privy-session') === '1') setVendorEnabled(true);
     } catch {
-      if (entering) setDemo(true);
+      /* A private browser may deny storage. */
     }
     setChecked(true);
-    if (entering) router.replace(routes.discover);
-  }, [demoAvailable, pathname, router]);
-  useEffect(() => {
-    if (!demo) return;
-    loadDemo().then(setDemoKit, (error: unknown) => {
-      // A demo that cannot load must not come back on the next visit before the real sign-in.
-      try {
-        localStorage.removeItem(DEMO_KEY);
-      } catch {
-        /* Storage is optional. */
-      }
-      console.error('The demo session could not be loaded.', error);
-      setDemo(false);
-    });
-  }, [demo]);
+  }, []);
   const signIn = useCallback(() => {
     setVendorEnabled(true);
     setLoginRequest((request) => request + 1);
@@ -150,43 +122,18 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
       /* The current session still works without storage. */
     }
   }, []);
-  const signOutDemo = useCallback(async () => {
-    try {
-      localStorage.removeItem(DEMO_KEY);
-    } catch {
-      /* Storage is optional. */
-    }
-    setDemo(false);
-  }, []);
   const value = useMemo<AuthState>(() => {
     if (!checked) return { status: 'loading' };
-    if (demo)
-      return !demoKit
-        ? { status: 'loading' }
-        : {
-            status: 'signed-in',
-            account: demoKit.DEMO_ACCOUNT,
-            methods: [{ key: 'demo', label: 'Wallet', detail: '0x7a4e…3f2c' }],
-            link: () => {},
-            signOut: signOutDemo,
-            createWallet: demoKit.createDemoWallet,
-            sign: demoKit.signDemo,
-            signChallenge: demoKit.signDemoChallenge,
-            exportKey: demoKit.exportDemoKey,
-            demo: true,
-          };
     if (vendorEnabled && vendor.status === 'loading') return { status: 'loading' };
     if (vendorEnabled && vendor.status !== 'loading')
       return vendor.status === 'signed-out' ? { ...vendor, signIn } : vendor;
     return { status: 'signed-out', signIn };
-  }, [checked, demo, demoKit, signOutDemo, vendorEnabled, vendor, signIn]);
+  }, [checked, vendorEnabled, vendor, signIn]);
   return (
     <AuthContext.Provider value={value}>
       <PrivateCache>{children}</PrivateCache>
       <SessionTransition />
-      {vendorEnabled && !demo && privyAppId ? (
-        <VendorProvider demoAvailable={demoAvailable} loginRequest={loginRequest} onState={acceptVendor} />
-      ) : null}
+      {vendorEnabled && privyAppId ? <VendorProvider loginRequest={loginRequest} onState={acceptVendor} /> : null}
     </AuthContext.Provider>
   );
 }

@@ -18,6 +18,14 @@ const NOT_IN_MOCK = new Set<string>([
   // The Telegram app's, on the internal listener; the browser never calls them.
   'listDeliveries',
   'getTelegramStatus',
+  'listTelegramPositions',
+  'getTelegramPosition',
+  'listTelegramInbox',
+  'listTelegramRules',
+  'getTelegramRule',
+  'listTelegramWallets',
+  'listTelegramSessions',
+  'getTelegramResult',
 ]);
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });

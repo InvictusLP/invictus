@@ -4,7 +4,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createMigrator, readFeeOverride } from '../../src/index.ts';
 import type { DB } from '../../src/schema.ts';
-import { poolTracker } from '../index.ts';
+import { MIGRATED, poolTracker } from '../index.ts';
 
 // A maintainer's per-account fee (a custom rate or an exemption, with expiry) is read before the schedule.
 const url = inject('databaseUrl');
@@ -35,7 +35,7 @@ describe('fee overrides', () => {
 
   beforeAll(async () => {
     admin = new pg.Pool({ connectionString: url });
-    await admin.query(`CREATE DATABASE ${database}`);
+    await admin.query(`CREATE DATABASE ${database} TEMPLATE ${MIGRATED}`);
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;

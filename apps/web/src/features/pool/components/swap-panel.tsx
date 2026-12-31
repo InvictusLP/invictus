@@ -1,7 +1,7 @@
 'use client';
 
 import type { OperationRequest, PoolDetail, PoolPathIdentity, SwapQuote } from '@invictus/schemas';
-import { ArrowDownUp, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { ArrowDownUp, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ApiError, errorCase } from '@/api';
 import { MeasuredValue } from '@/components/states/measured-value';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
 import { useBusy } from '@/features/actions/hooks/use-operations';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { isExact, shownNumber, shownText, shownValue } from '@/lib/measured';
@@ -24,24 +25,15 @@ import { impactBlocked } from '../model/deposit-preview';
 import { poolSubject } from '../model/listed';
 import { sumOf } from '../model/prices';
 import { acknowledgementOf } from '../model/unverified';
-import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
-import {
-  CATEGORY_WORD,
-  cents,
-  Disclosure,
-  Freshness,
-  Line,
-  QuoteSkeleton,
-  slippageWords,
-  UpdatingBar,
-} from './quote-view';
+import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge, type TradeAction, TradeFooter } from './deposit-fields';
+import { CATEGORY_WORD, cents, Freshness, Line, QuoteSkeleton, SlippageLine, UpdatingBar } from './quote-view';
 import { RouteCard } from './route-card';
 import { type SwapToken, sameToken, swapTokenOf, TokenPicker } from './token-picker';
 
 const CHIPS = [25, 50, 75, 100] as const;
 
 /** Why the settings stop a swap from being sent, in words, or null (Settings: fee limit and price impact). */
-const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
+const limitedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
   const network = quote.fees.networkUsd;
   if (preferences.maxGasUsd !== 'off') {
     if (!isExact(network)) return 'The network fee is not exact, so your gas limit cannot be checked (Settings, Gas)';
@@ -50,6 +42,18 @@ const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferenc
   }
   return impactBlocked(quote.priceImpactPercent, preferences.priceImpactPercent);
 };
+/** Why a swap cannot be sent, in words, or null: no wallet to pay from, an unconfirmed token, or the settings. */
+const blockedBy = (
+  wallet: string | null,
+  missing: string | null,
+  quote: SwapQuote,
+  preferences: ReturnType<typeof usePreferences>,
+) =>
+  wallet === null
+    ? 'There is no wallet of this chain to swap from'
+    : missing
+      ? `${missing} is unverified: pick it again to confirm it`
+      : limitedBy(quote, preferences);
 /** A measured dollar figure to the cent, or a dash when there is none to show. */
 const usdText = (value: Parameters<typeof shownText<string>>[0]) => shownText(value, cents) ?? '—';
 
@@ -110,6 +114,7 @@ export function SwapPanel({
   const [confirmed, setConfirmed] = useState<Partial<Record<string, ReadonlySet<string>>>>({});
   const confirmedOnChain = confirmed[chain] ?? new Set<string>();
   const [review, setReview] = useState<ActionSpec | null>(null);
+  useReturnFocus(review !== null || picking !== null);
   useEffect(() => {
     onDraftChange?.({ pay: payPick, receive: receivePick, amount });
   }, [payPick, receivePick, amount, onDraftChange]);
@@ -151,9 +156,9 @@ export function SwapPanel({
   const amountError = amount.trim() !== '' && !sendable ? 'Enter an amount' : null;
   const payUsd = held?.priceUsd ?? pay.usd;
 
-  const closed = detail.liquidity === 'none' ? 'This pool holds no liquidity, so nothing can be swapped in it.' : null;
+  const closed = detail.liquidity === 'none';
   const query =
-    closed === null && sendable
+    !closed && sendable
       ? {
           pay: refOf(pay),
           receive: refOf(receive),
@@ -162,20 +167,20 @@ export function SwapPanel({
           speed: speedOf(preferences.priority),
         }
       : null;
-  const quote = useSwapQuote(identity, query);
+  const quote = useSwapQuote(identity, query, JSON.stringify([query, balances.walletId]));
   // A quote past its 20 s is never sent; the button asks for a new one first.
-  const current =
-    sendable && quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
-  const stale = sendable && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
-  const shown = sendable ? quote.data : undefined;
-  const shownImpact = shown ? shownNumber(shown.priceImpactPercent) : null;
+  const shown = !sendable || quote.waiting || quote.isPlaceholderData || quote.error ? undefined : quote.data;
+  const stale = shown !== undefined && (quote.expired || quote.paused);
+  const current = stale || quote.isFetching ? undefined : shown;
   const acknowledgement = current
     ? acknowledgementOf(current, { pays: pay, receives: receive }, confirmedOnChain)
     : { addresses: [], missing: null };
+  // Signed out or still reading the wallets, a missing wallet is not yet a reason: the button says which it is.
+  const walletKnown = balances.status === 'ready' || balances.status === 'failed';
   const blocked = current
-    ? acknowledgement.missing
-      ? `${acknowledgement.missing} is unverified: pick it again to confirm it`
-      : blockedBy(current, preferences)
+    ? balances.retry
+      ? 'Your wallets could not be read'
+      : blockedBy(walletKnown ? balances.walletId : '', acknowledgement.missing, current, preferences)
     : null;
   const short = balances.status === 'ready' && typed > (held?.amount ?? 0) + 1e-9;
 
@@ -184,7 +189,7 @@ export function SwapPanel({
     setTurns(turns + 1);
     setPayPick(receive);
     setReceivePick(pay);
-    setAmount(current ? unitsText(current.receives.units, current.receives.token.decimals) : '');
+    setAmount(shown && !stale ? unitsText(shown.receives.units, shown.receives.token.decimals) : '');
   };
 
   // Swap asks the quote once more and sends that answer (always the latest quote).
@@ -237,57 +242,51 @@ export function SwapPanel({
             ]
           : []),
       ],
-      blocked: () =>
-        request === null
-          ? 'There is no wallet of this chain to swap from'
-          : acknowledged.missing
-            ? `${acknowledged.missing} is unverified: pick it again to confirm it`
-            : blockedBy(fresh, preferences),
+      blocked: () => blockedBy(wallet, acknowledged.missing, fresh, preferences),
       commit: () => `Swap ${tokenAmountText(fresh.pays)}`,
       progress: () => `Swapping ${pair}`,
       done: () => `Swapped ${tokenAmountText(fresh.pays)} for ${fresh.receives.token.symbol}`,
       operation: () => request ?? [],
     };
-    if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
-    // Checked here as well as where it is sent: a blocked swap never leaves the panel.
     if (spec.blocked?.({})) return;
+    if (preferences.confirmTransactions || fresh.reviewRequired) return onReview ? onReview(spec) : setReview(spec);
     void sendSpec(spec);
   };
 
-  const action = sending
-    ? { label: sending.progress, run: () => {}, disabled: true, busy: true }
+  const action: TradeAction = sending
+    ? { label: sending.progress, run: () => {}, disabled: true, busy: 'named' }
     : confirming
-      ? { label: 'Getting the latest quote', run: () => {}, disabled: true, busy: true }
+      ? { label: 'Getting the latest quote', run: () => {}, disabled: true, busy: 'quiet' }
       : closed
-        ? { label: 'Swaps are closed', run: () => {}, disabled: true }
+        ? { label: 'No liquidity', run: () => {}, disabled: true }
         : auth.status === 'signed-out'
-          ? { label: 'Sign in to swap', run: onSignIn ?? auth.signIn, disabled: false }
+          ? { label: 'Sign in', run: onSignIn ?? auth.signIn, disabled: false }
           : auth.status === 'loading'
-            ? { label: 'Reading your session', run: () => {}, disabled: true }
+            ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
             : !sendable
               ? { label: 'Enter an amount', run: () => {}, disabled: true }
               : short
                 ? { label: `Not enough ${pay.symbol}`, run: () => {}, disabled: true }
-                : blocked
-                  ? { label: 'Over your limits', run: () => {}, disabled: true }
-                  : stale && !quote.isFetching
-                    ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
-                    : !current
-                      ? { label: 'Finding the best route', run: () => {}, disabled: true }
-                      : { label: 'Swap', run: () => void send(), disabled: false };
+                : blocked && balances.retry
+                  ? balances.retrying
+                    ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
+                    : { label: 'Try again', run: balances.retry, disabled: false }
+                  : blocked
+                    ? { label: balances.walletId ? 'Over your limits' : 'Swap', run: () => {}, disabled: true }
+                    : stale && !quote.isFetching
+                      ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
+                      : !current
+                        ? quote.error && !quote.isFetching
+                          ? { label: 'No quote', run: () => {}, disabled: true }
+                          : { label: 'Finding the best route', run: () => {}, disabled: true, busy: 'quiet' }
+                        : balances.status === 'loading'
+                          ? { label: 'Reading your session', run: () => {}, disabled: true, busy: 'quiet' }
+                          : { label: 'Swap', run: () => void send(), disabled: false };
 
-  const failure = quote.error && !quote.data ? quote.error : null;
+  const failure = quote.error;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
-        {closed ? (
-          <p
-            role="alert"
-            className="rounded-control bg-neg/8 px-4 py-3 text-meta text-neg inset-ring inset-ring-neg/30"
-          >
-            {closed}
-          </p>
-        ) : null}
         {/* The form of the reference swap: each side a box with its amount and its token, the
             balance above the box at its right, and the arrow between the two that turns them round. */}
         <section aria-label="Swap amounts" className="flex flex-col gap-1">
@@ -359,7 +358,7 @@ export function SwapPanel({
 
         {failure ? (
           <div role="alert" className="flex flex-col items-start gap-2 border-line-soft border-t pt-4">
-            <span className="font-medium text-white">The quote could not be made</span>
+            <span className="font-medium text-white">No quote</span>
             <span className="text-fg-soft text-meta">
               {failure instanceof ApiError
                 ? (failure.reason ?? errorCase(failure).message)
@@ -375,29 +374,23 @@ export function SwapPanel({
           <div className="content-enter flex flex-col gap-3">
             <section aria-label="Swap" className="trade-well overflow-hidden rounded-panel">
               <UpdatingBar active={quote.isFetching || quote.waiting} />
-              <Disclosure
-                label="the details of the swap"
-                summary={
-                  <span className={cn('num truncate text-fg transition-opacity duration-200', stale && 'opacity-50')}>
-                    1 {receive.symbol} = {formatPrice(shown.price) ?? shown.price} {pay.symbol}
-                  </span>
-                }
-                aside={
-                  <Freshness
-                    refreshAt={quote.refreshAt}
-                    expired={quote.expired}
-                    updating={quote.isFetching || quote.waiting}
-                    paused={quote.paused}
-                    onRefresh={quote.resume}
-                  />
-                }
-              >
-                <Line
-                  label="Least received"
-                  hint={`Below this, at ${slippageWords(shown.slippagePercent, shown.slippageAuto, shown.category)}, the swap stops`}
-                >
+              <div className="flex min-h-11 items-center justify-between gap-2 px-3">
+                <span className={cn('num text-fg transition-opacity duration-200', stale && 'opacity-50')}>
+                  1 {receive.symbol} = {formatPrice(shown.price) ?? shown.price} {pay.symbol}
+                </span>
+                <Freshness
+                  refreshAt={quote.refreshAt}
+                  expired={quote.expired}
+                  updating={quote.isFetching || quote.waiting}
+                  paused={quote.paused}
+                  onRefresh={quote.resume}
+                />
+              </div>
+              <div className="flex flex-col border-line-soft border-t px-3 py-1.5">
+                <Line label="Least received" hint="Below this, the swap stops">
                   {tokensText(shown.minimum, shown.receives.token)}
                 </Line>
+                <SlippageLine percent={shown.slippagePercent} auto={shown.slippageAuto} category={shown.category} />
                 <Line label="Price impact">
                   <MeasuredValue value={shown.priceImpactPercent} format={(text) => `${text}%`} asOf={shown.asOf} />
                 </Line>
@@ -406,28 +399,20 @@ export function SwapPanel({
                   hint={
                     shown.category === 'pegged'
                       ? 'None between native, wrapped and stable coins'
-                      : `All in: the rate of a ${CATEGORY_WORD[shown.category]} token at your tier, taken in ${shown.fees.swapFeeSymbol}. Nothing more is added by the route`
+                      : `All in, and already in the price: the rate of a ${CATEGORY_WORD[shown.category]} token at your tier, taken in ${shown.fees.swapFeeSymbol}`
                   }
                 >
                   <MeasuredValue value={shown.fees.swapFeeUsd} format={cents} asOf={shown.asOf} />
                 </Line>
-                <Line label="Network" hint="Paid to the chain">
+                <Line label="Network fee">
                   <MeasuredValue value={shown.fees.networkUsd} format={cents} asOf={shown.asOf} />
                 </Line>
-              </Disclosure>
+              </div>
             </section>
             <RouteCard
               route={shown.route}
               savedUsd={shownValue(shown.savedUsd)}
               scanning={quote.isFetching || quote.waiting}
-              fee={{ kind: 'swap', percent: shown.fees.swapFeePercent, category: shown.category }}
-              note={
-                shownImpact === null
-                  ? 'Its price impact is not measured'
-                  : shownImpact >= 0.01
-                    ? `Moves the price ${shownImpact.toFixed(2)}%`
-                    : 'Barely moves the price'
-              }
             />
             {shown.unverified.length ? (
               <p role="alert" className="flex gap-2 text-caution text-meta">
@@ -447,24 +432,12 @@ export function SwapPanel({
               </ul>
             ) : null}
           </div>
-        ) : sendable && closed === null ? (
-          <QuoteSkeleton note="Asking every route for this amount" />
+        ) : sendable && !closed ? (
+          <QuoteSkeleton />
         ) : null}
       </div>
 
-      <footer className="flex shrink-0 flex-col gap-2 border-line border-t p-4">
-        {blocked ? <p className="text-center text-meta text-neg">{blocked}</p> : null}
-        <Button
-          variant="commit"
-          size="full"
-          disabled={action.disabled}
-          aria-busy={'busy' in action}
-          onClick={action.run}
-        >
-          {'busy' in action ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
-          {action.label}
-        </Button>
-      </footer>
+      <TradeFooter action={action} blocked={blocked} />
       {review ? <ActionDialog spec={review} open onOpenChange={(open) => !open && setReview(null)} /> : null}
       {picking ? (
         <TokenPicker

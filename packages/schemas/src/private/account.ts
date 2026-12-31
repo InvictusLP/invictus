@@ -1,6 +1,6 @@
 // The account: an INVICTUS session made from a verified Privy token (its own revocable sessions),
 // the signed-in account, its consents, its devices and the step-up an action that moves funds out needs.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { family, nextCursor, publicId, unixSeconds, walletRef, webUrl } from '../common.ts';
 
 /** `POST /v1/session`: answered with the account and an HttpOnly, Secure, SameSite=Lax session cookie. */

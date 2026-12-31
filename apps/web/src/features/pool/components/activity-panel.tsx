@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import {
   PositionActions,
   PositionFees,
@@ -20,15 +21,15 @@ import {
 } from '@/features/positions/components/position-row.tsx';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
-import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '@/features/positions/model/actions.ts';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce, stillListed } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
-import { cn } from '@/lib/cn';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed';
-import { AddLiquidityDialog } from './add-liquidity.tsx';
 import { type OrderMarket, PoolHistory } from './pool-history';
+import { AddLiquidityDialog } from './trade-forms';
 
 const ACTIVITY_TABS = ['positions', 'orders', 'history'] as const;
 type Tab = (typeof ACTIVITY_TABS)[number];
@@ -37,20 +38,19 @@ const STATE_WORD = { 'in-range': 'In range', 'near-edge': 'Near edge', 'out-of-r
 const STATE_TONE = { 'in-range': 'pos', 'near-edge': 'caution', 'out-of-range': 'neg' } as const;
 
 /** The lists of this card: plain words in the quiet colour for the head, no capitals, rows that light faintly. */
-const TABLE = 'w-full table-fixed border-collapse';
-const TH = 'sticky top-0 z-10 h-9 border-line-soft border-b bg-panel px-4 text-left font-normal text-fg-dim text-meta';
-const TR = 'transition-colors duration-200 ease-ui hover:bg-fill-1';
-const TD = 'h-11 px-4';
+const TH = 'sticky top-0 z-10 h-9 border-line-soft border-b bg-panel px-3 text-left font-normal text-fg-dim text-meta';
+/** The lines of a value wrap where one would cut a figure: its change or rate, and its two token amounts. */
+const TD = 'px-3 pt-4 pb-3 align-top [&>div>div]:h-auto [&>div>div]:flex-wrap [&>div>div]:gap-y-0';
 
 const sameIdentity = (position: OpenPosition, identity: PoolPathIdentity) =>
   poolKeyOf(position.pool.identity) === poolKeyOf(identity);
 
-function Positions({ identity }: { identity: PoolPathIdentity }) {
+function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRange: boolean }) {
   const preferences = usePreferences();
   const refresh = useRefreshHoldings();
-  const { live } = preferences;
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  useReturnFocus(review !== null || adding !== null);
   const send = useSendSpec();
   const onAction = (position: OpenPosition, kind: RowAction) => {
     // An add is quoted by the pool first, in its own dialog.
@@ -64,7 +64,10 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
     if (sendsAtOnce(spec, preferences.confirmTransactions)) void send(spec);
     else setReview(spec);
   };
-  const query = usePositions(live);
+  const query = usePositions(false, false);
+  const listed = query.data?.positions ?? [];
+  if (review && !stillListed(review, listed)) setReview(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, listed)) setAdding(null);
   const auth = useAuth();
   if (auth.status === 'signed-out') return <SignInState context="positions" compact />;
   if (query.isPending)
@@ -73,13 +76,14 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
         <span role="status" className="sr-only">
           Loading your positions
         </span>
-        <PoolPositionsSkeleton />
+        <PoolPositionsSkeleton fullRange={fullRange} />
       </div>
     );
   if (query.isError)
     return (
       <ErrorState title="Your positions could not be loaded" error={query.error} onRetry={() => void query.refetch()} />
     );
+  const { pending } = query.data;
   const mine = query.data.positions.filter((position) => sameIdentity(position, identity));
   if (mine.length === 0)
     return (
@@ -92,59 +96,62 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
           </Button>
         }
       >
-        No open position in this pool. One you add here shows up in this tab.
+        {pending > 0 ? pendingText(pending) : 'No open positions'}
       </EmptyState>
     );
   return (
     <>
-      {/* No shape and no age here: in a panel this narrow they pushed the status, the value and the
-          fees out of place. The Positions page and a phone's position still show them. */}
-      <table className={cn(TABLE, 'min-w-220')} aria-label="Your positions in this pool">
+      <PendingPositions count={pending} className="border-line border-b px-3 py-2" />
+      {/* Two lines to a position, so its actions and every figure fit the narrowest pane with no sideways scroll. No
+          shape and no age here: the Positions page and a phone's position show them. */}
+      <table className="w-full table-fixed border-collapse" aria-label="Your positions in this pool">
         <thead>
           <tr>
-            <th scope="col" className={cn(TH, 'w-36')}>
-              Status
-            </th>
-            <th scope="col" className={cn(TH, 'w-52')}>
+            <th scope="col" className={TH}>
               Range
             </th>
-            <th scope="col" className={cn(TH, 'w-40')}>
+            <th scope="col" className={TH}>
               Value
             </th>
-            <th scope="col" className={cn(TH, 'w-40')}>
-              Fees
-            </th>
-            <th scope="col" className={cn(TH, 'w-52 text-right')}>
-              <Button asChild variant="chip" size="sm">
-                <Link prefetch={false} href={routes.positions}>
-                  Manage
-                </Link>
-              </Button>
+            <th scope="col" className={TH}>
+              <span className="flex items-center justify-between gap-2">
+                Fees
+                <Button asChild variant="chip" size="sm">
+                  <Link prefetch={false} href={routes.positions}>
+                    Manage
+                  </Link>
+                </Button>
+              </span>
             </th>
           </tr>
         </thead>
-        <tbody>
-          {mine.map((position) => (
-            <tr key={position.id} className={TR}>
-              <td className={TD}>
-                {/* A full range is always in range, and says so as the others do. */}
-                <StatusPill tone={STATE_TONE[position.state]}>{STATE_WORD[position.state]}</StatusPill>
-              </td>
-              <td className={cn(TD, 'py-4')}>
-                <PositionRange position={position} />
-              </td>
-              <td className={cn(TD, 'py-4')}>
-                <PositionValue position={position} />
-              </td>
-              <td className={cn(TD, 'py-4')}>
-                <PositionFees position={position} />
-              </td>
-              <td className={TD}>
-                <PositionActions position={position} onAction={(kind) => onAction(position, kind)} />
+        {mine.map((position) => (
+          <tbody
+            key={position.id}
+            className="border-line-soft border-b transition-colors duration-200 ease-ui last:border-b-0 hover:bg-fill-1"
+          >
+            <tr>
+              <td colSpan={3} className="px-3 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  {/* A full range is always in range, and says so as the others do. */}
+                  <StatusPill tone={STATE_TONE[position.state]}>{STATE_WORD[position.state]}</StatusPill>
+                  <PositionActions position={position} onAction={(kind) => onAction(position, kind)} />
+                </div>
               </td>
             </tr>
-          ))}
-        </tbody>
+            <tr>
+              <td className={TD}>
+                <PositionRange position={position} />
+              </td>
+              <td className={TD}>
+                <PositionValue position={position} />
+              </td>
+              <td className={TD}>
+                <PositionFees position={position} />
+              </td>
+            </tr>
+          </tbody>
+        ))}
       </table>
       {review ? <ActionDialog spec={review} open onOpenChange={(open) => !open && setReview(null)} /> : null}
       {adding ? <AddLiquidityDialog position={adding} onClose={() => setAdding(null)} onDone={refresh} /> : null}
@@ -155,6 +162,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
 type ActivityPanelProps = {
   identity: PoolPathIdentity;
   market: OrderMarket;
+  fullRange: boolean;
 };
 
 /**
@@ -162,7 +170,7 @@ type ActivityPanelProps = {
  * user's positions in this pool, their limit orders, and their own history in it. What the user sends is told by its
  * toast and the inbox, and lands in the history.
  */
-export function ActivityPanel({ identity, market }: ActivityPanelProps) {
+export function ActivityPanel({ identity, market, fullRange }: ActivityPanelProps) {
   const [tab, setTab] = useLastTab<Tab>('pool-activity', ACTIVITY_TABS, 'positions');
   return (
     <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="flex min-h-0 flex-1 flex-col">
@@ -175,7 +183,7 @@ export function ActivityPanel({ identity, market }: ActivityPanelProps) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <TabsContent value="positions" className="flex flex-1 flex-col">
-          <Positions identity={identity} />
+          <Positions identity={identity} fullRange={fullRange} />
         </TabsContent>
         <TabsContent value="orders" className="flex flex-1 flex-col">
           <PoolHistory identity={identity} orders market={market} />

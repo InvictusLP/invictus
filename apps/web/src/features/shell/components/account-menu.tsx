@@ -16,10 +16,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useMediaQuery } from '@/hooks';
 import { routes } from '@/lib/routes';
-import { useAuth } from '@/providers/auth';
+import { preloadSignIn, useAuth } from '@/providers/auth';
 import { AccountAvatar } from './account-avatar';
 import type { AccountView } from './account-dialog';
 
+const loadAccount = () => import('./account-dialog');
+const loadSettings = () => import('./settings-dialog');
 const AccountDialog = dynamic(() => import('./account-dialog').then((module) => module.AccountDialog));
 const SettingsDialog = dynamic(() => import('./settings-dialog').then((module) => module.SettingsDialog));
 
@@ -50,6 +52,8 @@ export function AccountMenu({ onSignIn }: { onSignIn?: (signIn: () => void) => v
     return (
       <Button
         variant="commit"
+        onFocus={preloadSignIn}
+        onPointerEnter={preloadSignIn}
         size="lg"
         onClick={() => {
           if (onSignIn) onSignIn(auth.signIn);
@@ -86,11 +90,11 @@ export function AccountMenu({ onSignIn }: { onSignIn?: (signIn: () => void) => v
             </span>
           </div>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setView('profile')}>
+          <DropdownMenuItem onFocus={loadAccount} onPointerEnter={loadAccount} onSelect={() => setView('profile')}>
             <UserRound aria-hidden />
             Profile
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setView('security')}>
+          <DropdownMenuItem onFocus={loadAccount} onPointerEnter={loadAccount} onSelect={() => setView('security')}>
             <Shield aria-hidden />
             Security
           </DropdownMenuItem>
@@ -102,7 +106,7 @@ export function AccountMenu({ onSignIn }: { onSignIn?: (signIn: () => void) => v
             <Gift aria-hidden />
             Rewards
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setSettings(true)}>
+          <DropdownMenuItem onFocus={loadSettings} onPointerEnter={loadSettings} onSelect={() => setSettings(true)}>
             <Settings aria-hidden />
             Settings
           </DropdownMenuItem>

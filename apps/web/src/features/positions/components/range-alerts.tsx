@@ -19,10 +19,13 @@ export function RangeAlerts() {
   const { live } = usePreferences();
   // On the positions page the page reads the list and this only listens. Were it to ask as well, its answer could
   // arrive before the page is hydrated, and the page would then not match the HTML the server sent.
-  const { data } = usePositions(live, usePathname() !== routes.positions);
+  const { data } = usePositions(live, usePathname().replace(/\/$/, '') !== routes.positions);
   const states = useRef<Map<string, OpenPosition['state']> | null>(null);
   useEffect(() => {
-    if (!data) return;
+    if (!data) {
+      states.current = null;
+      return;
+    }
     const before = states.current;
     states.current = new Map(data.positions.map((position) => [position.id, position.state]));
     if (!before) return;

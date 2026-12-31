@@ -1,0 +1,15 @@
+{
+  "launch": [
+    {
+      "id": "k7FaK87WHGVXzkaoHb7CdVPgkKDQhZ29VLDeBVbDfYn",
+      "launchpad": "pump.fun",
+      "createdAt": "2025-01-03T00:00:00Z"
+    }
+  ],
+  "created": "2025-01-03T00:00:00.000Z",
+  "rows": [
+    { "source": "geckoterminal", "extra": { "description": "Shown", "links": [], "socials": [] } },
+    { "source": "trust-wallet", "extra": { "description": "Listed", "links": [], "socials": [] } },
+    { "source": "jupiter", "extra": { "launchpad": "pump.fun" } }
+  ]
+}

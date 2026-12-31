@@ -1,27 +1,37 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import { lazy, Suspense } from 'react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner.tsx';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PositionsSkeleton } from './positions-skeleton.tsx';
+
 import { ShellSkeleton } from './shell-skeleton.tsx';
 
 // Route-specific skeletons must not pull the chart, table and resizer dependencies into every screen.
-const DiscoverSkeleton = dynamic(() => import('./discover-skeleton.tsx').then((module) => module.DiscoverSkeleton));
-const PortfolioSkeleton = dynamic(() => import('./portfolio-skeleton.tsx').then((module) => module.PortfolioSkeleton));
-const PortfolioCalendarSkeleton = dynamic(() =>
-  import('./portfolio-skeleton.tsx').then((module) => module.PortfolioCalendarSkeleton),
+const PositionsSkeleton = lazy(() =>
+  import('./positions-skeleton.tsx').then((module) => ({ default: module.PositionsSkeleton })),
 );
-const PortfolioWalletsSkeleton = dynamic(() =>
-  import('./portfolio-skeleton.tsx').then((module) => module.PortfolioWalletsSkeleton),
+const DiscoverSkeleton = lazy(() =>
+  import('./discover-skeleton.tsx').then((module) => ({ default: module.DiscoverSkeleton })),
 );
-const RewardsSkeleton = dynamic(() => import('./rewards-skeleton.tsx').then((module) => module.RewardsSkeleton));
-const WorkstationSkeleton = dynamic(() =>
-  import('./workstation-skeleton.tsx').then((module) => module.WorkstationSkeleton),
+const PortfolioSkeleton = lazy(() =>
+  import('./portfolio-skeleton.tsx').then((module) => ({ default: module.PortfolioSkeleton })),
+);
+const PortfolioCalendarSkeleton = lazy(() =>
+  import('./portfolio-skeleton.tsx').then((module) => ({ default: module.PortfolioCalendarSkeleton })),
+);
+const PortfolioWalletsSkeleton = lazy(() =>
+  import('./portfolio-skeleton.tsx').then((module) => ({ default: module.PortfolioWalletsSkeleton })),
+);
+const RewardsSkeleton = lazy(() =>
+  import('./rewards-skeleton.tsx').then((module) => ({ default: module.RewardsSkeleton })),
+);
+const WorkstationSkeleton = lazy(() =>
+  import('./workstation-skeleton.tsx').then((module) => ({ default: module.WorkstationSkeleton })),
 );
 
 export type SkeletonVariant =
   | 'table'
+  | 'rows'
   | 'dashboard'
   | 'performance'
   | 'chart'
@@ -107,6 +117,17 @@ function FormSkeleton() {
   );
 }
 
+/** Rows with a mark, a line of text and a control, as the alert rules. */
+function RowsSkeleton() {
+  return (
+    <div className="flex flex-col gap-2">
+      {CARDS.map((id) => (
+        <Skeleton key={id} className="h-14 w-full rounded-control" />
+      ))}
+    </div>
+  );
+}
+
 /** Content-shaped placeholders share the exact layout slots of their loaded views. One accessible status per group. */
 export function ContentSkeleton({
   variant = 'table',
@@ -118,27 +139,31 @@ export function ContentSkeleton({
   return (
     <div aria-busy="true" className="relative flex min-h-0 w-full flex-1 flex-col">
       <LoadingSpinner label={label} className="absolute top-3 right-3 z-40" />
-      {variant === 'chart' ? (
-        <ChartSkeleton />
-      ) : variant === 'account' || variant === 'settings' ? (
-        <ShellSkeleton account={variant === 'account'} />
-      ) : variant === 'positions' ? (
-        <PositionsSkeleton />
-      ) : variant === 'form' ? (
-        <FormSkeleton />
-      ) : variant === 'workstation' ? (
-        <WorkstationSkeleton chart={<ChartSkeleton />} />
-      ) : variant === 'calendar' ? (
-        <PortfolioCalendarSkeleton />
-      ) : variant === 'rewards' || variant === 'leaderboard' || variant === 'benefits' ? (
-        <RewardsSkeleton view={variant === 'rewards' ? 'profile' : variant} />
-      ) : variant === 'wallets' ? (
-        <PortfolioWalletsSkeleton />
-      ) : variant === 'dashboard' || variant === 'performance' ? (
-        <PortfolioSkeleton performance={variant === 'performance'} />
-      ) : (
-        <DiscoverSkeleton />
-      )}
+      <Suspense fallback={null}>
+        {variant === 'chart' ? (
+          <ChartSkeleton />
+        ) : variant === 'account' || variant === 'settings' ? (
+          <ShellSkeleton account={variant === 'account'} />
+        ) : variant === 'positions' ? (
+          <PositionsSkeleton />
+        ) : variant === 'rows' ? (
+          <RowsSkeleton />
+        ) : variant === 'form' ? (
+          <FormSkeleton />
+        ) : variant === 'workstation' ? (
+          <WorkstationSkeleton chart={<ChartSkeleton />} />
+        ) : variant === 'calendar' ? (
+          <PortfolioCalendarSkeleton />
+        ) : variant === 'rewards' || variant === 'leaderboard' || variant === 'benefits' ? (
+          <RewardsSkeleton view={variant === 'rewards' ? 'profile' : variant} />
+        ) : variant === 'wallets' ? (
+          <PortfolioWalletsSkeleton />
+        ) : variant === 'dashboard' || variant === 'performance' ? (
+          <PortfolioSkeleton performance={variant === 'performance'} />
+        ) : (
+          <DiscoverSkeleton />
+        )}
+      </Suspense>
     </div>
   );
 }

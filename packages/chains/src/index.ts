@@ -24,6 +24,7 @@ export {
   getTransaction,
   type SignatureInfo,
   type SolanaTransaction,
+  transactionLogsTruncated,
 } from './svm/transactions.ts';
 export { type Channel, channels } from './transport/channels.ts';
 export type { EndpointConfig, EndpointStats, Fetch, Log } from './transport/endpoint.ts';

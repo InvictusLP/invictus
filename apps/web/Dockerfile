@@ -1,7 +1,7 @@
 # The web: the static export with the script that serves it as the edge must (one shell per dynamic route, each page
 # with its own headers). The NEXT_PUBLIC_ values are public and read at build time, so they are build arguments.
 # Built from the repository root: docker build -f apps/web/Dockerfile .
-ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+ARG NODE_IMAGE=node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 FROM ${NODE_IMAGE} AS base
 RUN corepack enable
 WORKDIR /repo
@@ -18,6 +18,7 @@ COPY --from=prune /repo/out/json/ /repo/out/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY --from=prune /repo/out/full/ ./
 ARG NEXT_PUBLIC_MOCK_MODE=false
+ARG NEXT_PUBLIC_POSITIONS_BOUND_SESSION=false
 ARG NEXT_PUBLIC_API_ORIGIN
 # Required: a build without mock data stops without the https origin of the site.
 ARG NEXT_PUBLIC_SITE_ORIGIN
@@ -31,7 +32,7 @@ ARG SECURITY_CONTACT
 ARG SECURITY_EXPIRES
 RUN pnpm --filter @invictus/web build
 
-# No dependencies: the server and the two modules it imports.
+# No dependencies: the server and the modules it imports.
 # The runtime needs only Node: npm, corepack and yarn (with their own dependencies, which the scan would report) go.
 FROM ${NODE_IMAGE} AS runtime
 # Links the GitHub Container Registry package to this repository and describes it there.
@@ -46,7 +47,7 @@ RUN apt-get update \
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /repo/apps/web/out out
-COPY --from=build /repo/apps/web/scripts/preview.mjs /repo/apps/web/scripts/shells.mjs scripts/
+COPY --from=build /repo/apps/web/scripts/preview.mjs /repo/apps/web/scripts/shells.mjs /repo/apps/web/scripts/encoding.mjs scripts/
 COPY --from=build /repo/apps/web/src/lib/origins.mjs src/lib/
 USER node
 EXPOSE 3000

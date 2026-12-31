@@ -3,7 +3,7 @@
 import { type ChainSlug, divideRatios, formatRatio, isDecimal, parseRatio } from '@invictus/core';
 import type { OperationRequest, PoolDetail } from '@invictus/schemas';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, type RefObject, useId, useRef, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { CHAINS, chainOf, protocolOf, versionLabel } from '@/components/identity/registry';
 import { Button } from '@/components/ui/button';
@@ -90,29 +90,38 @@ const sameFee = (a: FeeOption, b: FeeOption | null) => b !== null && a.percent =
  * price it starts at, or the first deposit that sets it, and the options of that version. A pool that already exists
  * is named and links nowhere new. It is sent as an operation of its own kind (`create-pool`).
  */
-export function CreatePool({
+export function CreatePoolDialog({
   detail,
-  trigger,
+  open,
+  setOpen,
+  opener,
 }: {
-  /** The pool the form opens from, whose token it starts with; none from Discover, where the token is chosen first. */
-  detail?: PoolDetail;
-  trigger: (open: () => void) => ReactNode;
+  detail: PoolDetail | undefined;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  /** The control that opened the form, which takes the focus back when the form or its review closes. */
+  opener: RefObject<HTMLElement | null>;
 }) {
-  const [open, setOpen] = useState(false);
   const [review, setReview] = useState<ActionSpec | null>(null);
+  // Set as the form gives way to its review, which has the focus from then on.
+  const reviewing = useRef(false);
   return (
     <>
-      {trigger(() => setOpen(true))}
       <Dialog open={open} onOpenChange={setOpen}>
         {open ? (
           <DialogContent
             title="Create pool"
             description={detail ? `A new pool of ${detail.pool.base.symbol}` : 'A new pool of any token'}
             className="max-w-lg"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (!reviewing.current) opener.current?.focus();
+            }}
           >
             <CreatePoolForm
               detail={detail}
               onReview={(spec) => {
+                reviewing.current = true;
                 setOpen(false);
                 setReview(spec);
               }}
@@ -121,7 +130,18 @@ export function CreatePool({
           </DialogContent>
         ) : null}
       </Dialog>
-      {review ? <ActionDialog spec={review} open onOpenChange={(next) => !next && setReview(null)} /> : null}
+      {review ? (
+        <ActionDialog
+          spec={review}
+          open
+          onOpenChange={(next) => {
+            if (next) return;
+            reviewing.current = false;
+            setReview(null);
+            requestAnimationFrame(() => opener.current?.focus());
+          }}
+        />
+      ) : null}
     </>
   );
 }

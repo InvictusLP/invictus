@@ -87,6 +87,14 @@ describe('submitting a wallet answer', () => {
     mocks.post.mockResolvedValueOnce(plan);
   });
 
+  it('pauses a pending operation in a hidden tab and checks it on return', () => {
+    useOperation(operation.id);
+    const options = mocks.query.mock.lastCall?.[0];
+    expect(options.refetchIntervalInBackground).toBe(false);
+    expect(options.refetchOnWindowFocus({ state: { data: accepted } })).toBe(true);
+    expect(options.refetchOnWindowFocus({ state: { data: { status: 'failed' } } })).toBe(false);
+  });
+
   it('keeps a broadcast hash after submission fails and retries it without signing again', async () => {
     const answer = { txHash: `0x${'a'.repeat(64)}` };
     mocks.sign.mockResolvedValue(answer);

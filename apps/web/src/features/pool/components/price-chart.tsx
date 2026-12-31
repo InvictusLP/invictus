@@ -6,10 +6,12 @@ import type { VelaWorkspace } from '@luxalgo/vela/workspace';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { queryKeys } from '@/api';
 import { cn } from '@/lib/cn';
 import { formatChartPrice } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
 import { candlesOf } from '../hooks/use-pool';
+import { type ChartHistory, historyOf } from '../model/coverage';
 import type { PriceRange } from '../model/deposit';
 import { poolKeyOf } from '../model/listed';
 import { ChartMarks, type OrderMark, type PositionMark } from './chart-marks';
@@ -68,6 +70,9 @@ const chartTheme = (fontFamily: string) => ({
   fontFamily,
 });
 
+/** What the chart has to show: still reading, what the candles it read say, or a read that failed. */
+export type ChartState = { kind: 'loading' } | ChartHistory | { kind: 'failed'; error: unknown };
+
 type PriceChartProps = {
   identity: PoolPathIdentity;
   /** The intervals this pool offers, in the order of the timeframe menu. */
@@ -77,7 +82,7 @@ type PriceChartProps = {
   onInterval: (interval: CandleInterval) => void;
   /** The forming candle of the live state, and the interval it is of. */
   live: { candle: Candle; interval: CandleInterval } | null;
-  onState: (state: 'loading' | 'ready' | 'empty' | 'failed', error?: unknown) => void;
+  onState: (state: ChartState) => void;
   /** The pair, as the chart's status line names it: `DRADR/WETH`. */
   pair: string;
   /** The pool price, for the number of places the chart writes prices to. */
@@ -184,8 +189,15 @@ export function PriceChart({
   const client = useQueryClient();
   // The chart's live bar: the timeframe it asked for and where its bars go.
   const stream = useRef<{ timeframe: string; push: (bar: OHLCV) => void } | null>(null);
+  // What the page was last told, so the first live bar changes only a state that says there is no bar.
+  const told = useRef<ChartState>({ kind: 'loading' });
+  const formed = useRef<PriceChartProps['live']>(null);
+  const session = useRef<'regular' | 'extended'>('regular');
   const report = useRef(onState);
-  report.current = onState;
+  report.current = (state) => {
+    told.current = state;
+    onState(state);
+  };
   const choose = useRef(onInterval);
   choose.current = onInterval;
   const first = useRef(interval);
@@ -209,7 +221,10 @@ export function PriceChart({
   useEffect(() => {
     let workspace: VelaWorkspace | null = null;
     let disposed = false;
-    report.current('loading');
+    // The candles asked for last: an answer for another timeframe or unit says nothing about the chart on screen.
+    let wanted = '';
+    formed.current = null;
+    report.current({ kind: 'loading' });
     void (async () => {
       try {
         const [{ VelaWorkspace: Workspace }, { registerNativeIndicator, registerWidgetAction }, { registerIcon }] =
@@ -267,11 +282,17 @@ export function PriceChart({
             const asked = INTERVAL_OF[timeframe] ?? first.current;
             const unit = ticker.endsWith('/USD') ? 'usd' : 'quote';
             choose.current(asked);
+            const key = `${asked}/${unit}`;
+            if (key !== wanted && told.current.kind !== 'ready') report.current({ kind: 'loading' });
+            wanted = key;
+            const tell = (state: ChartState) => {
+              if (!disposed && wanted === key) report.current(state);
+            };
             // The newest page first; a range that ends before it asks for the page before that.
             const newest = await client
               .fetchQuery(candlesOf(identity, asked, undefined, unit))
               .catch((cause: unknown) => {
-                report.current('failed', cause);
+                tell({ kind: 'failed', error: cause });
                 throw cause;
               });
             const oldest = newest.items[0]?.time;
@@ -279,9 +300,8 @@ export function PriceChart({
             const page = older
               ? await client.fetchQuery(candlesOf(identity, asked, Math.floor((range.to ?? 0) / 1000), unit))
               : newest;
-            const bars = barsOf(page.items);
-            if (!older) report.current(bars.length === 0 ? 'empty' : 'ready');
-            return bars;
+            if (!older) tell(historyOf(page));
+            return barsOf(page.items);
           },
           getSymbolInfo: async (ticker) => {
             const inUsd = ticker.endsWith('/USD');
@@ -343,12 +363,12 @@ export function PriceChart({
         const prefs = workspace.active.statusPrefs();
         workspace.active.applyStatusPrefs({
           ...prefs,
-          parts: { logo: false, name: true, market: true, ohlc: true, change: false },
+          parts: { logo: false, name: true, market: false, ohlc: true, change: false },
         });
         scale.current = workspace.chart.addNativeIndicator(RANGE_SCALE, { inputs: scaleInputs([]) });
         setChart(workspace.chart);
       } catch (cause) {
-        if (!disposed) report.current('failed', cause);
+        if (!disposed) report.current({ kind: 'failed', error: cause });
       }
     })();
     return () => {
@@ -377,8 +397,7 @@ export function PriceChart({
   }, [usd]);
 
   // While a handle is held the scale stays as it was, so the price under the pointer does not slide away with it.
-  // The user's open positions and orders are kept in view as well, so a range far from the price is not off screen.
-  const held = [...positions.flatMap((item) => [item.low, item.high]), ...orders.map((item) => item.price)];
+  const held = positions.flatMap((item) => [item.low, item.high]);
   const heldLow = held.length ? Math.min(...held) : 0;
   const heldHigh = held.length ? Math.max(...held) : 0;
   useEffect(() => {
@@ -426,11 +445,24 @@ export function PriceChart({
     };
   }, [chart]);
 
+  // A forming candle whose trades were all withdrawn: the chart keeps every bar it was given, so it reads them again.
+  // Its session stands for nothing here; a change of it alone reads the bars in place, keeping the view and drawings.
+  useEffect(() => {
+    if (!live) return;
+    const before = formed.current;
+    formed.current = live;
+    if (before?.interval !== live.interval || before.candle.time !== live.candle.time) return;
+    if (before.candle.kind !== 'traded' || live.candle.kind === 'traded') return;
+    client.removeQueries({ queryKey: queryKeys.candles(poolKey, live.interval) });
+    session.current = session.current === 'regular' ? 'extended' : 'regular';
+    void chart?.setMarket({ session: session.current });
+  }, [live, chart, client, poolKey]);
+
   // The forming candle reaches the chart while it is of the timeframe on screen; a bucket without trades adds nothing.
   useEffect(() => {
     const bar = live ? barOf(live.candle) : null;
     const by = rated.current;
-    if (bar && live && stream.current?.timeframe === TIMEFRAME[live.interval])
+    if (bar && live && stream.current?.timeframe === TIMEFRAME[live.interval]) {
       stream.current.push({
         ...bar,
         open: bar.open * by,
@@ -438,6 +470,11 @@ export function PriceChart({
         low: bar.low * by,
         close: bar.close * by,
       });
+      // One live bar says nothing of the history before it: a failed read keeps its retry, an unknown one its message.
+      const state = told.current;
+      if (state.kind === 'quiet') report.current({ kind: 'ready' });
+      else if (state.kind === 'unknown' && !state.bar) report.current({ ...state, bar: true });
+    }
   }, [live]);
 
   return (

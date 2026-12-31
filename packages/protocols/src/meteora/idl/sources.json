@@ -1,8 +1,26 @@
 {
-  "url": "https://github.com/MeteoraAg/dlmm-sdk/blob/main/ts-client/src/dlmm/idl/idl.json",
-  "program": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
-  "version": "0.12.0",
-  "sha256": "045c0f4af044be046b6a14b350077e4242e8ac026b64a855803dab30fcdd8b35",
-  "fetchedOn": "2026-11-07",
-  "math": "https://github.com/MeteoraAg/dlmm-sdk/blob/main/commons/src/math/u64x64_math.rs"
+  "dlmm.json": {
+    "source": "GitHub",
+    "url": "https://raw.githubusercontent.com/MeteoraAg/dlmm-sdk/main/ts-client/src/dlmm/idl/idl.json",
+    "program": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+    "version": "0.12.0",
+    "sha256": "045c0f4af044be046b6a14b350077e4242e8ac026b64a855803dab30fcdd8b35",
+    "canonicalSha256": "34c60a50421aa91fe5ac42a505985f65f2270c269e1f3de6e45f1be890c7a6e0",
+    "fetchedOn": "2026-11-07",
+    "onChainIdlAccount": "7UZRobkzaKVm1RbCH5WdFaYCGzCRjnu3prziHAsYiSyr",
+    "onChainAuthority": "DHLXnJdACTY83yKwnUkeoDjqi4QBbsYGa1v8tJL76ViX",
+    "onChainVerifiedOn": "2026-12-02",
+    "math": "https://github.com/MeteoraAg/dlmm-sdk/blob/main/commons/src/math/u64x64_math.rs"
+  },
+  "damm-v2.json": {
+    "source": "on-chain Anchor IDL",
+    "url": "https://api.mainnet-beta.solana.com",
+    "program": "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG",
+    "idlAccount": "F1hSvutXSc9iAvB9bQPmjNDwiN2tCXzazTEEvDgNCBMa",
+    "authority": "DHLXnJdACTY83yKwnUkeoDjqi4QBbsYGa1v8tJL76ViX",
+    "version": "0.2.0",
+    "sha256": "9e7e5190f00d55db617c76a3515197f053a37de4fbd5561e3104301812187400",
+    "canonicalSha256": "0a46fba854959a8f64c0b052a2656e163c1b61751b8e91cfa4b584bf17c0f6d3",
+    "fetchedOn": "2026-12-02"
+  }
 }

@@ -1,4 +1,4 @@
-import type { SolanaTransaction } from '@invictus/chains';
+import { type SolanaTransaction, transactionLogsTruncated } from '@invictus/chains';
 import { meteora, raydium } from '@invictus/protocols';
 
 /** The pool kinds whose swaps this reads; each is one program. */
@@ -102,7 +102,7 @@ const none = {
 
 /** Reads the events of one variant, each as a swap of `pool` or `undefined` when it is another pool's or event. */
 function read(pool: SolanaPool, tx: SolanaTransaction): readonly (Mapped | Refusal)[] {
-  if ((pool.variant === 'cpmm' || pool.variant === 'clmm') && tx.logs?.includes('Log truncated')) {
+  if ((pool.variant === 'cpmm' || pool.variant === 'clmm') && transactionLogsTruncated(tx.logs)) {
     return [{ ok: false, reason: 'transaction logs are truncated' }];
   }
   const address = program(pool.variant);

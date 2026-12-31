@@ -27,27 +27,22 @@ export function RouteError({ error, reset }: { error: Error & { digest?: string 
         <StateScreen
           alert={found.tone === 'neg'}
           code={found.display}
-          title={found.title}
+          title="This page could not be loaded"
           actions={
-            <>
-              {found.step === 'reload' ? (
-                <Button size="lg" onClick={() => window.location.reload()}>
-                  Reload
-                </Button>
-              ) : (
-                <Button size="lg" onClick={reset}>
-                  Try again
-                </Button>
-              )}
-              <Button asChild variant="quiet" size="lg">
+            found.step === 'none' ? (
+              <Button asChild size="lg">
                 <Link prefetch={false} href={routes.discover}>
                   Back to Discover
                 </Link>
               </Button>
-            </>
+            ) : (
+              <Button size="lg" onClick={found.step === 'reload' ? () => window.location.reload() : reset}>
+                {found.step === 'reload' ? 'Reload' : 'Try again'}
+              </Button>
+            )
           }
         >
-          {found.message}
+          {found.title}
         </StateScreen>
       </main>
     </EnsureAppFrame>

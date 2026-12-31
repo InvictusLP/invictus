@@ -35,5 +35,8 @@ ALTER ROLE migrator SET lock_timeout = '10s';
 -- The database the migrations run in: migrator creates its schemas there.
 DO $$ BEGIN EXECUTE format('GRANT CONNECT, CREATE ON DATABASE %I TO migrator', current_database()); END $$;
 
+-- No role makes temporary tables: the Rust api refuses a reader that could write anything.
+DO $$ BEGIN EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()); END $$;
+
 -- The statement statistics of infra/runbooks/measure.md. The library is preloaded by infra/compose/compose-base.yaml.
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;

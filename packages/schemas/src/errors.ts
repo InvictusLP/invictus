@@ -1,6 +1,6 @@
 // Every failed request answers with RFC 9457 problem details (`application/problem+json`), keeping the web's `code`
 // and `retryAfterSeconds` as extension members.
-import { z } from 'zod';
+import * as z from './builders.ts';
 import { chainSlug, publicId, walletRef } from './common.ts';
 
 // RFC 3986 Appendix A: validate the generic syntax without URL parsing's normalization or scheme restrictions.

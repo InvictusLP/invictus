@@ -14,23 +14,24 @@ import { BottomSheet } from '@/components/ui/bottom-sheet.tsx';
 import { Button } from '@/components/ui/button';
 import { TabsContent } from '@/components/ui/tabs';
 import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
-import { sendsAtOnce } from '@/features/positions/model/actions.ts';
+import { sendsAtOnce, stillListed } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed.ts';
 import type { PoolLive } from '../model/live.ts';
-import { AddLiquidityDialog } from './add-liquidity.tsx';
-import { LimitPanel } from './limit-panel.tsx';
 import { MobilePosition, MobilePositionDetail } from './mobile-position.tsx';
 import { MOBILE_TABS, MobileWorkstationPanels } from './mobile-workstation-panels.tsx';
 import { marketOf, PoolHistory } from './pool-history.tsx';
 import { PoolHeader, PoolSection } from './pool-panel.tsx';
-import { type SwapDraft, SwapPanel } from './swap-panel.tsx';
-import { type RangeDraft, type TradeDraft, TradePanel } from './trade-panel.tsx';
+import type { SwapDraft } from './swap-panel';
+import { AddLiquidityDialog, LimitPanel, loadDeposit, loadLimit, loadSwap, SwapPanel, TradePanel } from './trade-forms';
+import type { RangeDraft, TradeDraft } from './trade-panel';
 
 type OpenPosition = PositionList['positions'][number];
 type PoolPathIdentity = z.infer<typeof poolPathSchema>;
@@ -64,7 +65,7 @@ export function MobileWorkstation({
 }: Props) {
   const auth = useAuth();
   const preferences = usePreferences();
-  const query = usePositions(preferences.live);
+  const query = usePositions(false, false);
   const [tab, setTab] = useLastTab('pool-mobile', MOBILE_TABS, 'positions');
   const [sheet, setSheet] = useState<Sheet>('create');
   const [sheetOpen, setSheetOpen] = useState(Boolean(zapAmount));
@@ -72,6 +73,11 @@ export function MobileWorkstation({
   const [selected, setSelected] = useState<string | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  const listed = query.data?.positions ?? [];
+  if (review && !stillListed(review, listed)) setReview(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, listed)) setAdding(null);
+  if (sheet === 'manage' && !query.data && sheetOpen) setSheetOpen(false);
+  useReturnFocus(review !== null || adding !== null);
   const refreshHoldings = useRefreshHoldings();
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
   const [swapDraft, setSwapDraft] = useState<SwapDraft>();
@@ -122,7 +128,7 @@ export function MobileWorkstation({
                 <span role="status" className="sr-only">
                   Loading your positions
                 </span>
-                <PoolPositionsSkeleton mobile />
+                <PoolPositionsSkeleton mobile fullRange={detail.pool.spacing === null} />
               </div>
             ) : query.isError ? (
               <ErrorState
@@ -132,6 +138,7 @@ export function MobileWorkstation({
               />
             ) : mine.length ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <PendingPositions count={query.data.pending} className="md:col-span-2" />
                 {mine.map((item) => (
                   <MobilePosition
                     key={item.id}
@@ -145,7 +152,7 @@ export function MobileWorkstation({
                 ))}
               </div>
             ) : (
-              <EmptyState>No open position in this pool. Create one to start managing it here.</EmptyState>
+              <EmptyState>{query.data.pending > 0 ? pendingText(query.data.pending) : 'No open positions'}</EmptyState>
             )}
           </div>
         </TabsContent>
@@ -167,12 +174,26 @@ export function MobileWorkstation({
       >
         {/* Swap and Limit are one pill of two halves, the quieter way to trade beside the one red action. */}
         <div className="flex h-12 shrink-0 items-center rounded-full bg-raised inset-ring inset-ring-line">
-          <button type="button" aria-label="Swap" className={SEGMENT} onClick={() => open('swap')}>
+          <button
+            type="button"
+            aria-label="Swap"
+            className={SEGMENT}
+            onClick={() => open('swap')}
+            onFocus={loadSwap}
+            onPointerEnter={loadSwap}
+          >
             <ArrowDownUp aria-hidden />
             <span data-mobile-action-label>Swap</span>
           </button>
           <span aria-hidden className="h-5 w-px shrink-0 bg-line" />
-          <button type="button" aria-label="Limit order" className={SEGMENT} onClick={() => open('limit')}>
+          <button
+            type="button"
+            aria-label="Limit order"
+            className={SEGMENT}
+            onClick={() => open('limit')}
+            onFocus={loadLimit}
+            onPointerEnter={loadLimit}
+          >
             <Clock aria-hidden />
             <span data-mobile-action-label>Limit</span>
           </button>
@@ -184,6 +205,8 @@ export function MobileWorkstation({
           size="touchFull"
           className="flex-1"
           onClick={() => open('create')}
+          onFocus={loadDeposit}
+          onPointerEnter={loadDeposit}
         >
           <Plus aria-hidden />
           Create
@@ -241,8 +264,8 @@ export function MobileWorkstation({
                 else setReview(spec);
               }}
             />
-          ) : sheet === 'manage' ? (
-            <EmptyState>This position is no longer open.</EmptyState>
+          ) : sheet === 'manage' && query.data ? (
+            <EmptyState>{query.data.pending > 0 ? pendingText(query.data.pending) : 'Position closed'}</EmptyState>
           ) : null}
         </div>
         {review ? (

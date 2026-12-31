@@ -33,7 +33,7 @@ const EDGE = 10;
  * the chart, so they cannot be selected, moved or deleted with the user's own drawings. A position is a band over its
  * range in a colour of its own, or in red while it is out of range, named at its top left; an order is a dashed line
  * in sky blue (buy) or amber (sell) at the price it fills at, with a label
- * over the price axis, as the current price has, that says the side and the amount. Like the range band, they follow
+ * beside the price axis, clear of the current price, that says the side and the amount. Like the range band, they follow
  * the price axis the chart last drew and take no pointer.
  */
 export function ChartMarks({
@@ -76,7 +76,7 @@ export function ChartMarks({
             style={{ '--top': `${top}px`, '--height': `${Math.max(1, bottom - top)}px` } as CSSProperties}
           >
             {/* On a phone the chart is narrow: the label is the position's number alone. */}
-            <span className={cn('absolute top-1 left-2 font-medium text-caps', tone.text)}>
+            <span className={cn('absolute top-1 left-2 font-medium text-caps max-md:left-10', tone.text)}>
               <span className="md:hidden">P{index + 1}</span>
               <span className="max-md:hidden">
                 Position {index + 1}
@@ -87,16 +87,18 @@ export function ChartMarks({
         );
       })}
       {orders.map((order) => {
-        const y = clamp(map.y(order.price));
+        const y = map.y(order.price);
+        if (y < 0 || y > scale.height) return null;
         const buy = order.side === 'buy';
         return (
           <div key={order.id} className="absolute inset-x-0 top-(--top)" style={{ '--top': `${y}px` } as CSSProperties}>
             <div className={cn('border-t border-dashed', buy ? 'border-order-buy/80' : 'border-order-sell/80')} />
             <span
               className={cn(
-                'num -translate-y-1/2 absolute top-0 right-1 flex h-5 items-center whitespace-nowrap rounded-full px-2 font-semibold text-caps',
+                'num -translate-y-1/2 absolute top-(--offset) right-19 flex h-5 items-center whitespace-nowrap rounded-full px-2 font-semibold text-caps',
                 buy ? 'bg-order-buy text-ink' : 'bg-order-sell text-ink',
               )}
+              style={{ '--offset': `${clamp(y) - y}px` } as CSSProperties}
             >
               {buy ? 'Buy' : 'Sell'}
               {/* The amount only where the chart has room for it: not on a phone. */}

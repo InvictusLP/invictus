@@ -87,6 +87,165 @@ test('changes.sh keeps doc-only, node-only, and rust-only gates separate', () =>
   assert.equal(abiDocOnly.rust, 'false');
 });
 
+test('changes.sh runs only the test suites a change can reach', () => {
+  const suites = (files) => JSON.parse(changesFor(files).suites);
+  assert.deepEqual(suites(['docs/note.md']), []);
+  assert.deepEqual(suites(['Cargo.lock', 'apps/api/rust/src/main.rs']), []);
+  assert.deepEqual(suites(['apps/web/src/app/page.tsx']), ['rest']);
+  assert.deepEqual(suites(['apps/worker/src/main.ts']), ['worker', 'rest']);
+  assert.deepEqual(suites(['apps/worker/src/jobs/alert-range.ts']), ['worker', 'rest']);
+  for (const shared of [
+    'packages/db/src/index.ts',
+    'pnpm-lock.yaml',
+    '.github/workflows/ci.yml',
+    'infra/compose/compose-base.yaml',
+  ])
+    assert.deepEqual(suites([shared]), ['api', 'worker', 'indexer', 'rest']);
+});
+
+test('changes.sh selects Rust checks for each input in isolation', () => {
+  const cases = {
+    rust: [
+      'Cargo.toml',
+      'Cargo.lock',
+      'rust-toolchain.toml',
+      '.cargo/config.toml',
+      'deny.toml',
+      'packages/providers/rust/Cargo.toml',
+      'packages/providers/src/lib.rs',
+      'packages/providers/rust/src/http.rs',
+      'crates/new/src/q.sql',
+      'sql/x.sql',
+      'queries/seed.SQL',
+      'apps/api/src/public_v1/announcements.sql',
+      'apps/worker/src/intake/cache/take.lua',
+      'apps/worker/rust/src/intake/market/cards.sql',
+      'apps/worker/rust/src/intake/cache/take.lua',
+      'apps/indexer/rust/src/process/registry.json',
+      'apps/indexer/rust/src/process/bounds.txt',
+      'apps/indexer/rust/tests/fixtures/résumé.json',
+      'packages/db/rust/tests/fixtures/seed.sql',
+      'packages/protocols/rust/decoder.sha256',
+      'packages/protocols/rust/regenerate.sh',
+      'packages/protocols/rust/src/generated/clmm.rs',
+      'packages/protocols/src/uniswap/abi/v3-pool.json',
+      'packages/protocols/src/meteora/idl/dlmm.json',
+      'packages/protocols/tests/fixtures/raydium-clmm-pool.json',
+      'packages/protocols/tests/fixtures/uniswap-v2-swaps.json',
+      'packages/providers/tests/fixtures/jupiter-tokens-v2-search-solana.json',
+      'packages/transactions/rust/tests/fixtures/vectors.jsonl',
+      'packages/transactions/src/simulate/eth-simulate.test.ts',
+      'packages/data/src/live/scripts/set-if-newer.ts',
+      'packages/data/src/live/scripts/swaps-rollback.ts',
+      'packages/db/src/migrations/0001_foundation.ts',
+      'packages/db/src/migrations/index.ts',
+      'packages/db/src/schema.ts',
+      'packages/db/tests/index.ts',
+      'packages/db/tests/fixtures/robinhood-swaps.json',
+      'packages/schemas/src/registry.ts',
+      'packages/schemas/scripts/generate-openapi.ts',
+      'packages/schemas/openapi.json',
+      'apps/api/tests/parity/market.test.ts',
+      'apps/api/tests/integration/global-setup.ts',
+      'apps/api/vitest.parity.config.ts',
+      'apps/indexer/tests/fixtures/solana-transactions.json',
+      'apps/indexer/tests/sim/run.ts',
+      'apps/indexer/tests/integration/database.ts',
+      'apps/indexer/rust/tests/pools.mjs',
+      'apps/indexer/rust/tests/postgres.mjs',
+      'apps/telegram/rust/tests/fakes/linked.mjs',
+      'apps/telegram/src/delivery/telegram.ts',
+      'apps/worker/rust/tests/parity.mjs',
+      'apps/worker/tests/integration/rust-parity.test.ts',
+      'apps/worker/vitest.config.ts',
+      'apps/api/package.json',
+      'packages/db/package.json',
+      'package.json',
+      'pnpm-lock.yaml',
+      'pnpm-workspace.yaml',
+      '.nvmrc',
+      'turbo.json',
+      '.github/workflows/ci.yml',
+      '.github/actions/setup/action.yml',
+      'tooling/scripts/changes.sh',
+      'tooling/scripts/check-rust.test.mjs',
+    ],
+    'rust+smoke': [
+      'packages/db/bootstrap/roles.sql',
+      'packages/db/bootstrap/logins.mjs',
+      'apps/api/rust/Dockerfile',
+      'apps/telegram/rust/Dockerfile.dockerignore',
+      '.dockerignore',
+      'infra/compose/indexer.Dockerfile',
+      'infra/compose/bootstrap.Dockerfile',
+      'infra/compose/compose-base.yaml',
+      'infra/compose/rust.yaml',
+      'infra/compose/smoke.mjs',
+      'tooling/scripts/secrets-env.sh',
+    ],
+    smoke: ['apps/web/Dockerfile'],
+    parity: [
+      'apps/api/src/server.ts',
+      'apps/indexer/config.ts',
+      'apps/indexer/src/engine/registry.ts',
+      'packages/protocols/src/uniswap/v3.ts',
+      'packages/core/src/chain/slug.ts',
+    ],
+    neither: [
+      'apps/web/src/app/(legal)/layout.tsx',
+      'apps/web/package.json',
+      'apps/indexer/rust/README.md',
+      'apps/api/tests/integration/headers.test.ts',
+      'packages/db/tests/integration/migrations.test.ts',
+      'packages/schemas/src/openapi.test.ts',
+      'packages/protocols/src/uniswap/v3.test.ts',
+      'packages/ui/src/button.tsx',
+      'sql/notes.sql.md',
+      'infra/runbooks/deploy.md',
+    ],
+  };
+  const failures = [];
+  for (const [expected, paths] of Object.entries(cases)) {
+    for (const path of paths) {
+      const { rust, parity, smoke } = changesFor([path]);
+      const jobs = [];
+      if (rust === 'true') jobs.push('rust');
+      else if (parity === 'true') jobs.push('parity');
+      if (smoke === 'true') jobs.push('smoke');
+      const actual = jobs.join('+') || 'neither';
+      if (actual !== expected) failures.push({ path, expected, actual });
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('ci requires a successful Rust job when the plan selects workspace or parity checks', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const gate = workflow.match(/jq -e '[^']+' <<< "\$RESULTS"/)?.[0];
+  assert.ok(gate);
+  for (const [rust, parity, skip, result, expected] of [
+    ['true', 'false', 'false', 'skipped', 1],
+    ['false', 'true', 'false', 'skipped', 1],
+    ['true', 'false', 'false', 'success', 0],
+    ['false', 'true', 'false', 'success', 0],
+    ['true', 'true', 'false', 'success', 0],
+    ['true', 'false', 'false', 'failure', 1],
+    ['false', 'true', 'false', 'cancelled', 1],
+    ['false', 'false', 'false', 'skipped', 0],
+    ['true', 'true', 'true', 'skipped', 0],
+    [undefined, 'false', 'false', 'skipped', 1],
+  ]) {
+    const needs = {
+      plan: { result: 'success', outputs: { rust, parity, skip } },
+      check: { result: skip === 'true' ? 'skipped' : 'success' },
+      rust: { result },
+    };
+    const results = JSON.stringify(needs);
+    const verdict = spawnSync('bash', ['-c', gate], { env: { PATH: process.env.PATH, RESULTS: results } });
+    assert.equal(verdict.status, expected, results);
+  }
+});
+
 test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolchain invalidation work', () => {
   const dir = mkdtempSync(join(tmpdir(), 'invictus-turbo-rust-'));
   try {

@@ -113,13 +113,10 @@ function PresetsEditor() {
           </Button>
         </PopoverHeader>
         <div className="flex flex-col gap-2 overflow-y-auto p-4">
-          <p className="text-fg-dim text-meta">
-            Each edge in percent from the price. The lower edge is 0 or below, the upper edge 0 or above.
-          </p>
-          <div aria-hidden className="flex gap-2 text-caps text-fg-dim uppercase">
-            <span className="w-12 shrink-0">Chip</span>
-            <span className="flex-1">Min %</span>
-            <span className="flex-1">Max %</span>
+          <div aria-hidden className="flex gap-2 text-fg-dim text-meta">
+            <span className="w-12 shrink-0" />
+            <span className="flex-1">Min, 0% or less</span>
+            <span className="flex-1">Max, 0% or more</span>
           </div>
           {rows.map((preset, index) => {
             const valid = isZapRange(preset.low, preset.high);

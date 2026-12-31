@@ -1,0 +1,51 @@
+[package]
+name = "invictus-worker"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = false
+autobins = false
+autoexamples = false
+autobenches = false
+
+[lints]
+workspace = true
+
+[features]
+default = []
+dispatch-executable = ["dep:invictus-data", "dep:invictus-protocols", "solana-jupiter-enrich", "dep:alloy-primitives", "dep:url", "dep:invictus-providers", "postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
+solana-jupiter-enrich = ["postgres-intake", "dep:bs58", "dep:time"]
+postgres-intake = ["retained-outbox", "dep:sqlx", "dep:time", "dep:bs58"]
+retained-outbox = ["dep:serde", "dep:serde_json", "dep:sha2"]
+
+[[bin]]
+name = "invictus-dispatch-once"
+path = "src/bin/dispatch_once.rs"
+required-features = ["dispatch-executable"]
+
+[[bin]]
+name = "invictus-worker"
+path = "src/main.rs"
+required-features = ["dispatch-executable"]
+
+[dependencies]
+invictus-data = { version = "=0.1.0", path = "../../../packages/data/rust", optional = true }
+invictus-protocols = { version = "=0.1.0", path = "../../../packages/protocols/rust", optional = true }
+alloy-primitives = { version = "=1.5.7", optional = true }
+url = { version = "=2.5.9", optional = true }
+invictus-providers = { version = "=0.1.0", path = "../../../packages/providers/rust", optional = true }
+bs58 = { version = "=0.5.1", optional = true }
+time = { version = "=0.3.55", features = ["parsing"], optional = true }
+tokio = { version = "=1.54.1", features = ["rt", "macros", "time", "sync", "signal", "io-util", "net"], optional = true }
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres"], optional = true }
+serde = { version = "=1.0.228", features = ["derive"], optional = true }
+serde_json = { version = "=1.0.157", features = ["raw_value"], optional = true }
+sha2 = { version = "=0.11.3", optional = true }
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", features = ["rt", "macros"] }
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = "=0.11.3"

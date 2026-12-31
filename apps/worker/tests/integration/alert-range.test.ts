@@ -15,7 +15,9 @@ describe('range alerts', () => {
   let n = 0;
   const run = (now: Date) => evaluateRangeAlerts(stack.as('worker'), now, 1, 300);
   const setRange = (inRange: boolean) =>
-    sql`UPDATE portfolio.valuations SET in_range = ${inRange} WHERE holding_id = ${H}`.execute(stack.owner);
+    sql`UPDATE portfolio.valuations SET in_range = ${inRange}, pool_tick = ${inRange ? 0 : 60} WHERE holding_id = ${H}`.execute(
+      stack.owner,
+    );
   const rule = async (
     kind: string,
     delivery: object = { channels: ['inbox'], cooldownSeconds: 0, quietHours: null, digest: 'off' },
@@ -39,13 +41,16 @@ describe('range alerts', () => {
       INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
         VALUES (1, 'v3', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable');
       INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source) VALUES (1, 'evm', 1, 'base', 'test');
-      INSERT INTO asset.tokens (chain_no, vm, standard, address, decimals) VALUES
-        (1, 'evm', 'erc20', decode(repeat('11', 20), 'hex'), 18), (1, 'evm', 'erc20', decode(repeat('22', 20), 'hex'), 18);
+      INSERT INTO asset.tokens (chain_no, vm, standard, address, decimals, symbol, name) VALUES
+        (1, 'evm', 'erc20', decode(repeat('11', 20), 'hex'), 18, 'AAA', 'Token A'),
+        (1, 'evm', 'erc20', decode(repeat('22', 20), 'hex'), 18, 'BBB', 'Token B');
       INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
         VALUES (1, 1, 2, 2, 'address_order', 'high', 1);
       INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
           token1_id, fee_kind, fee_ppb, tick_spacing)
         VALUES (1, 1, 'tick', 'contract', 1, decode(lpad('1', 40, '0'), 'hex'), 1, 1, 2, 'fixed', 500000, 60);
+      INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id, fee_ppb,
+          spacing, has_hook, liquidity, as_of) VALUES (1, 1, 1, 1, 1, 2, 500000, 60, false, 'active', now());
       INSERT INTO market.positions (position_id, chain_no, variant_id, position_model, pool_id, position_ref, owner,
           status, range_lower, range_upper, liquidity, block_number) OVERRIDING SYSTEM VALUE
         VALUES (1, 1, 1, 'nft', 1, '\\x01', decode(repeat('04', 20), 'hex'), 'open', -60, 60, 1, 1);
@@ -97,10 +102,33 @@ describe('range alerts', () => {
     });
     expect(await run(at(0))).toMatchObject({ rules: 2, crossings: 0, notified: 0 });
     expect(await count('alert.range_state')).toBe(2);
+    await sql`UPDATE portfolio.valuations SET in_range = false WHERE holding_id = ${H}`.execute(stack.owner);
+    expect(await run(at(10))).toMatchObject({ crossings: 0, notified: 0 });
     await setRange(false);
+    await sql`UPDATE market.positions SET owner = decode(repeat('05', 20), 'hex')`.execute(stack.owner);
+    expect(await run(at(20))).toMatchObject({ crossings: 0, notified: 0 });
+    await sql`UPDATE market.positions SET owner = (SELECT address FROM wallet.wallets WHERE id = ${P})`.execute(
+      stack.owner,
+    );
     expect(await run(at(60))).toMatchObject({ crossings: 1, notified: 1 });
     expect(await run(at(120))).toMatchObject({ crossings: 0, notified: 0 });
     await setRange(true);
+    // A position that cannot be confirmed is not judged; it is once its rows are stored and agree.
+    for (const [missing, stored] of [
+      ['UPDATE market.positions SET liquidity = NULL', 'UPDATE market.positions SET liquidity = 1'],
+      ['UPDATE market.pool_cards SET variant_id = 9', 'UPDATE market.pool_cards SET variant_id = 1'],
+      ['UPDATE wallet.wallets SET removed_at = now()', 'UPDATE wallet.wallets SET removed_at = NULL'],
+      ["UPDATE asset.tokens SET name = ''", "UPDATE asset.tokens SET name = 'Token'"],
+      [
+        'DELETE FROM portfolio.valuations',
+        `INSERT INTO portfolio.valuations (holding_id, principal_id, amount0, amount1, pool_tick, in_range, value_state,
+           block_number, as_of) VALUES ('${H}', '${P}', 1, 1, 0, true, 'unavailable', 1, now())`,
+      ],
+    ] as const) {
+      await sql.raw(missing).execute(stack.owner);
+      expect(await run(at(130)), missing).toMatchObject({ crossings: 0, notified: 0 });
+      await sql.raw(stored).execute(stack.owner);
+    }
     expect(await run(at(180))).toMatchObject({ crossings: 1, notified: 1 });
     const { rows } = await sql<{ rule_id: string; kind: string; title: string }>`
       SELECT rule_id::text, kind, title FROM alert.notifications ORDER BY created_at`.execute(stack.owner);

@@ -1,7 +1,8 @@
 // What the Telegram app pulls and acknowledges (`/v1/telegram/deliveries`). The routes are for the app's service
 // credential on the internal listener only.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { cursor, nextCursor, publicId, unixSeconds } from '../common.ts';
+import { inboxPageSchema } from './alerts.ts';
 
 export const deliveryQuerySchema = /* @__PURE__ */ z.strictObject({
   cursor: cursor.optional(),
@@ -23,6 +24,10 @@ export const deliverySchema = /* @__PURE__ */ z.strictObject({
     .regex(/^\/(?!\/)/)
     .nullable()
     .meta({ description: 'A path of the web origin to continue on, or null.' }),
+  notificationId: publicId.optional(),
+  alertKind: inboxPageSchema.shape.items.element.shape.kind.optional(),
+  digest: z.boolean().optional(),
+  ruleId: publicId.nullable().optional(),
   createdAt: unixSeconds.meta({ description: 'When the delivery was stored, in unix seconds.' }),
 });
 

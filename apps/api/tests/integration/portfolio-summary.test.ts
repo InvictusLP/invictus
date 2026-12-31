@@ -92,6 +92,10 @@ const seed = async (
       [session.principal, address],
     )
   ).rows[0]?.id;
+  await owner.query(
+    'UPDATE market.positions SET owner = (SELECT address FROM wallet.wallets WHERE id = $1) WHERE position_id = $2',
+    [wallet, position],
+  );
   const holding = (
     await owner.query<{ id: string }>(
       `INSERT INTO portfolio.holdings (principal_id, wallet_id, position_id, status, opened_at, capital_usd)

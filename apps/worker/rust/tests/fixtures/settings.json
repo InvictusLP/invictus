@@ -1,0 +1,141 @@
+{
+  "worker.lease": {
+    "ttl_ms": 15000,
+    "renew_ms": 5000,
+    "drain_ms": 10000
+  },
+  "worker.outbox": {
+    "batch": 500,
+    "poll_ms": 500,
+    "rebuild_window_s": 86400
+  },
+  "worker.anti_entropy": {
+    "warm_ms": 300000,
+    "cooling_ms": 3600000,
+    "batch": 500
+  },
+  "worker.refresh": {
+    "tick_ms": 1000,
+    "batch": 500,
+    "lookahead_ms": 1000,
+    "retry": {
+      "base_ms": 1000,
+      "cap_ms": 60000
+    },
+    "max_attempts": 5,
+    "done_batch": 100,
+    "multicall": {
+      "gasPerMember": 500000,
+      "maxReturnBytes": 4096,
+      "maxMembers": 200
+    }
+  },
+  "worker.provider_refresh": {
+    "tick_ms": 60000,
+    "batch": 20,
+    "concurrency": 4,
+    "max_age_s": 604800,
+    "retry": {
+      "base_ms": 60000,
+      "cap_ms": 3600000
+    },
+    "max_attempts": 5
+  },
+  "worker.provider_budget": {
+    "goplus": {
+      "month_cap": 900000,
+      "reserve": 0,
+      "stop_share": 0.9
+    },
+    "honeypot": {
+      "month_cap": 900000,
+      "reserve": 0,
+      "stop_share": 0.9
+    },
+    "geckoterminal": {
+      "month_cap": 900000,
+      "reserve": 0,
+      "stop_share": 0.9
+    },
+    "codex": {
+      "month_cap": 0,
+      "reserve": 0,
+      "stop_share": 0.9
+    }
+  },
+  "worker.sanctions": {
+    "tick_s": 86400
+  },
+  "worker.fx": {
+    "tick_ms": 3600000,
+    "currencies": ["EUR", "IDR"]
+  },
+  "worker.pool_fee": {
+    "tick_ms": 10000,
+    "batch": 100,
+    "max_age_s": 3600
+  },
+  "worker.pool_history": {
+    "replay_days": 7,
+    "provider_days": 30,
+    "provider_chunk_days": 80,
+    "blocks_per_read": 2000,
+    "header_concurrency": 8
+  },
+  "worker.wallet_backfill": {
+    "blocks_per_read": 2000,
+    "tokens_per_query": 32,
+    "header_concurrency": 8
+  },
+  "worker.token_metadata": {
+    "tick_ms": 5000,
+    "batch": 60,
+    "max_attempts": 3
+  },
+  "worker.warm_up": {
+    "tick_ms": 10000,
+    "batch": 500,
+    "concurrency": 8,
+    "max_pools": 50000
+  },
+  "worker.attention_trim": {
+    "tick_ms": 60000,
+    "batch": 500
+  },
+  "worker.discover": {
+    "tick_ms": 15000,
+    "k": 100,
+    "batch": 500
+  },
+  "worker.candle_repair": {
+    "swap_days": 30,
+    "lower_days": 7,
+    "indexer_lag_blocks": 200,
+    "settle_s": 3600,
+    "recheck_s": 300,
+    "max_wait_s": 86400
+  },
+  "worker.position_valuation": {
+    "tick_s": 60,
+    "batch": 500
+  },
+  "worker.alert_range": {
+    "tick_s": 60,
+    "batch": 500,
+    "stale_s": 300
+  },
+  "worker.alert_account": {
+    "tick_s": 60,
+    "batch": 500,
+    "lookback_s": 600
+  },
+  "worker.alert_digest": {
+    "tick_s": 3600,
+    "batch": 500,
+    "max_lines": 20
+  },
+  "worker.idempotency_purge": {
+    "tick_s": 86400,
+    "batch": 10000
+  }
+}

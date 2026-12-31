@@ -14,7 +14,62 @@ every later import. `src/routes.ts` holds the route table: operations with a han
 pnpm --filter @invictus/api check-types
 pnpm --filter @invictus/api start
 pnpm --filter @invictus/api test
+pnpm --filter @invictus/api test:parity    # builds the Rust router and compares both APIs; Docker and Cargo must run
 ```
+
+## The Rust router
+
+`rust/src/public_v1` serves the operations that are ported; `unserved.rs` lists the rest, each answered 501. The
+TypeScript API is its specification: `tests/parity` runs both on one seeded database and compares status, headers and
+body. Porting an operation moves its id from `unserved.rs` to `tests/parity/coverage.ts` with cases for each branch.
+The two deliberate differences of the shared layer are named in `tests/parity/servers.ts`. Two more fail closed
+where TypeScript breaks: `quoteSwap` refuses a slippage outside 0 to 100 percent (its minimum would pass the output or
+fall below zero), and `estimatePoolRange` answers `unavailable` for a range too narrow at its price to hold any worth.
+
+Every read runs with `row_security = off`, so a policy that would hide rows is an error, never a shorter answer; only a
+statement built with `Statement::policed` may read a table with policies. Not there yet: `getPool` and `searchPools` do
+not ask for a stale pool's figures again (that needs a Redis client).
+
+An operation of a signed-in account goes through `account::answer`: the caller first, then the input, then a read by
+`Store::read_as`, which turns row security on and sets `app.principal_id` for its transaction. Whose session a cookie
+is comes from `users.sessions` on every request (`session.rs`), one statement by its unique index; at most once a minute
+that also moves the idle limit and asks whether the account may still hold a session. TypeScript asks a copy in Redis,
+which a session ended by Rust would not reach, so the two never serve accounts side by side. Without `Accounts` every
+such operation answers 501.
+
+`runtime.rs` is the deployed binary, behind the edge proxy: on the loopback unless `INVICTUS_PUBLIC_HOST` says
+otherwise, with `/livez` and `/readyz` on a private listener (`HEALTH_HOST`, `HEALTH_PORT`), which `invictus-api check`
+asks in the image. A stop ends once every answer begun is sent, within `api.runtime.drainTimeoutMs`. What is public is
+read as `readonly`, over connections whose CA is pinned (`INVICTUS_PUBLIC_DB_*`). `INVICTUS_PUBLIC_WRITER_USER` and
+`INVICTUS_PUBLIC_WRITER_PASSWORD_FILE` name the login that reads and writes accounts, `api` or a member of it alone;
+with it `API_TRUST_PROXY` must name the proxy, or the audit log would hold the proxy's address. Its certificate is
+checked by name and CA, but `sqlx` also trusts the public roots, which an image needs for calls to the vendor.
+`PRIVY_APP_ID` with `PRIVY_JWKS_URL`, `PRIVY_APP_SECRET_FILE` and `TURNSTILE_SECRET_FILE` are each optional, and what
+needs an absent one answers 503. `runtime.test.ts` starts the binary as a deployment does.
+
+A write goes through `write::answer`: the caller is checked before the input, the input before the `Idempotency-Key`.
+Its body is held to a `Shape` (`body.rs`), which gives the codes and messages of the contract's zod schemas. The key's
+claim, the change, its audit record and the kept answer are **one transaction**, so a crash leaves all of them or none
+and a copy that arrives meanwhile waits and is given the first answer; TypeScript uses three and answers that copy 409.
+An audited write needs the client's address (`Client`, a request extension the listener sets) and is refused without
+it. `tests/parity/writes.test.ts` sends each write to both APIs on two copies of one database and compares the answers
+and every row of the account's tables; a ported write's id goes to `PORTED_WRITES` with its steps.
+
+A write that must hear from the wallet vendor (`createWallet`, `syncIdentities`) goes through `write::answer_after`: no
+transaction is open while the vendor is asked, and a kept answer is given without asking. The vendor is behind the
+traits of `vendor.rs`, each optional; without one its operations answer 503. `privy.rs` is Privy, for tokens and
+logins, and `turnstile.rs` the challenge of the sign-in form. A step-up can be started and its proof spent; answering
+one (`finishStepUp`) waits for a library that recovers an EVM signer without an open advisory.
+
+A sign-in (`sign_in.rs`) asks for the challenge and then the token with no transaction open, and then makes the account
+and its session, or refuses, in one. A refusal rolls all of it back, leaves the session the request came with, and is
+recorded on its own. No `Idempotency-Key` is held for it, since a repeat could not be given the cookie.
+
+A stored JSON document (a review, an alert rule, preferences) is read into types built from `document.rs`, never passed
+through: a field the contract does not name is left out, and a document that breaks the contract is refused whole.
+
+`settings.rs` reads the `system.settings` rows this router uses at the start and every 30 seconds, with the bounds and
+defaults of `src/settings.ts`: a new key or bound changes in both. A router does not start until it has read them once.
 
 ## Rules here
 

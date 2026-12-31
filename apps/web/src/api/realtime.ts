@@ -19,6 +19,7 @@ export type LiveStatus = 'idle' | 'connecting' | 'live' | 'disconnected';
 type Subscriber = {
   onSnapshot: (message: LiveSnapshot) => void;
   onDelta: (message: LiveDelta) => void;
+  onPending?: () => void;
 };
 // The topic is the name a subscriber passes beside these, and the key of its entry; it is written into the message
 // when the message is sent.
@@ -78,11 +79,12 @@ export function createLiveClient(
   });
 
   const open = () => {
-    if (transport) return;
+    if (transport || !visible || topics.size === 0) return;
     setStatus('connecting');
     opened += 1;
     const handle = connect({
       onOpen: () => {
+        if (transport !== handle) return;
         attempts = 0;
         setStatus('live');
         // A new connection knows nothing: every topic starts again from a snapshot.
@@ -91,12 +93,14 @@ export function createLiveClient(
           if (visible) handle.send(subscribeMessage(name, topic));
         }
       },
-      onMessage: receive,
+      onMessage: (message) => {
+        if (transport === handle && visible) receive(message);
+      },
       onClose: () => {
         if (transport !== handle) return;
         transport = null;
         setStatus('disconnected');
-        if (topics.size === 0 || attempts >= RECONNECT_ATTEMPTS) return;
+        if (!visible || topics.size === 0 || attempts >= RECONNECT_ATTEMPTS) return;
         retryTimer = timers.set(
           () => {
             retryTimer = null;
@@ -111,7 +115,15 @@ export function createLiveClient(
   };
 
   const receive = (message: LiveServerMessage) => {
-    if (message.type === 'hello' || message.type === 'error') return;
+    if (message.type === 'hello') return;
+    if (message.type === 'error') {
+      for (const [name, topic] of topics) {
+        if (message.topic && message.topic !== name) continue;
+        topic.revision = null;
+        for (const subscriber of topic.subscribers) subscriber.onPending?.();
+      }
+      return;
+    }
     const topic = topics.get(message.topic);
     if (!topic) return;
     if (message.type === 'snapshot') {
@@ -125,6 +137,7 @@ export function createLiveClient(
     if (message.revision <= topic.revision) return;
     if (message.revision !== topic.revision + 1) {
       topic.revision = null;
+      for (const subscriber of topic.subscribers) subscriber.onPending?.();
       send({ type: 'resync', topic: message.topic });
       return;
     }
@@ -155,13 +168,13 @@ export function createLiveClient(
         // Another interval of the same pool: the server sends a snapshot with the new forming candle.
         topic.interval = subscription.interval;
         topic.revision = null;
-        send(subscribeMessage(name, topic));
+        if (visible) send(subscribeMessage(name, topic));
       }
       if (!topic) {
         if (topics.size >= LIVE_SUBSCRIPTION_LIMIT) throw new Error('Too many live subscriptions in this tab');
         topic = { ...subscription, subscribers: new Set(), revision: null };
         topics.set(name, topic);
-        send(subscribeMessage(name, topic));
+        if (visible) send(subscribeMessage(name, topic));
       }
       topic.subscribers.add(subscriber);
       open();
@@ -181,6 +194,11 @@ export function createLiveClient(
     setVisible(next: boolean) {
       if (next === visible) return;
       visible = next;
+      if (!visible && retryTimer !== null) {
+        timers.clear(retryTimer);
+        retryTimer = null;
+      }
+      if (visible) open();
       for (const [name, topic] of topics) {
         topic.revision = null;
         send(next ? subscribeMessage(name, topic) : { type: 'unsubscribe', topic: name });
@@ -191,7 +209,9 @@ export function createLiveClient(
       if (retryTimer !== null) timers.clear(retryTimer);
       retryTimer = null;
       attempts = 0;
-      if (topics.size > 0) open();
+      if (status === 'live') {
+        for (const name of topics.keys()) send({ type: 'resync', topic: name });
+      } else if (topics.size > 0) open();
     },
     status: () => status,
     onStatus(listener: (status: LiveStatus) => void) {

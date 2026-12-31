@@ -8,6 +8,7 @@ import { HoverCard } from '@/components/ui/hover-card';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCopied } from '@/hooks';
+import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { shortAddress } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
@@ -52,26 +53,56 @@ type PoolCellProps = {
    * control, such as a search result.
    */
   plain?: boolean;
+  wrap?: boolean;
 };
 
 /** A token's symbol. Clicking it copies the token's address; a native asset has none and is plain text. */
-function TokenName({ token, strong }: { token: TokenRef; strong?: boolean }) {
+function TokenName({ token, strong, wrap }: { token: TokenRef; strong?: boolean; wrap: boolean }) {
   const { copied, run } = useCopied(() => (token.address ? copyText(token.address) : Promise.resolve(false)));
   // A name is text from a chain: `bdi` keeps its direction marks from reordering what is beside it.
-  const name = <bdi>{token.symbol.trim() || 'Unnamed'}</bdi>;
+  const symbol = token.symbol.trim() || 'Unnamed';
+  const letters = wrap && symbol.length > 9 ? Array.from(new Intl.Segmenter().segment(symbol), (s) => s.segment) : null;
+  const name =
+    letters && letters.length > 9 ? (
+      <bdi className="inline-flex min-w-0" title={token.address ? undefined : symbol}>
+        <span className="truncate">{letters.slice(0, -4).join('')}</span>
+        <span className="shrink-0">{letters.slice(-4).join('')}</span>
+      </bdi>
+    ) : (
+      <bdi>{symbol}</bdi>
+    );
   const tone = strong ? 'font-semibold text-white' : 'font-medium text-fg-dim';
-  if (!token.address) return <span className={`min-w-0 truncate ${tone}`}>{name}</span>;
+  const label = wrap ? 'inline-flex max-w-full wrap-anywhere text-left' : 'min-w-0 truncate';
+  if (!token.address) return <span className={`${label} ${tone}`}>{name}</span>;
   const address = token.address;
   return (
-    <Tooltip content={`Copy ${token.symbol.trim() || 'token'} ${shortAddress(address)}`}>
+    <Tooltip
+      content={
+        wrap ? (
+          <>
+            <bdi className="block">{symbol}</bdi>
+            {copied ? 'Address copied' : 'Copy address'} · <span className="num">{shortAddress(address)}</span>
+          </>
+        ) : (
+          `Copy ${token.symbol.trim() || 'token'} ${shortAddress(address)}`
+        )
+      }
+    >
       <button
         type="button"
+        aria-label={wrap ? symbol : undefined}
         onClick={() => void run()}
-        className={`relative z-20 inline-flex min-w-0 items-center gap-1 truncate rounded-tag decoration-fg-faint decoration-dotted underline-offset-4 transition-colors duration-200 ease-ui hover:text-white hover:underline ${tone}`}
+        className={cn(
+          'relative z-20 inline-flex items-center gap-1 rounded-tag decoration-fg-faint decoration-dotted underline-offset-4 transition-colors duration-200 ease-ui hover:text-white hover:underline',
+          label,
+          tone,
+          wrap && 'min-h-6 min-w-6',
+          wrap && copied && 'text-pos hover:text-pos',
+        )}
       >
         {name}
         {/* Copied: a green check beside the name for a moment, where the user is looking. */}
-        {copied ? <Check aria-label="Copied" className="size-3 shrink-0 text-pos" /> : null}
+        {copied && !wrap ? <Check aria-label="Copied" className="size-3 shrink-0 text-pos" /> : null}
       </button>
     </Tooltip>
   );
@@ -186,17 +217,50 @@ const POOL_KEY_NAME = { address: 'pool address', account: 'pool address', id: 'p
  */
 export function PoolCell(props: PoolCellProps) {
   const { base, quote, chain, protocol, version, poolKey, fee, spacing, launchpad, hook, tags, badges, href } = props;
+  const wrap = props.wrap ?? false;
   const chainInfo = chainOf(chain);
   const protocolInfo = protocolOf(protocol);
   const pairName = `${base.symbol.trim() || 'Unnamed'} / ${quote.symbol.trim() || 'Unnamed'}`;
   const keyName = POOL_KEY_NAME[poolKey.kind];
   const logos = useCopied(() => copyText(poolKey.value, poolKey.kind === 'id' ? 'Pool ID' : 'Address'));
+  // On a phone the parts of a cell stand closer, so the last label of the longest line is not cut.
+  const row = cn('flex w-full min-w-0 items-center gap-3.5', wrap ? 'flex-wrap gap-x-2.5 gap-y-2' : 'max-md:gap-2.5');
+  const labels = cn('flex min-w-0 flex-1 flex-col gap-1', wrap && 'basis-32');
+  const firstLine = cn('flex min-w-0 items-center gap-1.5', wrap ? 'flex-wrap' : 'max-md:gap-1');
+  const secondLine = cn(
+    'num flex items-center font-medium text-fg-soft text-meta',
+    wrap ? 'flex-wrap gap-1' : 'gap-1.5 overflow-hidden max-md:gap-1',
+  );
+  const pair = (
+    <span
+      className={cn(
+        'flex min-w-0 items-center gap-1.5 text-pair',
+        wrap ? 'max-w-full flex-wrap gap-x-1 gap-y-0 wrap-anywhere' : props.plain ? 'truncate' : 'max-w-56',
+      )}
+    >
+      {props.plain ? (
+        <bdi className="font-semibold text-white">{base.symbol.trim() || 'Unnamed'}</bdi>
+      ) : (
+        <TokenName token={base} strong wrap={wrap} />
+      )}
+      <span className={wrap ? 'inline-flex max-w-full items-baseline gap-1' : 'contents'}>
+        <span aria-hidden={!wrap || !props.plain} className="font-medium text-fg-faint">
+          /
+        </span>
+        {props.plain ? (
+          <bdi className="font-medium text-fg-dim">{quote.symbol.trim() || 'Unnamed'}</bdi>
+        ) : (
+          <TokenName token={quote} wrap={wrap} />
+        )}
+      </span>
+    </span>
+  );
   const feeLine = (
     <>
       {fee}
       {spacing ? (
         <>
-          <span aria-hidden className="text-fg-faint">
+          <span aria-hidden className={cn('text-fg-faint', !wrap && 'max-md:-mx-1')}>
             {' · '}
           </span>
           <span className="sr-only">, {spacing.label.toLowerCase()} </span>
@@ -207,8 +271,8 @@ export function PoolCell(props: PoolCellProps) {
   );
   if (props.plain)
     return (
-      <div className="flex w-full min-w-0 items-center gap-3.5">
-        <span className="relative flex shrink-0 items-center">
+      <div className={row}>
+        <span aria-hidden={wrap} className="relative flex shrink-0 items-center">
           <Logo name={base.symbol} src={base.logo} size={32} />
           <Logo name={quote.symbol} src={quote.logo} size={32} className="-ml-3 ring-2 ring-surface" />
           {chainInfo ? (
@@ -221,15 +285,9 @@ export function PoolCell(props: PoolCellProps) {
             />
           ) : null}
         </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="flex min-w-0 items-center gap-1.5 truncate text-pair">
-              <bdi className="font-semibold text-white">{base.symbol.trim() || 'Unnamed'}</bdi>
-              <span aria-hidden className="font-medium text-fg-faint">
-                /
-              </span>
-              <bdi className="font-medium text-fg-dim">{quote.symbol.trim() || 'Unnamed'}</bdi>
-            </span>
+        <div className={labels}>
+          <div className={firstLine}>
+            {pair}
             {launchpad ? <Logo name={launchpad.name} src={launchpadLogo(launchpad.id)} size={16} /> : null}
             {hook ? (
               <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-caution/10 inset-ring inset-ring-caution/70">
@@ -239,7 +297,8 @@ export function PoolCell(props: PoolCellProps) {
             ) : null}
             {badges}
           </div>
-          <div className="num flex items-center gap-1.5 overflow-hidden font-medium text-fg-soft text-meta">
+          <div className={secondLine}>
+            {wrap ? <span className="sr-only">on {chainInfo?.name ?? chain},</span> : null}
             <Logo name={protocolInfo?.name ?? protocol} src={protocolInfo?.logo ?? null} size={14} />
             <span className="shrink-0 whitespace-nowrap">{feeLine}</span>
             <Tag>{versionLabel(version)}</Tag>
@@ -249,7 +308,7 @@ export function PoolCell(props: PoolCellProps) {
       </div>
     );
   return (
-    <div className="flex w-full min-w-0 items-center gap-3.5">
+    <div className={row}>
       {/* The row's link: it covers the cell, under its controls, and is not loaded ahead for every row; a table row
           forwards a press elsewhere on it here (`data-row-link`). */}
       {href ? (
@@ -294,15 +353,9 @@ export function PoolCell(props: PoolCellProps) {
           ) : null}
         </button>
       </Tooltip>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="flex min-w-0 max-w-56 items-center gap-1.5 text-pair">
-            <TokenName token={base} strong />
-            <span aria-hidden className="font-medium text-fg-faint">
-              /
-            </span>
-            <TokenName token={quote} />
-          </span>
+      <div className={labels}>
+        <div className={firstLine}>
+          {pair}
           {/* A mark sits above the row's link area, so it can be pointed at and clicked. */}
           {launchpad ? (
             <SiteLogo
@@ -315,7 +368,7 @@ export function PoolCell(props: PoolCellProps) {
           {hook ? <HookMark address={hook} chainId={chainInfo?.id} /> : null}
           {badges}
         </div>
-        <div className="num flex items-center gap-1.5 overflow-hidden font-medium text-fg-soft text-meta">
+        <div className={secondLine}>
           <SiteLogo
             name={protocolInfo?.name ?? protocol}
             logo={protocolInfo?.logo ?? null}

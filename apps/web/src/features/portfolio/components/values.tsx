@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { formatResult, formatUsd, formatUsdDollars } from '@/lib/format';
 import { isExact } from '@/lib/measured';
 import { usePreferences } from '@/providers/preferences';
+import { shortResult } from '../model/short-result';
 
 /** What stands in the place of an amount while balances are hidden. */
 const MASK = '••••';
@@ -32,13 +33,17 @@ function Masked({ className }: { className?: string }) {
 const toneOf = (text: string | null) =>
   text?.startsWith('+') ? 'text-bull' : text?.startsWith('-') ? 'text-bear' : 'text-fg-strong';
 
-/** A gain or a loss in USD: signed, and coloured by its sign. Hidden, neither its size nor its sign is shown. */
-export function Result({ value, className }: { value: string; className?: string }) {
+/** A gain or a loss in USD: signed, and coloured by its sign; `short` is for a narrow place. Hidden, neither its size nor its sign is shown. */
+export function Result({ value, short = false, className }: { value: string; short?: boolean; className?: string }) {
   const money = useMoney();
   const { hidden } = useHidden();
   if (hidden) return <Masked {...(className ? { className } : {})} />;
   const text = formatResult(value, money);
-  return <span className={cn('num whitespace-nowrap font-medium', toneOf(text), className)}>{text ?? '—'}</span>;
+  return (
+    <span className={cn('num whitespace-nowrap font-medium', toneOf(text), className)}>
+      {text === null ? '—' : short ? shortResult(text) : text}
+    </span>
+  );
 }
 
 /** A plain amount in USD that is not a result: a value, a fee, a volume. */

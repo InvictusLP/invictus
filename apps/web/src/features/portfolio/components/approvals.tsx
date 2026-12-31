@@ -4,7 +4,9 @@ import { ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Tag } from '@/components/ui/tag';
+import { useReturnFocus } from '@/hooks';
 import { formatMoment, shortAddress } from '@/lib/format';
 import { unitsText } from '@/lib/units';
 import { useApprovals } from '../hooks/use-approvals';
@@ -16,11 +18,18 @@ const VIA = { direct: 'Allowance', permit2: 'Permit2', 'spl-delegate': 'SPL dele
 function ApprovalList({ walletId, open }: { walletId: string; open: boolean }) {
   const approvals = useApprovals(walletId, open);
   const { mask } = useHidden();
-  if (approvals.isPending) return <p className="p-6 text-fg-soft text-meta">Reading the approvals</p>;
+  if (approvals.isPending) return <LoadingSpinner label="Loading approvals" className="m-6 self-center" />;
   if (approvals.isError)
-    return <p className="p-6 text-fg-soft text-meta">The approvals could not be read. Try again later.</p>;
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 p-5 text-fg-soft">
+        Approvals unavailable
+        <Button variant="quiet" size="sm" onClick={() => void approvals.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
   const { items, asOf } = approvals.data;
-  if (items.length === 0) return <p className="p-6 text-fg-soft text-meta">Nothing may spend this wallet's tokens.</p>;
+  if (items.length === 0) return <p className="p-6 text-fg-soft text-meta">No approvals</p>;
   return (
     <ul className="flex min-h-0 flex-col divide-y divide-line-soft overflow-y-auto">
       {items.map((item) => (
@@ -39,12 +48,15 @@ function ApprovalList({ walletId, open }: { walletId: string; open: boolean }) {
               {item.spender.label ?? 'Unknown spender'} ·{' '}
               <span className="num">{shortAddress(item.spender.address)}</span>
             </span>
-            <span className="num text-fg-dim text-meta">
-              {item.unlimited
-                ? 'No limit'
-                : mask(`${unitsText(item.allowance, item.token.decimals)} ${item.token.symbol}`)}
-              {item.expiresAt === null ? '' : ` · expires ${formatMoment(item.expiresAt)}`}
-            </span>
+            {/* A limit that does not exist is the "Unlimited" tag above, once. */}
+            {item.unlimited ? null : (
+              <span className="num text-fg-dim text-meta">
+                {mask(`${unitsText(item.allowance, item.token.decimals)} ${item.token.symbol}`)}
+              </span>
+            )}
+            {item.expiresAt === null ? null : (
+              <span className="num text-fg-dim text-meta">Expires {formatMoment(item.expiresAt)}</span>
+            )}
           </span>
           <span className="flex flex-col items-end gap-0.5 text-meta">
             <span className="text-fg-dim">At risk</span>
@@ -59,6 +71,7 @@ function ApprovalList({ walletId, open }: { walletId: string; open: boolean }) {
 /** A button on a wallet's card that opens what may spend that wallet's tokens. */
 export function ApprovalsButton({ walletId, name }: { walletId: string; name: string }) {
   const [open, setOpen] = useState(false);
+  useReturnFocus(open);
   return (
     <>
       <Button variant="chip" size="sm" onClick={() => setOpen(true)}>

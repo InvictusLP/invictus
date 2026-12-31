@@ -40,24 +40,27 @@ overrides:
   '@openzeppelin/contracts': ^4.9.6
   '@walletconnect/ethereum-provider': 2.25.0
   axios@<0.34.0: ^0.34.0
+  axios@>=1.7.6 <1.22.0: 1.22.0
+  es-toolkit@<1.53.1: 1.53.1
   bn.js@<5.2.3: '>=5.2.3'
   follow-redirects@<1.16.2: '>=1.16.2'
   # Sentry's bundler plugins (runtime) and Testcontainers' archiver; both call only APIs these majors keep.
-  glob@>=9.0.0 <14.0.2: 14.0.2
+  glob@>=9.0.0 <14.0.6: 14.0.6
   # Pulled in by the web's Privy, x402, wagmi and porto chain; no hono server code runs in INVICTUS.
   hono@<4.13.16: 4.13.16
   katex@<0.18.2: '>=0.18.2'
-  minimatch@<11.0.8: 11.0.9
+  minimatch@<11.0.10: 11.0.10
   node-fetch@<2.6.7: '>=2.6.7'
   re2js@<2.8.7: '>=2.8.7'
-  semver@<7.6.3: '>=7.6.3'
+  semver@<7.8.6: 7.8.6
   sharp@<0.35.5: '>=0.35.5'
   smol-toml@<1.9.0: '>=1.9.0'
   source-map-js@<1.2.2: 1.2.2
   stream-json@<=3.4.0: '>=3.5.0'
   toml@<4.2.0: '>=4.2.0'
   uuid@<11.1.1: '>=11.1.1'
-  ws@<8.23.0: '>=8.23.0'
+  vite@>=8.0.0 <8.3.7: 8.3.7
+  ws@<8.23.4: ^8.23.4
   # zod 3 has no fix; the wallet library on it (appkit) uses only schema calls zod 4 keeps.
   zod@<4.6.6: 4.6.7
 

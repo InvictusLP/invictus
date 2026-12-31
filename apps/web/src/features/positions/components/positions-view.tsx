@@ -3,7 +3,6 @@
 import type { OpenPosition } from '@invictus/schemas';
 import { RANGE_STATES } from '@invictus/schemas';
 import { ArrowDownToLine, Eye, EyeOff, LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
-import Link from 'next/link';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type ComponentType, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/states/empty-state';
@@ -12,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
 import { useBusyAny } from '@/features/actions/hooks/use-operations';
-import { ViewState } from '@/features/portfolio/components/view-state';
+import { FindPool, ViewState } from '@/features/portfolio/components/view-state';
 import { PageBody, SubBar } from '@/features/shell/components/frame';
 import { useChainScope } from '@/features/shell/hooks/use-chain-scope';
 import { useRememberTab } from '@/hooks';
@@ -21,8 +20,9 @@ import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePositions } from '../hooks/use-positions';
 import { useRefreshHoldings } from '../hooks/use-refresh-holdings';
-import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '../model/actions';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce, stillListed } from '../model/actions';
 import { hasFees, isFullRange } from '../model/read';
+import { PendingPositions, pendingText } from './pending-positions';
 import { COLUMNS, PositionRow, type RowAction } from './position-row';
 
 const FILTERS = ['all', ...RANGE_STATES] as const;
@@ -46,6 +46,8 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
   useRememberTab(routes.positions, filter);
   const [action, setAction] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
+  if (action && !stillListed(action, rows)) setAction(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, rows)) setAdding(null);
   const sendSpec = useSendSpec();
 
   const scope = useChainScope();
@@ -154,25 +156,20 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
       <TabsContent value={filter} className="flex min-h-0 flex-1 flex-col">
         <ViewState
           query={query}
-          name="The positions"
+          view="positions"
           fill
-          isEmpty={(data) => data.positions.length === 0}
-          empty={
-            <span className="flex flex-col items-center gap-4">
-              No active liquidity positions
-              <Button asChild variant="chip">
-                <Link prefetch={false} href={routes.discover}>
-                  Find a pool
-                </Link>
-              </Button>
-            </span>
-          }
+          isEmpty={(data) => data.positions.length === 0 && data.pending === 0}
+          empty="No open positions"
+          action={<FindPool />}
         >
-          {() => (
+          {({ pending }) => (
             <PageBody>
               {/* One block, so the flex column of the page body never squeezes the head of the list; a column that
                   fills the body, so a filter that leaves nothing says so in the middle of it. */}
               <div className="flex flex-1 flex-col">
+                {positions.length > 0 ? (
+                  <PendingPositions count={pending} className="shrink-0 border-line border-b px-5 py-3" />
+                ) : null}
                 <div
                   data-head
                   className={cn(
@@ -197,10 +194,12 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
                 {shown.length === 0 ? (
                   <EmptyState>
                     {positions.length === 0
-                      ? scope.all
-                        ? 'Every position is closed'
-                        : 'No open position on the chains chosen in the top bar'
-                      : `No position is ${FILTER_LABEL[filter].toLowerCase()}`}
+                      ? pending > 0
+                        ? pendingText(pending)
+                        : scope.all
+                          ? 'No open positions'
+                          : 'No positions on these chains'
+                      : `None ${FILTER_LABEL[filter].toLowerCase()}`}
                   </EmptyState>
                 ) : (
                   <ul aria-label="Open positions">

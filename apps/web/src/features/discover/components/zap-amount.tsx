@@ -22,15 +22,17 @@ export function ZapAmount() {
   };
 
   return (
-    <Tooltip content="Amount per zap, in USD">
+    <Tooltip content="USD per zap">
       <label
         htmlFor={id}
         className="flex h-9 shrink-0 cursor-text items-stretch overflow-hidden rounded-full bg-surface inset-ring inset-ring-line transition duration-200 ease-ui focus-within:inset-ring-ring hover:inset-ring-line-hover"
       >
         <span className="flex items-center gap-1.5 pr-3 pl-3 font-medium text-white">
           <Zap aria-hidden className="size-4 fill-current text-accent" />
-          <span className="hidden md:inline">Zap</span>
-          <span className="sr-only">amount in US dollars</span>
+          <span aria-hidden className="hidden md:inline">
+            Zap
+          </span>
+          <span className="sr-only">Zap amount in US dollars</span>
         </span>
         <span className="num flex items-center border-line border-l pr-3.5 pl-3 font-semibold text-white">
           <span aria-hidden className="text-fg-soft">

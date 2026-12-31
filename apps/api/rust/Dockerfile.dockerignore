@@ -1,0 +1,12 @@
+**
+!Cargo.toml
+!Cargo.lock
+# A manifest names its examples and tests too, and Cargo reads every manifest of the workspace.
+!apps/*/rust/Cargo.toml
+!apps/*/rust/**/*.rs
+!apps/*/rust/src/**
+!packages/*/rust/Cargo.toml
+!packages/*/rust/**/*.rs
+!packages/*/rust/src/**
+# The contract ABIs, which both languages read.
+!packages/protocols/src/*/abi/**

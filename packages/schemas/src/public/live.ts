@@ -1,7 +1,7 @@
 // The live stream: `GET /v1/live` upgrades to a WebSocket; both sides send JSON text frames, a client its
 // subscriptions and the server what it names. A subscription starts with a snapshot; every change after it is a
 // delta with the next revision; a client that sees a gap asks for a resync.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { decimal, measured, unixSeconds, usd } from '../common.ts';
 import { CANDLE_INTERVALS, candleSchema, SWAP_LIMIT, swapSchema } from './pool-detail.ts';
 

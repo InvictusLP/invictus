@@ -1,5 +1,7 @@
 // Unused files, exports and dependencies fail CI. Workspaces come from pnpm-workspace.yaml.
 {
+  // Not packages: openssl makes the certificates of a test, rustfmt comes with the Rust toolchain.
+  "ignoreBinaries": ["openssl", "rustfmt"],
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // dependency-cruiser loads @swc/core by name from its `parser` option; pino loads pino-opentelemetry-transport by
   // name from a log transport target.
@@ -13,9 +15,38 @@
     "tooling/depcruise/fixtures/**"
   ],
   "workspaces": {
+    // Standalone generators replay TypeScript behavior for Rust tests.
+    // The Rust tests start the fakes with Node.
+    "apps/telegram": {
+      "entry": ["rust/tests/fakes/{account,bot,webhook}.mjs", "rust/tests/fixtures/generate.mjs"]
+    },
+    "packages/chains": {
+      "entry": ["rust/tests/fixtures/generate.mjs"]
+    },
+    // The bootstrap image of infra/compose/rust.yaml runs the logins script.
+    "packages/db": {
+      "entry": ["rust/tests/fixtures/generate.mjs", "bootstrap/logins.mjs"]
+    },
+    "packages/protocols": {
+      "entry": ["rust/src/pump/generate.mjs", "rust/tests/fixtures/{events,math,quotes,solana}.mjs"]
+    },
+    // The Vitest transform injects capture.mjs into modules in memory.
+    "packages/transactions": {
+      "entry": ["rust/tests/fixtures/{generate,capture}.mjs"]
+    },
     // The engine's entry is what `main.ts` starts once a runner exists.
     "apps/indexer": {
-      "entry": ["src/main.ts", "src/engine/index.ts", "scripts/*.ts"]
+      "entry": [
+        "src/main.ts",
+        "src/engine/index.ts",
+        "scripts/*.ts",
+        "rust/tests/fixtures/{control,generate,swaps}.mjs",
+        "rust/tests/pools.mjs"
+      ]
+    },
+    // Comparisons with the TypeScript worker, each run by hand against its own Postgres.
+    "apps/worker": {
+      "entry": ["src/main.ts", "rust/tests/*.mjs"]
     },
     "apps/web": {
       // esbuild bundles the mock worker from scripts/build-worker.mjs.

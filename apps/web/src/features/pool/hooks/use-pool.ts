@@ -6,11 +6,23 @@ import {
   poolDetailSchema,
   poolStatsSchema,
 } from '@invictus/schemas';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { ApiError, createFrameBatch, get, LANES, type LiveStatus, laneOptions, liveClient, queryKeys } from '@/api';
+import {
+  ApiError,
+  createFrameBatch,
+  get,
+  LANES,
+  type LiveStatus,
+  laneOptions,
+  liveClient,
+  newestFirst,
+  queryKeys,
+} from '@/api';
 import { poolKeyOf, poolPath, poolTopic } from '../model/listed';
 import { foldDeltas, fromSnapshot, type PoolLive } from '../model/live';
+import { createReadAgain } from '../model/read-again';
+import { steadyNow } from '../model/steady-clock';
 
 /** The newest candles a chart opens with; older ones are read as it scrolls back (docs/web-api.md). */
 const FIRST_CANDLES = 1000;
@@ -20,13 +32,17 @@ const retryOnce = (failures: number, error: unknown) =>
   failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server');
 
 /** The pool, as the workstation opens it: its price, reserves, trust, intervals and whether a deposit is possible. */
-export const usePoolDetail = (identity: PoolPathIdentity) =>
-  useQuery({
+const detailOptions = (identity: PoolPathIdentity) =>
+  queryOptions({
     queryKey: queryKeys.pool(poolKeyOf(identity)),
     queryFn: ({ signal }) => get(poolPath(identity), poolDetailSchema, { signal }),
     staleTime: 30_000,
+    refetchOnReconnect: false,
+    structuralSharing: newestFirst,
     retry: retryOnce,
   });
+
+export const usePoolDetail = (identity: PoolPathIdentity) => useQuery(detailOptions(identity));
 
 /** A page of candles of one interval, the newest `FIRST_CANDLES` or those before `before`. */
 export const candlesOf = (
@@ -78,7 +94,7 @@ export const useDepth = (identity: PoolPathIdentity, revision: number | null) =>
  * its deltas folded in once per animation frame (docs/cost.md). The status says whether the stream is live, so a
  * figure that stopped moving is shown as stale and never as current.
  */
-export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval) {
+export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval, detailAsOf: number) {
   const client = useQueryClient();
   // Strings, so the subscription is made once per pool and interval and not again on every render.
   const poolKey = poolKeyOf(identity);
@@ -88,26 +104,64 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
   useEffect(() => {
     const key = queryKeys.poolLive(poolKey);
     const live = liveClient();
-    setStatus(live.status());
-    const offStatus = live.onStatus(setStatus);
+    // Ages are counted from when a state came (`useNow`), so it is stamped with the clock they are counted on.
+    const received = () => ({ updatedAt: steadyNow() });
+    // An open socket is not proof of current figures. Wait for this topic's snapshot, including after a gap.
+    let gap = false;
+    const pending = () => {
+      const down = live.status() === 'disconnected';
+      gap ||= down;
+      setStatus(down ? 'disconnected' : 'connecting');
+    };
+    // The stream does not carry the detail's figures. After a gap they are read again; their own age shows until then.
+    const detailKey = queryKeys.pool(poolKey);
+    const again = createReadAgain(async () => {
+      await client.invalidateQueries({ queryKey: detailKey, exact: true });
+      return !client.getQueryState(detailKey)?.isInvalidated;
+    });
+    const offStatus = live.onStatus(pending);
     const batch = createFrameBatch<Parameters<typeof foldDeltas>[1][number]>((deltas) =>
-      client.setQueryData<PoolLive>(key, (state) => (state ? foldDeltas(state, deltas) : state)),
+      client.setQueryData<PoolLive>(key, (state) => (state ? foldDeltas(state, deltas) : state), received()),
     );
+    const visibility = () => {
+      batch.clear();
+      pending();
+      live.setVisible(!document.hidden);
+    };
+    const shown = () => {
+      visibility();
+      if (document.hidden) return;
+      gap = false;
+      again.now();
+    };
+    visibility();
+    document.addEventListener('visibilitychange', shown);
     const off = live.subscribe(
       topic,
       { interval, screen: 'workstation' },
       {
-        onSnapshot: (message) => {
+        onPending: () => {
           batch.clear();
-          client.setQueryData<PoolLive>(key, fromSnapshot(message));
+          gap = true;
+          setStatus('disconnected');
+        },
+        onSnapshot: (message) => {
+          setStatus('live');
+          batch.clear();
+          const read = client.getQueryState(detailKey);
+          if (gap || (read?.isInvalidated && read.fetchStatus === 'idle')) again.ask();
+          gap = false;
+          client.setQueryData<PoolLive>(key, fromSnapshot(message), received());
         },
         onDelta: (message) => batch.push(message),
       },
     );
     return () => {
       batch.clear();
+      again.stop();
       off();
       offStatus();
+      document.removeEventListener('visibilitychange', shown);
     };
   }, [client, poolKey, topic, interval]);
 
@@ -119,5 +173,16 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
     enabled: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  return { state: state.data ?? null, status, reconnect: () => liveClient().reconnect() };
+  // Share the page's detail query. The first fallback waits one lane interval for the initial snapshot.
+  // Do not poll candles, swaps or revisions into a synthetic live snapshot.
+  useQuery({
+    ...detailOptions(identity),
+    enabled: status !== 'live',
+    ...laneOptions('visible', status !== 'live'),
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const current = state.data && state.data.asOf >= detailAsOf ? state.data : null;
+  return { state: current, status, reconnect: () => liveClient().reconnect() };
 }

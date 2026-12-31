@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { missing } from '../../reads/figure.ts';
+import { CONFIRMED, checkedPositions, HOLDING_WALLET } from '../../reads/open-positions.ts';
 import { poolRefs, positionIdOf, storedUsd } from '../../reads/portfolio.ts';
 import { accountWalletOf, type WalletRow } from '../../reads/wallet.ts';
 
@@ -52,8 +53,7 @@ type Row = WalletRow & {
   at1: string | null;
 };
 
-// The account's open holdings with a stored valuation, largest deposit first (unvalued deposits last). A holding the
-// worker has not valued yet has no row and is not listed. Row-level security keeps it to the account's own rows.
+// The account's open holdings that are confirmed, largest deposit first (unvalued deposits last).
 const OPEN = `
 SELECT h.id::text, extract(epoch FROM h.opened_at)::bigint::text AS opened, h.capital_usd::text AS capital,
   p.pool_id::text, ch.caip2, pr.slug AS protocol, v.slug AS variant, d.slug AS deployment, pl.pool_ref, p.position_ref,
@@ -73,12 +73,12 @@ JOIN network.chains ch ON ch.chain_no = pl.chain_no
 JOIN dex.deployments d ON d.deployment_id = pl.deployment_id
 JOIN dex.variants v ON v.variant_id = pl.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-JOIN wallet.wallets w ON w.id = h.wallet_id
+${HOLDING_WALLET}
 JOIN asset.tokens t0 ON t0.token_id = pl.token0_id
 JOIN asset.tokens t1 ON t1.token_id = pl.token1_id
 LEFT JOIN asset.prices pr0 ON pr0.token_id = pl.token0_id
 LEFT JOIN asset.prices pr1 ON pr1.token_id = pl.token1_id
-WHERE h.status = 'open'
+WHERE h.status = 'open' AND ${CONFIRMED}
   AND ($3::boolean IS NOT TRUE OR CASE WHEN $1::numeric IS NULL
     THEN h.capital_usd IS NULL AND h.id > $2::uuid
     ELSE h.capital_usd IS NULL OR h.capital_usd < $1::numeric OR (h.capital_usd = $1::numeric AND h.id > $2::uuid) END)
@@ -224,8 +224,12 @@ export const listPositions = handler('listPositions', async ({ settings, clock }
             )
           ).rows[0];
     if (after !== undefined && from === undefined) throw new AppError(400, 'invalid_cursor', 'Invalid cursor');
-    const found = (await client.query<Row>(OPEN, [from?.capital ?? null, after ?? null, from !== undefined, limit + 1]))
-      .rows;
+    const { rows: found, pending } = await checkedPositions<Row>(client, OPEN, [
+      from?.capital ?? null,
+      after ?? null,
+      from !== undefined,
+      limit + 1,
+    ]);
     const rows = found.slice(0, limit);
     const pools = await poolRefs(client, [...new Set(rows.map((row) => row.pool_id))], fresh);
     const positions = rows.flatMap((row) => {
@@ -234,6 +238,6 @@ export const listPositions = handler('listPositions', async ({ settings, clock }
     });
     const asOf = rows.reduce((oldest, row) => Math.min(oldest, Number(row.valued_at)), now);
     const last = rows.at(-1);
-    return { positions, nextCursor: found.length > limit && last ? cursorOf(last) : null, asOf };
+    return { positions, nextCursor: found.length > limit && last ? cursorOf(last) : null, pending, asOf };
   });
 });

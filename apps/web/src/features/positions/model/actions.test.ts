@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
-import { baseShareAt, rangeAround, rebalanceSpec, sendsAtOnce } from './actions';
+import { baseShareAt, claimSpec, closeSpec, rangeAround, rebalanceSpec, sendsAtOnce, stillListed } from './actions';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const { positions } = positionListSchema.parse(runtime.request('/v1/me/positions').body);
@@ -15,6 +15,17 @@ const missing = { status: 'unavailable', reason: 'Not read yet.' } as const;
 const ready = { ...position, price: exact('2'), valueUsd: exact('100') };
 const settings = { ...DEFAULT_PREFERENCES, maxGasUsd: 'off' } as const;
 const done = () => {};
+
+it('offers an action only while every position it acts on is listed', () => {
+  const [one, two] = [position, { ...position, id: 'another' }];
+  for (const make of [claimSpec, closeSpec, rebalanceSpec]) {
+    const spec = make([one, two], settings, done);
+    expect(stillListed(spec, [two, one])).toBe(true);
+    expect(stillListed(spec, [one])).toBe(false);
+    expect(stillListed(spec, [])).toBe(false);
+  }
+  expect(stillListed({}, [])).toBe(true);
+});
 
 describe('rebalance confirmation', () => {
   it.each([missing, { status: 'stale', value: '100', observedAt: BUILD_EPOCH } as const, exact('0'), exact('-1')])(

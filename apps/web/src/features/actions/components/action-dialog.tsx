@@ -31,7 +31,7 @@ import {
   usePrepareOperation,
 } from '../hooks/use-operations';
 import { batchPhaseOf } from '../model/operations';
-import { limitProblem, reviewProblem } from '../model/signing';
+import { limitProblem, reviewProblem } from '../model/review';
 import { ReviewPanel } from './review-panel';
 
 type Values = Record<string, string>;
@@ -80,6 +80,8 @@ type ActionField =
 /** One action a user can confirm: what is asked, what will happen, and the words of its button. */
 export type ActionSpec = {
   title: string;
+  /** The open positions it acts on: it is offered only while each of them is listed. */
+  positionIds?: readonly string[];
   /** What a field starts at, when not its first option or empty: a user's setting, such as the slippage. */
   initial?: Values;
   /** What is asked before the preview. The fields may depend on what is already chosen. */
