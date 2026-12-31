@@ -42,6 +42,18 @@ describe('createSteadyClock', () => {
     expect(read()).toBe(start + 3_600_000);
   });
 
+  it('errs towards the older age when a clock set back is put right, which reads the same as a sleep', () => {
+    const { at, read, pass } = device();
+    const start = read();
+    pass(1_000);
+    at.clock -= 3_600_000;
+    read();
+    pass(1_000);
+    at.clock += 3_600_000;
+    // 2 s passed, or 1 h and 2 s if the device slept: no reading of it tells which.
+    expect(read()).toBe(start + 3_602_000);
+  });
+
   it('does not add up small corrections', () => {
     const { at, read, pass } = device();
     for (let index = 0; index < 100; index += 1) {

@@ -6,6 +6,8 @@ const everySecond = (tick: () => void) => {
   return () => window.clearInterval(timer);
 };
 
+const never = () => () => {};
+
 /**
  * The age of what was created at `at`, moving on by itself. It is counted to the device's clock, held to be no earlier
  * than `known`, the latest time the server gave: the time of an answer is when its figures were stored, which can be
@@ -16,5 +18,5 @@ export function useAge(at: number | null, known: number) {
     () => (at === null ? null : formatAgePair(Math.max(Math.floor(Date.now() / 1000), known) - at)),
     [at, known],
   );
-  return useSyncExternalStore(everySecond, read, read);
+  return useSyncExternalStore(at === null ? never : everySecond, read, read);
 }

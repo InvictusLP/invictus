@@ -72,14 +72,18 @@ function AgeCell({
   const asOf = useAnswerTime();
   const known = 'observedAt' in createdAt ? Math.max(asOf, createdAt.observedAt) : asOf;
   const tokenAt = shownValue(tokenCreatedAt);
-  const age = useAge(shownValue(createdAt), known);
+  // Two sources that disagree have an age each.
+  const [created, other] =
+    createdAt.status === 'disputed' ? createdAt.values.map(({ value }) => value) : [shownValue(createdAt)];
+  const age = useAge(created ?? null, known);
+  const otherAge = useAge(other ?? null, known);
   const tokenAge = useAge(tokenAt, known);
   return (
     <MetricCell
       name="Pool created"
       value={createdAt.status === 'unavailable' ? { status: 'unavailable', reason: AGE_UNKNOWN } : createdAt}
       unknown={AGE_UNKNOWN}
-      format={() => age}
+      format={(at) => (at === other ? otherAge : age)}
       formatExact={(at) => formatMoment(Number(at))}
       underName="Token created"
       second={{ text: tokenAge, exact: tokenAt === null ? null : formatMoment(tokenAt) }}

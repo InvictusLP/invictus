@@ -277,3 +277,21 @@ test('simulated stale age is readable at rest and under the pointer', async ({ p
   await age(0).hover();
   expect(await contrast()).toBeGreaterThanOrEqual(4.5);
 });
+
+test('simulated disputed creation time gives the age of each source, and both go on', async ({ page }) => {
+  const observedAt = CREATED + 17;
+  const disputed = {
+    status: 'disputed',
+    values: [
+      { value: BUILD_EPOCH - 3_600, source: 'indexer' },
+      { value: BUILD_EPOCH - 7_200, source: 'rpc' },
+    ],
+    observedAt,
+  };
+  const { state, age } = await openAges(page, 1280, [disputed], observedAt);
+  const figure = age(0).locator('[aria-label^="Disputed"]');
+  await expect(figure).toHaveAttribute('aria-label', /^Disputed: 1h \(indexer\) or 2h \(rpc\)$/);
+  state.online = false;
+  await page.clock.runFor(120_000);
+  await expect(figure).toHaveAttribute('aria-label', 'Disputed: 1h 2m (indexer) or 2h 2m (rpc)');
+});
