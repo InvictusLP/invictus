@@ -1,7 +1,6 @@
 import type { PoolPathIdentity } from '@invictus/schemas';
 import { isCancelledError, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { z } from 'zod';
 import { ApiError, get, pollEvery, queryKeys } from '@/api';
 import { useAttention, useDebounce } from '@/hooks';
 import { shownNumber } from '@/lib/measured';
@@ -28,6 +27,9 @@ const retry = (failures: number, error: unknown) =>
 const termsOf = (quote: unknown) =>
   JSON.stringify(quote, (key, value) => (['asOf', 'observedAt', 'expiresAt'].includes(key) ? undefined : value));
 
+/** Any change of the terms, times aside. */
+const termsChanged = (shown: unknown, last: unknown) => termsOf(shown) !== termsOf(last);
+
 /** The pool's live price, as its live state holds it, or null while it is not known. */
 export function useLivePrice(identity: PoolPathIdentity, detailAsOf: number) {
   const client = useQueryClient();
@@ -52,13 +54,16 @@ export function useLivePrice(identity: PoolPathIdentity, detailAsOf: number) {
  *
  * `intent` is what the user picked before the range followed the market. The full request still determines
  * the price and terms. Only passive price movement can wait until the next refresh.
+ *
+ * `needsReview` compares the quote on screen with the one `latest` brings: true when the user must see the new one.
  */
 export function useQuote<T extends { expiresAt: number }>(
   identity: PoolPathIdentity,
   route: 'zap-quote' | 'swap-quote',
-  schema: z.ZodType<T>,
+  schema: Parameters<typeof get<T>>[1],
   query: Record<string, string> | null,
   intent?: string,
+  needsReview: (shown: T, last: T) => boolean = termsChanged,
 ) {
   const client = useQueryClient();
   const pool = poolKeyOf(identity);
@@ -171,7 +176,7 @@ export function useQuote<T extends { expiresAt: number }>(
         retry,
       });
       if (active.current.input !== input || data.expiresAt * 1000 <= Date.now()) return;
-      const reviewRequired = drifted || active.current.now !== now || termsOf(data) !== termsOf(result.data);
+      const reviewRequired = drifted || active.current.now !== now || needsReview(result.data, data);
       return { ...data, reviewRequired };
     } catch (error) {
       if (error instanceof ApiError || isCancelledError(error)) return;

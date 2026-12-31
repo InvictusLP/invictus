@@ -16,6 +16,9 @@ export type Balances = {
    * none; null when no balance is known.
    */
   of: (symbol: string) => { amount: number; priceUsd: number | null } | null;
+  /** Reads the wallets again, when they could not be read; `retrying` while that read is on its way. */
+  retry?: () => void;
+  retrying?: boolean;
 };
 
 const holdingsOn = (wallet: WalletList['wallets'][number], chain: string) =>
@@ -32,7 +35,15 @@ export function useBalances(chain: string): Balances {
   const wallets = useWallets(allowed);
   if (!allowed) return { status: 'none', wallet: null, walletId: null, of: () => null };
   if (wallets.isPending) return { status: 'loading', wallet: null, walletId: null, of: () => null };
-  if (wallets.isError) return { status: 'failed', wallet: null, walletId: null, of: () => null };
+  if (wallets.isError)
+    return {
+      status: 'failed',
+      wallet: null,
+      walletId: null,
+      of: () => null,
+      retry: () => void wallets.refetch(),
+      retrying: wallets.isFetching,
+    };
   const family = chain === 'solana' ? 'solana' : 'evm';
   const worth = (wallet: WalletList['wallets'][number]) =>
     holdingsOn(wallet, chain).reduce(
