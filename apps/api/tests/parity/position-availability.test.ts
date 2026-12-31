@@ -1,7 +1,8 @@
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { systemClock } from '@invictus/observability';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { webOrigin } from '../fakes/services.ts';
 import { EMPTY, FULL, OTHER, seed, tokenHash } from './seed.ts';
 import {
@@ -61,9 +62,26 @@ afterAll(async () => {
   await database?.drop();
 });
 
+/** Rust reads system time in whole seconds. Only a read bracketed by the same second fixes the fixture clock.
+ * Resample once on a clock boundary, never on a difference between answers. */
+async function pairedRead(path: string, ask: Ask) {
+  for (let sample = 0; sample < 2; sample++) {
+    const at = Date.now();
+    const rs = await askRust(rust.port, path, ask);
+    if (Math.floor(at / 1000) !== Math.floor(Date.now() / 1000)) continue;
+    const clock = vi.spyOn(systemClock, 'now').mockReturnValue(at);
+    try {
+      const ts = await askTypeScript(app, path, ask);
+      return { ts, rs };
+    } finally {
+      clock.mockRestore();
+    }
+  }
+  throw new Error(`Could not establish a shared fixture second for ${path}`);
+}
+
 async function read(path: string, status: number, account = 'full') {
-  const ask = { headers: cookie(account) };
-  const [ts, rs] = await Promise.all([askTypeScript(app, path, ask), askRust(rust.port, path, ask)]);
+  const { ts, rs } = await pairedRead(path, { headers: cookie(account) });
   for (const answer of [ts, rs]) expect(answer.status, path).toBe(status);
   expect(agreed(rs), path).toEqual(agreed(ts));
   if (status === 503) {
