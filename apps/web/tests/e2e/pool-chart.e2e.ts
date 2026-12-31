@@ -506,3 +506,40 @@ for (const width of [375, 1280]) {
     expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
 }
+
+test('simulated ages go on after the device clock is set back with no new message', async ({ page }) => {
+  await openPool(page, 1280, () => [], [swap], { clock: NOW + 10_800 });
+  await expect(lastTrade(page)).toContainText(/5\ds ago/);
+  await page.clock.setSystemTime((NOW + 5) * 1000);
+  await page.clock.runFor(2_000);
+  await page.clock.fastForward(1_800_000);
+  await expect(lastTrade(page)).toContainText('30m ago');
+});
+
+for (const width of [375, 1280]) {
+  test(`simulated range in seconds at ${width}px breaks between its bounds, clear of the chart tools`, async ({
+    page,
+  }) => {
+    const items = Array.from({ length: 6 }, (_, index) => ({
+      time: open('5s') - 30 + index * 5,
+      kind: 'no_trades' as const,
+      coverage: 'complete' as const,
+    }));
+    await openPool(page, width, () => items, [], { shown: { ...detail, intervals: ['5s'] } });
+    const bounds = page.getByText(/^2026-12-30 \d\d:\d\d:\d\d UTC( –)?$/);
+    await expect(bounds).toHaveCount(2);
+    const tools = await page.getByRole('region', { name: 'Chart' }).getByRole('button').all();
+    for (const bound of await bounds.all()) {
+      const lines = await bound.evaluate((element) => [...element.getClientRects()].map(({ y }) => Math.round(y)));
+      expect(new Set(lines).size).toBe(1);
+      const text = await bound.boundingBox();
+      for (const tool of tools) {
+        const box = await tool.boundingBox();
+        if (!box || !text) continue;
+        const beside = box.y < text.y + text.height && text.y < box.y + box.height;
+        const gap = Math.max(box.x - text.x - text.width, text.x - box.x - box.width);
+        if (beside) expect(gap).toBeGreaterThanOrEqual(4);
+      }
+    }
+  });
+}

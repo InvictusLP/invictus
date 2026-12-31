@@ -57,6 +57,8 @@ export function ChartPanel({
     state.kind === 'quiet' &&
     !live?.swaps.some((swap) => isTrade(swap) && swap.time >= state.from && swap.time < state.until);
 
+  const [from, until] = state.kind === 'quiet' ? rangeText(state.from, state.until) : [];
+
   if (detail.liquidity === 'none')
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -104,7 +106,10 @@ export function ChartPanel({
           <EmptyState action={last}>
             {state.kind === 'quiet' && quiet ? (
               <>
-                No trades <span className="num block text-fg-dim text-meta">{rangeText(state.from, state.until)}</span>
+                No trades {/* A range too long for one line breaks between its bounds, never inside a date. */}
+                <span className="num block text-fg-dim text-meta">
+                  <span className="whitespace-nowrap">{from} –</span> <span className="whitespace-nowrap">{until}</span>
+                </span>
               </>
             ) : (
               unknown

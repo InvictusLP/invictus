@@ -6,6 +6,7 @@ import { useAnswerTime } from '@/components/states/answer-time';
 import { Change, DirectionMark } from '@/components/states/change';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { HoverCard } from '@/components/ui/hover-card';
+import { cn } from '@/lib/cn';
 import { formatChange, formatMoment } from '@/lib/format';
 import { shownValue } from '@/lib/measured';
 
@@ -28,6 +29,10 @@ type MetricCellProps = {
   /** The second line as another figure: as the list writes it, and in full. */
   second?: { text: string | null; exact: string | null };
   timeframe: string;
+  /** What the cell says to a screen reader while the figure is missing, in place of a dash. */
+  unknown?: string;
+  /** Whether the value never changes once it is known: a stale one is marked by the word, with no age beside it. */
+  fixed?: boolean;
   /** Whether the digits of the figure roll when it changes. */
   roll?: boolean;
 };
@@ -71,10 +76,11 @@ const StillFigure = memo(function StillFigure({
  * it by name, what the metric is when its name does not say it, and when it was read. It sits above the row's link, so it is its own control.
  */
 export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
-  const { name, meaning, value, format, formatExact, underName, change, second, roll = false } = props;
+  const { name, meaning, value, format, formatExact, underName, change, second, roll = false, unknown, fixed } = props;
   const amount = shownValue(value);
   const shown = amount === null ? null : format(amount);
   const full = amount === null ? null : formatExact(amount);
+  const staleAt = fixed && value.status === 'stale' ? value.observedAt : null;
   const percent = change ? shownValue(change) : null;
   const underShown = change ? (percent === null ? null : formatChange(percent)) : (second?.text ?? null);
 
@@ -101,11 +107,21 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
         type="button"
         // A press on the figure opens the row's pool, as one anywhere else on the row does.
         data-row-press
-        aria-label={`${shown ?? '—'} ${underShown ?? '—'}; ${name}: ${full ?? 'not available'}`}
-        className="relative z-20 -mr-1.5 flex cursor-pointer flex-col items-end gap-0.5 rounded-control py-1 pr-1.5 pl-2 text-num transition-colors duration-200 ease-ui hover:bg-fill-3 data-[state=open]:bg-fill-3"
+        aria-label={
+          unknown && value.status === 'unavailable'
+            ? `${unknown}; ${underName}: ${second?.exact ?? 'not available'}`
+            : `${shown ?? '—'} ${underShown ?? '—'}; ${name}: ${full ?? 'not available'}${staleAt === null ? '' : `; Stale reading: ${formatMoment(staleAt)}`}`
+        }
+        className={cn(
+          'relative z-20 -mr-1.5 flex cursor-pointer flex-col items-end gap-0.5 rounded-control py-1 pr-1.5 pl-2 text-num transition-colors duration-200 ease-ui hover:bg-fill-3 data-[state=open]:bg-fill-3',
+          // Three lines in the height of a row.
+          staleAt !== null && 'gap-0 leading-none',
+        )}
       >
         <span className="flex items-center gap-1">
-          {value.status === 'stale' ? (
+          {staleAt !== null ? (
+            <span className="num whitespace-nowrap font-medium text-fg-soft">{shown ?? '—'}</span>
+          ) : value.status === 'stale' ? (
             <Figure value={value} format={format} roll={roll} />
           ) : (
             <StillFigure value={value} format={format} roll={roll} />
@@ -114,7 +130,14 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
               red or green: its digits roll, when the setting asks, and the list reorders. */}
           <DirectionMark direction="flat" />
         </span>
-        <span className="num flex h-4.5 items-center text-fg-dim text-meta">
+        {/* A tap opens the pool, not the card, so the state is said in the cell itself, under the figure it is of. */}
+        {staleAt === null ? null : (
+          <span className="flex items-center gap-1 text-caps text-fg-soft leading-none">
+            Stale
+            <DirectionMark direction="flat" />
+          </span>
+        )}
+        <span className={cn('num flex h-4.5 items-center text-fg-dim text-meta', staleAt !== null && 'h-4')}>
           {percent !== null ? (
             <Change percent={percent} mark="flat" />
           ) : (

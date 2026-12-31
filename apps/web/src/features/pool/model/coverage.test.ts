@@ -73,7 +73,7 @@ describe('historyOf', () => {
 
 describe('rangeText', () => {
   it('names seconds only when a bound is not a whole minute', () => {
-    expect(rangeText(START, START + 1800)).toBe('2026-12-30 11:00 UTC – 2026-12-30 11:30 UTC');
-    expect(rangeText(START + 10, START + 20)).toBe('2026-12-30 11:00:10 UTC – 2026-12-30 11:00:20 UTC');
+    expect(rangeText(START, START + 1800)).toEqual(['2026-12-30 11:00 UTC', '2026-12-30 11:30 UTC']);
+    expect(rangeText(START + 10, START + 20)).toEqual(['2026-12-30 11:00:10 UTC', '2026-12-30 11:00:20 UTC']);
   });
 });
