@@ -1,4 +1,5 @@
 import { compareRatios, type Ratio, type TokenIdentity } from '@invictus/core';
+import { fromBase58 } from '@invictus/protocols';
 import { assetKey } from '../registry/token.ts';
 
 export const ANCHOR_TIERS = ['stable', 'native', 'hub', 'index_fund', 'equity'] as const;
@@ -39,11 +40,26 @@ function onlyOne(a: boolean, b: boolean): -1 | 0 | 1 {
   return a === b ? 0 : a ? -1 : 1;
 }
 
+function addressOrder(a: TokenIdentity, b: TokenIdentity): -1 | 1 {
+  const aKey = assetKey(a);
+  const bKey = assetKey(b);
+  if (aKey === bKey) throw new RangeError('Candidates are the same token');
+  if (a.chain === b.chain && a.kind === 'mint' && b.kind === 'mint') {
+    const left = fromBase58(a.value);
+    const right = fromBase58(b.value);
+    if (!left || !right) throw new RangeError('Invalid mint');
+    if (left.length !== right.length) return left.length < right.length ? -1 : 1;
+    for (const [i, byte] of left.entries()) {
+      const other = right[i];
+      if (other !== undefined && byte !== other) return byte < other ? -1 : 1;
+    }
+  }
+  return aKey < bKey ? -1 : 1;
+}
+
 /** Negative when `a` ranks as the quote; the first differing field decides and names the reason. */
 function decide(a: Candidate, b: Candidate): { order: -1 | 1; reason: OrientationReason } {
-  const aKey = assetKey(a.token);
-  const bKey = assetKey(b.token);
-  if (aKey === bKey) throw new RangeError('Candidates are the same token');
+  const byAddress = addressOrder(a.token, b.token);
   const steps: [OrientationReason, -1 | 0 | 1][] = [
     [
       'anchor_tier',
@@ -56,7 +72,7 @@ function decide(a: Candidate, b: Candidate): { order: -1 | 1; reason: Orientatio
     ['usd_hop_distance', sign((a.hopDistance ?? 0) - (b.hopDistance ?? 0))],
     ['verified_liquidity', -compareRatios(a.liquidityUsd, b.liquidityUsd) as -1 | 0 | 1],
     ['active_pool_count', sign(b.activePools - a.activePools)],
-    ['address_order', aKey < bKey ? -1 : 1],
+    ['address_order', byAddress],
   ];
   for (const [reason, order] of steps) if (order !== 0) return { order, reason };
   throw new RangeError('Candidates tie on every field');
