@@ -221,7 +221,7 @@ test('changes.sh selects Rust checks for each input in isolation', () => {
 
 test('ci requires a successful Rust job when the plan selects workspace or parity checks', () => {
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
-  const gate = workflow.match(/jq -e '([^']+)' <<< "\$RESULTS"/)?.[1];
+  const gate = workflow.match(/jq -e '[^']+' <<< "\$RESULTS"/)?.[0];
   assert.ok(gate);
   for (const [rust, parity, skip, result, expected] of [
     ['true', 'false', 'false', 'skipped', 1],
@@ -240,8 +240,9 @@ test('ci requires a successful Rust job when the plan selects workspace or parit
       check: { result: skip === 'true' ? 'skipped' : 'success' },
       rust: { result },
     };
-    const input = JSON.stringify(needs);
-    assert.equal(spawnSync('jq', ['-e', gate], { input }).status, expected, input);
+    const results = JSON.stringify(needs);
+    const verdict = spawnSync('bash', ['-c', gate], { env: { PATH: process.env.PATH, RESULTS: results } });
+    assert.equal(verdict.status, expected, results);
   }
 });
 
