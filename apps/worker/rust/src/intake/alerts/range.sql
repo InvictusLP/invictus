@@ -13,7 +13,7 @@ page AS MATERIALIZED (
  SELECT id,div(n,256),decode(lpad(to_hex(mod(n,256)::int),2,'0'),'hex')||bytes
  FROM refs WHERE n>0 OR length(bytes)=0
 ), targets AS (
- SELECT r.*,pl.pool_id,pl.chain_no,pl.deployment_id,pl.token0_id,pl.token1_id,trim(ch.name) AS chain_name
+ SELECT r.*,pl.pool_id,pl.chain_no,pr.protocol_id,pl.deployment_id,pl.token0_id,pl.token1_id,trim(ch.name) AS chain_name
  FROM page r JOIN network.chains ch ON ch.slug=r.parts[2] AND ch.vm='evm'
  JOIN dex.protocols pr ON pr.slug=r.parts[3]
  JOIN dex.variants v ON v.protocol_id=pr.protocol_id AND v.slug=r.parts[4]
@@ -37,15 +37,19 @@ page AS MATERIALIZED (
  JOIN market.positions p ON p.pool_id=x.pool_id AND p.position_ref=f.bytes
  JOIN portfolio.holdings h ON h.position_id=p.position_id AND h.principal_id=x.principal_id AND h.status='open'
  JOIN portfolio.valuations va ON va.holding_id=h.id
- JOIN wallet.wallets w ON w.id=h.wallet_id
+ JOIN wallet.wallets own ON own.id=h.wallet_id
+ JOIN wallet.wallets w ON w.principal_id=own.principal_id AND w.vm=own.vm AND w.address=own.address
+   AND w.removed_at IS NULL
+ JOIN network.chains ch ON ch.chain_no=x.chain_no
  LEFT JOIN dex.contracts m ON m.deployment_id=x.deployment_id AND m.role='position_manager'
  LEFT JOIN asset.tokens a ON a.token_id=x.token0_id LEFT JOIN asset.tokens b ON b.token_id=x.token1_id
  LEFT JOIN market.pool_cards c ON c.pool_id=x.pool_id
  WHERE x.kind<>'source-stale' AND (p.custody<>'wallet' OR p.position_model<>'nft' OR (
-   p.status='open' AND w.removed_at IS NULL AND w.vm='evm' AND w.address=p.owner AND p.liquidity IS NOT NULL
+   p.status='open' AND ch.enabled AND w.vm='evm' AND w.address=p.owner AND p.liquidity IS NOT NULL
    AND va.in_range=(p.range_lower<=va.pool_tick AND va.pool_tick<p.range_upper)
    AND a.symbol<>'' AND a.name<>'' AND a.decimals IS NOT NULL AND b.symbol<>'' AND b.name<>'' AND b.decimals IS NOT NULL
-   AND c.base_token_id IS NOT NULL AND c.quote_token_id IS NOT NULL))
+   AND c.chain_no=p.chain_no AND c.variant_id=p.variant_id AND c.protocol_id=x.protocol_id
+   AND (c.base_token_id,c.quote_token_id) IN ((x.token0_id,x.token1_id),(x.token1_id,x.token0_id))))
    AND NOT EXISTS (
      SELECT 1 FROM market.positions other JOIN market.pools op ON op.pool_id=other.pool_id
      LEFT JOIN dex.contracts om ON om.deployment_id=op.deployment_id AND om.role='position_manager'

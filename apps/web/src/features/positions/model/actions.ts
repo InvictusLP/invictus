@@ -163,6 +163,9 @@ const payout = (
 };
 
 const idsOf = (positions: readonly OpenPosition[]) => positions.map((position) => position.id);
+/** Whether every position an action acts on is still listed: one that left the list is closed or not confirmed. */
+export const stillListed = (spec: Pick<ActionSpec, 'positionIds'>, listed: readonly Pick<OpenPosition, 'id'>[]) =>
+  (spec.positionIds ?? []).every((id) => listed.some((position) => position.id === id));
 /** What a payout is received as, from the dialog's choice; the settings' own when none was chosen. */
 const exitOf = (chosen: string | undefined, settings: Settings) =>
   chosen === 'native' || chosen === 'stable' || chosen === 'auto' ? chosen : settings.exitAsset;
@@ -173,6 +176,7 @@ export const claimSpec = (positions: readonly OpenPosition[], settings: Settings
   const single = positions.length === 1 ? positions[0] : undefined;
   return {
     title: single ? `Claim fees · ${pairOf(single)}` : `Claim fees of ${plural(positions.length, 'position')}`,
+    positionIds: idsOf(positions),
     initial: { receive: settings.exitAsset },
     fields: () => [receiveField],
     rows: (values) => {
@@ -213,6 +217,7 @@ export const closeSpec = (positions: readonly OpenPosition[], settings: Settings
   const name = single ? `Close · ${pairOf(single)}` : `Close ${plural(positions.length, 'position')}`;
   return {
     title: name,
+    positionIds: idsOf(positions),
     initial: { receive: settings.exitAsset, percent: '100' },
     fields: () => [
       ...(single
@@ -414,6 +419,7 @@ export const rebalanceSpec = (
   const mine = `${settings.zapRangeLow}% to +${settings.zapRangeHigh}%`;
   return {
     title: single ? `Rebalance · ${pairOf(single)}` : `Rebalance ${plural(positions.length, 'position')}`,
+    positionIds: idsOf(positions),
     initial: { width: 'settings' },
     fields: () => [
       {

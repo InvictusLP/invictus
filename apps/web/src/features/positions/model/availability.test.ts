@@ -58,3 +58,9 @@ it('takes the list a pending position joined, whatever its time, and otherwise o
   expect(newestPositions(waiting, joined)).toBe(joined);
   expect(newestPositions(joined, { ...joined, asOf: 98 })).toBe(joined);
 });
+
+it('drops a disputed row even when another replaces it with an older valuation and the count stays the same', () => {
+  const before = { positions: [{ id: 'one' }], pending: 1, asOf: 100 };
+  const next = { positions: [{ id: 'two' }], pending: 1, asOf: 90 };
+  expect(newestPositions(before, next)).toBe(next);
+});

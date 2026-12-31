@@ -17,7 +17,7 @@ import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions/
 import { PendingPositions, pendingText } from '@/features/positions/components/pending-positions';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
-import { sendsAtOnce } from '@/features/positions/model/actions.ts';
+import { sendsAtOnce, stillListed } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import { cn } from '@/lib/cn';
@@ -73,11 +73,10 @@ export function MobileWorkstation({
   const [selected, setSelected] = useState<string | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
-  if (sheet === 'manage' && !query.data && (sheetOpen || review || adding)) {
-    setReview(null);
-    setAdding(null);
-    setSheetOpen(false);
-  }
+  const listed = query.data?.positions ?? [];
+  if (review && !stillListed(review, listed)) setReview(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, listed)) setAdding(null);
+  if (sheet === 'manage' && !query.data && sheetOpen) setSheetOpen(false);
   useReturnFocus(review !== null || adding !== null);
   const refreshHoldings = useRefreshHoldings();
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();

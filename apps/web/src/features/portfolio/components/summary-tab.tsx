@@ -28,7 +28,9 @@ const STATE = {
   'out-of-range': { label: 'Out of range', fill: 'bg-neg', dot: 'bg-neg' },
 } as const;
 
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
+/** A count with its word; nothing while the count is not known. */
+const plural = (count: number | null, one: string) =>
+  count === null ? null : `${count} ${one}${count === 1 ? '' : 's'}`;
 /** How many rows a region shows: the regions stand side by side, and are the same height when they hold as many. */
 const ROWS = 4;
 
@@ -44,12 +46,13 @@ function Top({ data }: { data: PortfolioSummary }) {
   useReturnFocus(claiming);
   const { mask } = useHidden();
   const { positions } = data.unclaimed;
+  if (claiming && positions === null) setClaiming(false);
   const fees = isExact(data.unclaimedFeesUsd) ? (formatUsd(data.unclaimedFeesUsd.value, money) ?? '') : '';
   const claim: ActionSpec = {
     title: 'Claim fees',
     fields: () => [],
     rows: () => [
-      { label: 'Positions', value: String(positions) },
+      { label: 'Positions', value: String(positions ?? '') },
       { label: 'Fees', value: fees },
     ],
     commit: () => `Claim ${fees}`,
@@ -106,12 +109,7 @@ function Top({ data }: { data: PortfolioSummary }) {
             // Red, as every claim of the terminal is; its preview still confirms what is claimed.
             // On a phone it moves under the figures, so it never crowds the name of this one.
             <span className="hidden md:inline-flex">
-              <Button
-                variant="commit"
-                size="md"
-                disabled={positions === 0 || fees === ''}
-                onClick={() => setClaiming(true)}
-              >
+              <Button variant="commit" size="md" disabled={!positions || fees === ''} onClick={() => setClaiming(true)}>
                 Claim
               </Button>
             </span>
@@ -125,7 +123,7 @@ function Top({ data }: { data: PortfolioSummary }) {
         variant="commit"
         size="touchFull"
         className="md:hidden"
-        disabled={positions === 0 || fees === ''}
+        disabled={!positions || fees === ''}
         onClick={() => setClaiming(true)}
       >
         Claim fees
@@ -194,7 +192,7 @@ function Health({ data }: { data: PortfolioSummary }) {
             key={bucket.state}
             mark={<span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATE[bucket.state].dot)} />}
             name={STATE[bucket.state].label}
-            count={bucket.positions}
+            {...(bucket.positions === null ? {} : { count: bucket.positions })}
             value={<Usd value={bucket.valueUsd} asOf={data.asOf} />}
             share={shareText(bucket.percent)}
             quiet={bucket.positions === 0}

@@ -169,17 +169,20 @@ const lookPositions = (trx: Db, targets: readonly (ReturnType<typeof parsePositi
   JOIN market.positions p ON p.pool_id = pl.pool_id AND p.position_ref = decode(x.ref_hex, 'hex')
   JOIN portfolio.holdings h ON h.position_id = p.position_id AND h.principal_id = x.principal_id AND h.status = 'open'
   JOIN portfolio.valuations va ON va.holding_id = h.id
-  JOIN wallet.wallets w ON w.id = h.wallet_id
+  JOIN wallet.wallets own ON own.id = h.wallet_id
+  JOIN wallet.wallets w ON w.principal_id = own.principal_id AND w.vm = own.vm AND w.address = own.address
+    AND w.removed_at IS NULL
   LEFT JOIN dex.contracts m ON m.deployment_id = d.deployment_id AND m.role = 'position_manager'
   LEFT JOIN asset.tokens a ON a.token_id = pl.token0_id
   LEFT JOIN asset.tokens b ON b.token_id = pl.token1_id
   LEFT JOIN market.pool_cards c ON c.pool_id = pl.pool_id
   WHERE (p.custody <> 'wallet' OR p.position_model <> 'nft' OR (
-    p.status = 'open' AND w.removed_at IS NULL AND w.vm = 'evm' AND w.address = p.owner AND p.liquidity IS NOT NULL
+    p.status = 'open' AND ch.enabled AND w.vm = 'evm' AND w.address = p.owner AND p.liquidity IS NOT NULL
     AND va.in_range = (p.range_lower <= va.pool_tick AND va.pool_tick < p.range_upper)
     AND a.symbol <> '' AND a.name <> '' AND a.decimals IS NOT NULL
     AND b.symbol <> '' AND b.name <> '' AND b.decimals IS NOT NULL
-    AND c.base_token_id IS NOT NULL AND c.quote_token_id IS NOT NULL))
+    AND c.chain_no = pl.chain_no AND c.variant_id = pl.variant_id AND c.protocol_id = pr.protocol_id
+    AND (c.base_token_id, c.quote_token_id) IN ((pl.token0_id, pl.token1_id), (pl.token1_id, pl.token0_id))))
     AND NOT EXISTS (
       SELECT 1 FROM market.positions other JOIN market.pools op ON op.pool_id = other.pool_id
       LEFT JOIN dex.contracts om ON om.deployment_id = op.deployment_id AND om.role = 'position_manager'

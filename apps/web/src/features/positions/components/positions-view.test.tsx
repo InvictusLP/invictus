@@ -28,22 +28,30 @@ const show = (positions: typeof list.positions, pending: number, search = '') =>
       </NuqsTestingAdapter>
     </QueryClientProvider>,
   );
-  return { rows: html.split('<li').length - 1, text: html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') };
+  return {
+    rows: html.split('<li').length - 1,
+    text: html
+      .replace(/<[^>]*>/g, ' ')
+      .replaceAll('&#x27;', "'")
+      .replace(/\s+/g, ' '),
+  };
 };
 
 it('lists what is read and counts what is not, under any filter', () => {
   const whole = show(list.positions, 0);
-  expect(whole.text).not.toContain('still being read');
+  expect(whole.text).not.toContain('confirmed yet');
   const some = show(list.positions, 1);
   expect(some.rows).toBe(whole.rows);
-  expect(some.text).toContain('1 position is still being read');
+  expect(some.text).toContain("1 position across your wallets can't be confirmed yet");
   for (const state of ['in-range', 'near-edge', 'out-of-range'])
-    expect(show(list.positions, 2, `?state=${state}`).text).toContain('2 positions are still being read');
+    expect(show(list.positions, 2, `?state=${state}`).text).toContain(
+      "2 positions across your wallets can't be confirmed yet",
+    );
 });
 
-it('never says there are no positions while one is still being read', () => {
+it("never says there are no positions while one can't be confirmed", () => {
   const only = show([], 1).text;
-  expect(only).toContain('1 position is still being read');
+  expect(only).toContain("1 position across your wallets can't be confirmed yet");
   expect(only).not.toContain('No open positions');
   expect(show([], 0).text).toContain('No open positions');
 });

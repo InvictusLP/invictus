@@ -47,7 +47,11 @@ const show = (view: ReactNode) =>
       </NuqsTestingAdapter>
     </QueryClientProvider>,
   );
-const textOf = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const textOf = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .replaceAll('&#x27;', "'")
+    .replace(/\s+/g, ' ');
 const times = (text: string, part: string) => text.split(part).length - 1;
 
 it('writes the state of the ranges and the largest part of the liquidity once each', () => {
@@ -58,19 +62,25 @@ it('writes the state of the ranges and the largest part of the liquidity once ea
   expect(text).toMatch(/\d+ gain \/ \d+ loss days/);
 });
 
-it('counts the positions still being read beside the ranges, and says why a total is missing', () => {
-  const unread = { status: 'unavailable' as const, reason: 'a position is still being read' };
-  answers.summary = { ...summary, pending: 2, activeLiquidityUsd: unread };
-  const html = show(<SummaryTab period="30d" />);
-  expect(times(textOf(html), '2 positions are still being read')).toBe(2);
-  expect(html).toContain(unread.reason);
-  // An account with nothing else yet is not an empty one.
-  answers.summary = {
-    ...summary,
-    ...{ pending: 1, realized: [], activeRanges: 0, allocation: { chain: [], protocol: [], token: [] } },
+it('counts the positions that are not confirmed, and shows no count or total of the open ones', () => {
+  const unread = { status: 'unavailable' as const, reason: "a position can't be confirmed yet" };
+  const unknown = { positions: null, valueUsd: unread, percent: null };
+  const open = {
+    ...{ activeRanges: null, activeLiquidityUsd: unread, unclaimedFeesUsd: unread },
+    unclaimed: { positions: null, largest: null },
+    health: { inRange: unknown, nearEdge: unknown, outOfRange: unknown },
+    allocation: { chain: [], protocol: [], token: [] },
   };
+  answers.summary = { ...summary, pending: 2, ...open };
+  const html = show(<SummaryTab period="30d" />);
+  expect(times(textOf(html), "2 positions across your wallets can't be confirmed yet")).toBe(3);
+  expect(textOf(html)).not.toMatch(/\d+ ranges?|\d+ positions? (?!across)|No liquidity|null/);
+  expect(textOf(show(<SummaryTab period="30d" />))).toContain('In range');
+  expect(html).toContain(unread.reason.replace("'", '&#x27;'));
+  // An account with nothing else yet is not an empty one.
+  answers.summary = { ...summary, ...open, pending: 1, realized: [] };
   const text = textOf(show(<SummaryTab period="30d" />));
-  expect(text).toContain('1 position is still being read');
+  expect(text).toContain("1 position across your wallets can't be confirmed yet");
   expect(text).not.toContain('No liquidity');
   answers.summary = null;
 });

@@ -49,6 +49,8 @@ export async function compare({ db, pool, worker, sql, after, now, user }) {
   for (const [missing, stored, params] of [
     ['UPDATE market.positions SET liquidity=NULL', 'UPDATE market.positions SET liquidity=1000000000000000000'],
     ["UPDATE asset.tokens SET symbol='' WHERE token_id=1", "UPDATE asset.tokens SET symbol='AAA' WHERE token_id=1"],
+    ['UPDATE market.pool_cards SET variant_id=9', 'UPDATE market.pool_cards SET variant_id=1'],
+    ['UPDATE wallet.wallets SET removed_at=now()', 'UPDATE wallet.wallets SET removed_at=NULL'],
     [
       'DELETE FROM portfolio.valuations',
       'INSERT INTO portfolio.valuations SELECT * FROM jsonb_populate_record(NULL::portfolio.valuations,$1)',

@@ -21,7 +21,7 @@ import {
 } from '@/features/positions/components/position-row.tsx';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
-import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '@/features/positions/model/actions.ts';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce, stillListed } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import { routes } from '@/lib/routes';
@@ -65,10 +65,9 @@ function Positions({ identity, fullRange }: { identity: PoolPathIdentity; fullRa
     else setReview(spec);
   };
   const query = usePositions(false, false);
-  if (!query.data && (review || adding)) {
-    setReview(null);
-    setAdding(null);
-  }
+  const listed = query.data?.positions ?? [];
+  if (review && !stillListed(review, listed)) setReview(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, listed)) setAdding(null);
   const auth = useAuth();
   if (auth.status === 'signed-out') return <SignInState context="positions" compact />;
   if (query.isPending)

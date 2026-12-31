@@ -20,7 +20,7 @@ import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePositions } from '../hooks/use-positions';
 import { useRefreshHoldings } from '../hooks/use-refresh-holdings';
-import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '../model/actions';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce, stillListed } from '../model/actions';
 import { hasFees, isFullRange } from '../model/read';
 import { PendingPositions, pendingText } from './pending-positions';
 import { COLUMNS, PositionRow, type RowAction } from './position-row';
@@ -46,10 +46,8 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
   useRememberTab(routes.positions, filter);
   const [action, setAction] = useState<ActionSpec | null>(null);
   const [adding, setAdding] = useState<OpenPosition | null>(null);
-  if (!query.data && (action || adding)) {
-    setAction(null);
-    setAdding(null);
-  }
+  if (action && !stillListed(action, rows)) setAction(null);
+  if (adding && !stillListed({ positionIds: [adding.id] }, rows)) setAdding(null);
   const sendSpec = useSendSpec();
 
   const scope = useChainScope();

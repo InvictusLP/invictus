@@ -2,8 +2,23 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
-import { EMPTY, FULL, seed, tokenHash } from './seed.ts';
-import { agreed, askRust, askTypeScript, cookie, signIn, startRust, startTypeScript } from './servers.ts';
+import { webOrigin } from '../fakes/services.ts';
+import { EMPTY, FULL, OTHER, seed, tokenHash } from './seed.ts';
+import {
+  type Ask,
+  agreed,
+  askRust,
+  askTypeScript,
+  cookie,
+  signIn,
+  startRust,
+  startTypeScript,
+  type Vendor,
+} from './servers.ts';
+
+/** The second wallet of the full account: it holds some of its positions, the first one holds others. */
+const SECOND = '0190a0b0-0000-7000-8000-0000000000a4';
+const ADDRESS = `0x${'a4'.repeat(20)}`;
 
 let database: TestDatabase;
 let owner: pg.Pool;
@@ -16,9 +31,27 @@ beforeAll(async () => {
   owner = database.pool();
   await seed(owner);
   redis = new Redis(inject('redisUrl'), { db: 4 });
-  await signIn(owner, redis, { [tokenHash('full')]: FULL, [tokenHash('empty')]: EMPTY }, EMPTY);
-  app = await startTypeScript(database.pool({ options: '-c role=api' }), redis);
-  rust = await startRust(database.url);
+  await signIn(
+    owner,
+    redis,
+    { [tokenHash('full')]: FULL, [tokenHash('empty')]: EMPTY, [tokenHash('other')]: OTHER },
+    EMPTY,
+  );
+  const { rows } = await owner
+    .query<{ user: string }>(
+      `UPDATE wallet.wallets SET privy_wallet_id = 'pw-second' WHERE id = '${SECOND}';
+     UPDATE users.principals SET privy_user_id = coalesce(privy_user_id, 'full-user') WHERE id = '${FULL}'`,
+    )
+    .then(() => owner.query(`SELECT privy_user_id AS user FROM users.principals WHERE id = '${FULL}'`));
+  const keys = ['pw-second', 'pw-second-again'];
+  const vendor: Vendor = {
+    logins: {},
+    wallets: {
+      [rows[0]?.user ?? '']: keys.map((id) => ({ id, family: 'evm', address: ADDRESS, origin: 'created' })),
+    },
+  };
+  app = await startTypeScript(database.pool({ options: '-c role=api' }), redis, vendor);
+  rust = await startRust(database.url, vendor);
 });
 
 afterAll(async () => {
@@ -58,62 +91,33 @@ async function restore() {
 }
 beforeEach(restore);
 
-it('checks beyond the page and only within the requested account and chain', async () => {
-  const page = await read(first, 200);
-  await owner.query("UPDATE market.positions SET owner = decode(repeat('a1',20),'hex') WHERE position_id = 2");
-  await read(first, 503);
-  await read(summary, 503);
-  await read(`${summary}?chain=base`, 503);
-  await read(`${summary}?chain=solana`, 200);
-  await read(first, 200, 'empty');
-  await read('/v1/me/wallets', 200);
-  await read('/v1/me/portfolio/history?cursor=0', 200);
-  await restore();
-  expect(await read(first, 200)).toEqual(page);
-});
-
-it.each(["status = 'closed', closed_at = now()", 'range_upper = -400000'])(
-  'refuses a contradictory open holding: %s',
-  async (change) => {
-    await owner.query(`UPDATE market.positions SET ${change} WHERE position_id = 2`);
-    await read(first, 503);
-    await read(summary, 503);
-  },
-);
-
-it('refuses competing pool bindings even without a second holding', async () => {
-  await owner.query(`INSERT INTO market.positions
-    (chain_no,variant_id,position_model,pool_id,position_ref,owner,status,range_lower,range_upper,liquidity,block_number)
-    SELECT chain_no,variant_id,position_model,1,position_ref,decode(repeat('bb',20),'hex'),'open',-60,60,1,2
-    FROM market.positions WHERE position_id = 2`);
-  await read(first, 503);
-  await read(summary, 503);
-});
-
 type List = { positions: { id: string }[]; nextCursor: string | null; pending: number };
-type Summary = { pending: number; activeRanges: number; health: Record<string, { positions: number }> };
+type Summary = { pending: number; activeRanges: number | null; health: Record<string, { positions: number | null }> };
 const all = '/v1/me/positions?limit=100';
 const list = async () => (await read(all, 200)) as List;
-const unread = { status: 'unavailable', reason: 'a position is still being read' };
-const unknown = { valueUsd: unread, percent: null };
+const unread = { status: 'unavailable', reason: "a position can't be confirmed yet" };
+const unknown = { positions: null, valueUsd: unread, percent: null };
 const withheld = {
   activeLiquidityUsd: unread,
   totalPnlUsd: unread,
   totalReturnPercent: unread,
   unclaimedFeesUsd: unread,
-  unclaimed: { largest: null },
+  activeRanges: null,
+  unclaimed: { positions: null, largest: null },
+  allocation: { chain: [], protocol: [], token: [] },
   health: { inRange: unknown, nearEdge: unknown, outOfRange: unknown },
 };
 const VALUATION = `DELETE FROM portfolio.valuations va USING portfolio.holdings h
   WHERE h.id = va.holding_id AND h.position_id`;
 
-async function expectPending(pending: number, whole: List) {
-  const [page, totals] = [await list(), (await read(summary, 200)) as Summary];
+/** Every row of `whole` but `rows` of them is still there as it was, and the rest is a count alone. */
+async function expectPending(pending: number, whole: List, rows = pending) {
+  const page = await list();
   expect(page.pending).toBe(pending);
-  expect(page.positions).toHaveLength(whole.positions.length - pending);
-  expect(totals).toMatchObject({ pending, ...withheld });
-  const counted = Object.values(totals.health).reduce((n, { positions }) => n + positions, 0);
-  expect(counted).toBe(page.positions.length);
+  expect(page.positions).toHaveLength(whole.positions.length - rows);
+  expect(whole.positions).toEqual(expect.arrayContaining(page.positions));
+  expect(Object.keys(page).sort()).toEqual(['asOf', 'nextCursor', 'pending', 'positions']);
+  expect(await read(summary, 200)).toMatchObject({ pending, ...withheld });
   return page;
 }
 
@@ -198,17 +202,133 @@ describe('a position still being read', () => {
     expect(seen).toEqual(whole.positions.map(({ id }) => id));
   });
 
-  it('refuses when another position, or the same one, is contradictory', async () => {
+  it('counts one that is missing data and contradictory once, beside another that is contradictory', async () => {
+    const whole = await list();
     await owner.query(`${VALUATION} = 2`);
     await owner.query("UPDATE market.positions SET owner = decode(repeat('a1',20),'hex') WHERE position_id = 2");
-    await read(first, 503);
-    await read(summary, 503);
-    await restore();
-    await read(first, 200);
+    await expectPending(1, whole);
     await owner.query("UPDATE market.positions SET status = 'closed', closed_at = now() WHERE position_id = 1");
+    await expectPending(2, whole);
+    await owner.query("UPDATE market.positions SET status = 'open', closed_at = NULL WHERE position_id = 1");
+  });
+});
+
+describe('a position whose stored rows contradict each other', () => {
+  /** The same token as position 2, open in another pool: `own` in the account, or in another one. */
+  const twin = (pool: string, own: boolean) =>
+    owner.query(`INSERT INTO market.positions
+      (chain_no,variant_id,position_model,pool_id,position_ref,owner,status,range_lower,range_upper,liquidity,block_number)
+      SELECT chain_no,variant_id,position_model,${pool},decode(lpad(encode(position_ref,'hex'),64,'0'),'hex'),
+        ${own ? 'owner' : "decode(repeat('bb',20),'hex')"},'open',-60,60,1,2
+      FROM market.positions WHERE position_id = 2`);
+  const twins = 'octet_length(position_ref) = 32 AND position_id > 60';
+  afterEach(async () => {
+    await owner.query(`
+      DELETE FROM portfolio.valuations va USING portfolio.holdings h JOIN market.positions USING (position_id)
+        WHERE va.holding_id = h.id AND ${twins};
+      DELETE FROM portfolio.holdings h USING market.positions p WHERE p.position_id = h.position_id AND
+        octet_length(p.position_ref) = 32 AND p.position_id > 60;
+      DELETE FROM market.positions WHERE ${twins};
+      DELETE FROM market.pools WHERE pool_ref = decode(repeat('eb',20),'hex');
+      DELETE FROM dex.contracts WHERE role = 'position_manager';
+      DELETE FROM dex.deployments WHERE slug = 'elsewhere';
+      UPDATE market.positions SET liquidity = 1002 WHERE position_id = 2`);
+  });
+
+  it.each([
+    ['closed', "status = 'closed', closed_at = now()"],
+    [
+      'burned before its history is read',
+      "status = 'closed', closed_at = now(), liquidity = 0, revision = revision + 1",
+    ],
+    ['transferred before its history is read', "owner = decode(repeat('77',20),'hex'), revision = revision + 1"],
+    ['of an old range with new liquidity', 'range_upper = -400000, liquidity = 777, block_number = block_number + 1'],
+  ])('is left out and counted when it is %s, and every other one is kept', async (_, change) => {
+    const [whole, totals] = [await list(), await read(summary, 200)];
+    const others = await read(all, 200, 'other');
+    await owner.query(`UPDATE market.positions SET ${change} WHERE position_id = 2`);
+    await expectPending(1, whole);
+    // Whatever the page, and only for the account and the chain that hold it.
+    expect(await read(first, 200)).toMatchObject({ pending: 1 });
+    expect(await read(`${summary}?chain=base`, 200)).toMatchObject({ pending: 1, ...withheld });
+    expect(await read(`${summary}?chain=solana`, 200)).toMatchObject({ pending: 0, activeRanges: expect.any(Number) });
+    expect(await read(all, 200, 'empty')).toMatchObject({ positions: [], pending: 0 });
+    expect(await read(all, 200, 'other')).toEqual(others);
+    await read('/v1/me/wallets', 200);
+    await read('/v1/me/portfolio/history?cursor=0', 200);
+    await restore();
+    await owner.query('UPDATE market.positions SET liquidity = 1002 WHERE position_id = 2');
+    expect(await list()).toEqual(whole);
+    expect(await read(summary, 200)).toEqual(totals);
+  });
+
+  it('is counted once while its token is open in two pools, whoever owns the other row', async () => {
+    const whole = await list();
+    await twin('1', false);
+    await expectPending(1, whole);
+    await owner.query(`DELETE FROM market.positions WHERE ${twins}`);
+    await twin('1', true);
+    await expectPending(1, whole);
+    // The other row is valued as well, and would be a good one alone: neither is shown.
+    await owner.query(`
+      INSERT INTO portfolio.holdings (principal_id, wallet_id, position_id, status, opened_at, capital_usd)
+        SELECT h.principal_id, h.wallet_id, p.position_id, 'open', now(), 1
+        FROM portfolio.holdings h, market.positions p WHERE h.position_id = 2 AND ${twins.replaceAll('position_', 'p.position_')};
+      INSERT INTO portfolio.valuations
+        (holding_id, principal_id, amount0, amount1, pool_tick, in_range, value_usd, value_state, block_number, as_of)
+        SELECT h.id, h.principal_id, 1, 1, 0, true, 1, 'exact', 2, now()
+        FROM portfolio.holdings h JOIN market.positions p USING (position_id)
+        WHERE ${twins.replaceAll('position_', 'p.position_')}`);
+    await expectPending(1, whole);
+  });
+
+  it('is unavailable only when two rows may be one position or two', async () => {
+    const whole = await list();
+    await owner.query(`
+      INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
+        SELECT d.chain_no, d.vm, d.variant_id, 'elsewhere', 'test' FROM dex.deployments d
+        JOIN market.pools USING (deployment_id) JOIN market.positions USING (pool_id) WHERE position_id = 2;
+      INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+          token1_id, fee_kind, fee_ppb, tick_spacing)
+        SELECT p.chain_no, p.variant_id, p.family, p.pool_model, d.deployment_id, decode(repeat('eb',20),'hex'),
+          p.pair_id, p.token0_id, p.token1_id, p.fee_kind, p.fee_ppb, p.tick_spacing
+        FROM market.positions JOIN market.pools p USING (pool_id), dex.deployments d
+        WHERE position_id = 2 AND d.slug = 'elsewhere'`);
+    const elsewhere = "(SELECT pool_id FROM market.pools WHERE pool_ref = decode(repeat('eb',20),'hex'))";
+    const contract = (deployment: string, byte: string) =>
+      owner.query(`INSERT INTO dex.contracts (deployment_id, vm, role, address)
+        VALUES (${deployment}, 'evm', 'position_manager', decode(repeat('${byte}',20),'hex'))
+        ON CONFLICT (deployment_id, role) DO UPDATE SET address = excluded.address`);
+    const [here, there] = [
+      '(SELECT deployment_id FROM market.pools JOIN market.positions USING (pool_id) WHERE position_id = 2)',
+      "(SELECT deployment_id FROM dex.deployments WHERE slug = 'elsewhere')",
+    ];
+
+    // Which contract each number is a token of is not stored: one position, or two.
+    await twin(elsewhere, true);
     await read(first, 503);
     await read(summary, 503);
-    await owner.query("UPDATE market.positions SET status = 'open', closed_at = NULL WHERE position_id = 1");
+    await read(`${summary}?chain=base`, 503);
+    await read(`${summary}?chain=solana`, 200);
+    await read(all, 200, 'empty');
+    // Two contracts: two tokens, and only the one with no history is not confirmed.
+    await contract(here, 'c1');
+    await contract(there, 'c2');
+    await expectPending(1, whole, 0);
+    // One contract: one token, in two pools.
+    await contract(there, 'c1');
+    await expectPending(1, whole);
+  });
+
+  it('is never an empty account when every position is one', async () => {
+    const whole = await list();
+    const direct = whole.positions.filter(({ id }) => !id.startsWith('solana:')).length;
+    const { rows } = await owner.query('SELECT position_id, owner FROM market.positions WHERE position_id < 7');
+    await owner.query("UPDATE market.positions SET owner = decode(repeat('77',20),'hex') WHERE position_id < 7");
+    expect((await expectPending(direct, whole)).pending).toBeGreaterThan(1);
+    for (const row of rows)
+      await owner.query('UPDATE market.positions SET owner = $2 WHERE position_id = $1', [row.position_id, row.owner]);
+    expect(await list()).toEqual(whole);
   });
 });
 
@@ -229,4 +349,70 @@ it('leaves a withdrawn position whose token was kept out of the list and the cou
   expect(await read(summary, 200)).toEqual(totals);
   await add(1);
   expect(await read(all, 200)).toEqual({ ...(page as List), pending: 1 });
+});
+
+describe('a removed wallet', () => {
+  const write = (server: string, ask: Ask, path: string) => {
+    const headers = { ...cookie('full'), origin: webOrigin, 'idempotency-key': `wallet-${Math.random()}` };
+    const body = ask.body === undefined ? {} : { 'content-type': 'application/json' };
+    const sent = { ...ask, headers: { ...headers, ...body } };
+    return server === 'Rust' ? askRust(rust.port, path, sent) : askTypeScript(app, path, sent);
+  };
+  const remove = (server: string) => write(server, { method: 'DELETE' }, `/v1/me/wallets/evm:${ADDRESS}`);
+  const add = (server: string, privyWalletId: string) =>
+    write(
+      server,
+      {
+        method: 'POST',
+        body: JSON.stringify({ family: 'evm', name: 'Second', privyWalletId, origin: 'created' }),
+      },
+      '/v1/me/wallets',
+    );
+  const names = ({ positions }: List) => positions.map(({ id }) => id);
+
+  it.each([
+    ['Rust', 'TypeScript', 'pw-second'],
+    ['TypeScript', 'Rust', 'pw-second'],
+    ['Rust', 'TypeScript', 'pw-second-again'],
+  ])('takes its positions out, by %s, and brings them back, by %s under %s', async (from, to, key) => {
+    const [whole, totals] = [await list(), await read(summary, 200)];
+    const { rows } = await owner.query<{ held: string; kept: string }>(
+      `SELECT count(*) FILTER (WHERE address = decode($1, 'hex')) AS held,
+         count(*) FILTER (WHERE address <> decode($1, 'hex')) AS kept
+       FROM portfolio.holdings h JOIN wallet.wallets w ON w.id = h.wallet_id
+       WHERE h.status = 'open' AND h.principal_id = $2`,
+      [ADDRESS.slice(2), FULL],
+    );
+    const [held, kept] = [Number(rows[0]?.held), Number(rows[0]?.kept)];
+    expect(held).toBeGreaterThan(0);
+    expect(kept).toBeGreaterThan(0);
+    const others = await read(all, 200, 'other');
+
+    expect((await remove(from)).status).toBe(204);
+    const left = await list();
+    expect(left.pending).toBe(0);
+    expect(left.positions).toHaveLength(kept);
+    expect(whole.positions).toEqual(expect.arrayContaining(left.positions));
+    const shown = (await read(summary, 200)) as Summary;
+    expect(shown.pending).toBe(0);
+    expect(Object.values(shown.health).reduce((n, { positions }) => n + (positions ?? 0), 0)).toBe(kept);
+    await read(`${summary}?chain=base`, 200);
+    expect(await read(all, 200, 'other')).toEqual(others);
+
+    // The address in another account: that one counts what the address owns, and gets no row of the first account's.
+    await owner.query(
+      `INSERT INTO wallet.wallets (principal_id, vm, address, kind, origin) VALUES ($1, 'evm', decode($2, 'hex'), 'linked', 'linked')`,
+      [EMPTY, ADDRESS.slice(2)],
+    );
+    expect(await read(all, 200, 'empty')).toMatchObject({ positions: [], pending: held });
+    expect(await read(summary, 200, 'empty')).toMatchObject({ pending: held, ...withheld });
+    expect(names(await list())).toEqual(names(left));
+    await owner.query('DELETE FROM wallet.wallets WHERE principal_id = $1', [EMPTY]);
+
+    expect((await add(to, key)).status).toBe(201);
+    const back = await list();
+    expect(back.pending).toBe(0);
+    expect(names(back)).toEqual(names(whole));
+    expect(await read(summary, 200)).toEqual(totals);
+  });
 });

@@ -113,9 +113,11 @@ describe('range alerts', () => {
     expect(await run(at(60))).toMatchObject({ crossings: 1, notified: 1 });
     expect(await run(at(120))).toMatchObject({ crossings: 0, notified: 0 });
     await setRange(true);
-    // A position still being read is not judged; it is once its data is stored.
+    // A position that cannot be confirmed is not judged; it is once its rows are stored and agree.
     for (const [missing, stored] of [
       ['UPDATE market.positions SET liquidity = NULL', 'UPDATE market.positions SET liquidity = 1'],
+      ['UPDATE market.pool_cards SET variant_id = 9', 'UPDATE market.pool_cards SET variant_id = 1'],
+      ['UPDATE wallet.wallets SET removed_at = now()', 'UPDATE wallet.wallets SET removed_at = NULL'],
       ["UPDATE asset.tokens SET name = ''", "UPDATE asset.tokens SET name = 'Token'"],
       [
         'DELETE FROM portfolio.valuations',

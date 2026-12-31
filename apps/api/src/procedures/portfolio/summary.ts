@@ -13,7 +13,7 @@ import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { wireChain } from '../../reads/chain.ts';
 import { missing } from '../../reads/figure.ts';
-import { COMPLETE, checkedPositions } from '../../reads/open-positions.ts';
+import { checkedPositions, HOLDING_WALLET } from '../../reads/open-positions.ts';
 import { storedUsd } from '../../reads/portfolio.ts';
 
 type Period = PortfolioSummary['period'];
@@ -22,7 +22,7 @@ type Bucket = 'in' | 'near' | 'out';
 const HEAT_DAYS = 182;
 const SLICES = 8;
 const DAY_MS = 86_400_000;
-const PENDING = 'a position is still being read';
+const PENDING = "a position can't be confirmed yet";
 
 type GroupRow = {
   chain: string;
@@ -54,7 +54,8 @@ JOIN market.pools pl ON pl.pool_id = p.pool_id
 JOIN network.chains ch ON ch.chain_no = pl.chain_no
 JOIN dex.variants v ON v.variant_id = pl.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-WHERE h.status = 'open' AND ($1::smallint IS NULL OR pl.chain_no = $1) AND ${COMPLETE}
+${HOLDING_WALLET}
+WHERE h.status = 'open' AND ($1::smallint IS NULL OR pl.chain_no = $1)
 GROUP BY ch.caip2, pr.slug, bucket`;
 
 const DAYS = `
@@ -110,12 +111,15 @@ export const getPortfolioSummary = handler('getPortfolioSummary', async ({ setti
             )
           ).rows[0]?.chain_no;
     if (chain === undefined) throw new AppError(404, 'not_found', 'No such chain');
-    const { rows: groups, pending } = await checkedPositions<GroupRow>(
+    const { rows, pending } = await checkedPositions<GroupRow>(
       client,
       GROUPS,
       [chain, nearEdgePercent],
       '$1::smallint IS NULL OR p.chain_no = $1',
     );
+    // One position that is not confirmed leaves no figure of the open ones whole, a count included.
+    const whole = pending === 0;
+    const groups = whole ? rows : [];
     const days = (await client.query<DayRow>(DAYS, [chain, since(HEAT_DAYS), today])).rows;
     const totals = (await client.query<{ realized: string | null; partial: boolean; at: string }>(TOTALS, [chain]))
       .rows[0];
@@ -131,7 +135,7 @@ export const getPortfolioSummary = handler('getPortfolioSummary', async ({ setti
     // A figure over groups: the measured value, and its text when there is one, for the shares.
     type Sum = { usd: Measured<string>; text: string | null };
     const sumOf = (rows: readonly GroupRow[]): Sum => {
-      if (pending > 0) return { usd: missing(PENDING), text: null };
+      if (!whole) return { usd: missing(PENDING), text: null };
       if (rows.length === 0) return { usd: missing('no open position has been valued yet'), text: null };
       const at = Math.min(...rows.map((row) => Number(row.oldest)));
       if (rows.some((row) => row.unvalued > 0 || row.value === null))
@@ -149,8 +153,9 @@ export const getPortfolioSummary = handler('getPortfolioSummary', async ({ setti
     const bucket = (key: Bucket) => {
       const rows = groups.filter((row) => row.bucket === key);
       // No position in a state is a measured zero of it, not a missing figure.
-      const part: Sum = rows.length === 0 && pending === 0 ? { usd: storedUsd('0', now, ''), text: '0' } : sumOf(rows);
-      return { positions: rows.reduce((n, row) => n + row.positions, 0), valueUsd: part.usd, percent: shareOf(part) };
+      const part: Sum = rows.length === 0 && whole ? { usd: storedUsd('0', now, ''), text: '0' } : sumOf(rows);
+      const positions = whole ? rows.reduce((n, row) => n + row.positions, 0) : null;
+      return { positions, valueUsd: part.usd, percent: shareOf(part) };
     };
     const slices = (keyOf: (row: GroupRow) => string) => {
       const byKey = new Map<string, GroupRow[]>();
@@ -189,8 +194,8 @@ export const getPortfolioSummary = handler('getPortfolioSummary', async ({ setti
         : { status: 'exact', value: sum(valued.map((row) => row.realized as string)), observedAt: rollupAt };
     const live = groups.length === 0 ? now : Math.min(...groups.map((row) => Number(row.oldest)));
     const notStored = (what: string) => missing(`${what} is not stored yet`);
-    const ofOpen = (what: string) => (pending > 0 ? missing(PENDING) : notStored(what));
-    const active = bucket('in').positions + bucket('near').positions;
+    const ofOpen = (what: string) => (!whole ? missing(PENDING) : notStored(what));
+    const active = whole ? groups.reduce((n, row) => (row.bucket === 'out' ? n : n + row.positions), 0) : null;
 
     return {
       period,
@@ -218,7 +223,7 @@ export const getPortfolioSummary = handler('getPortfolioSummary', async ({ setti
       bestDay: best ? { day: best.day, valueUsd: best.realized as string } : null,
       heat: days.map((row) => ({ day: row.day, valueUsd: dayUsd(row) })),
       unclaimedFeesUsd: ofOpen('the unclaimed fees'),
-      unclaimed: { positions: 0, largest: null },
+      unclaimed: { positions: whole ? 0 : null, largest: null },
       health: { inRange: bucket('in'), nearEdge: bucket('near'), outOfRange: bucket('out') },
       allocation: {
         chain: slices((row) => wireChain(row.chain)),

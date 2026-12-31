@@ -6,8 +6,17 @@ export const positionUnavailable = (error: unknown): error is ApiError =>
   error instanceof ApiError && error.status === 503;
 
 /** The newer list. A position read since then may carry an older time than the answer it was missing from. */
-export const newestPositions = (before: unknown, next: unknown) =>
-  (before as PositionList | undefined)?.pending === (next as PositionList).pending ? newestFirst(before, next) : next;
+export const newestPositions = (before: unknown, next: unknown) => {
+  const previous = before as PositionList | undefined;
+  const current = next as PositionList;
+  if (
+    previous?.pending !== current.pending ||
+    previous?.positions.length !== current.positions.length ||
+    previous.positions.some(({ id }, index) => id !== current.positions[index]?.id)
+  )
+    return next;
+  return newestFirst(before, next);
+};
 
 const chains = (key: QueryKey) => (key[4] as { chain?: string } | undefined)?.chain?.split(',') ?? ['all'];
 
