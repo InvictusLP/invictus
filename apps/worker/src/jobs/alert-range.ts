@@ -178,6 +178,7 @@ const lookPositions = (trx: Db, targets: readonly (ReturnType<typeof parsePositi
   LEFT JOIN market.pool_cards c ON c.pool_id = pl.pool_id
   WHERE (p.custody <> 'wallet' OR p.position_model <> 'nft' OR (
     p.status = 'open' AND ch.enabled AND w.vm = 'evm' AND w.address = p.owner AND p.liquidity IS NOT NULL
+    AND (p.liquidity <> 0 OR (va.amount0 = 0 AND va.amount1 = 0))
     AND va.in_range = (p.range_lower <= va.pool_tick AND va.pool_tick < p.range_upper)
     AND a.symbol <> '' AND a.name <> '' AND a.decimals IS NOT NULL
     AND b.symbol <> '' AND b.name <> '' AND b.decimals IS NOT NULL
@@ -187,9 +188,19 @@ const lookPositions = (trx: Db, targets: readonly (ReturnType<typeof parsePositi
       SELECT 1 FROM market.positions other JOIN market.pools op ON op.pool_id = other.pool_id
       LEFT JOIN dex.contracts om ON om.deployment_id = op.deployment_id AND om.role = 'position_manager'
       WHERE p.custody = 'wallet' AND p.position_model = 'nft'
-        AND other.chain_no = p.chain_no AND other.status = 'open' AND other.position_model = 'nft'
-        AND other.position_id <> p.position_id AND (op.deployment_id = d.deployment_id OR om.address = m.address)
-        AND ltrim(encode(other.position_ref,'hex'),'0') = ltrim(encode(p.position_ref,'hex'),'0')
+        AND other.chain_no = p.chain_no AND other.position_model = 'nft' AND other.position_id <> p.position_id
+        AND ltrim(other.position_ref, decode('00','hex')) = ltrim(p.position_ref, decode('00','hex'))
+        AND (op.deployment_id = d.deployment_id OR om.address = m.address) IS NOT FALSE
+        AND (
+          (other.status = 'open' AND (op.deployment_id = d.deployment_id OR om.address = m.address))
+          OR (other.status = 'open' AND other.liquidity IS DISTINCT FROM 0 AND EXISTS (
+            SELECT 1 FROM wallet.wallets ow WHERE ow.principal_id = x.principal_id AND ow.vm = 'evm'
+              AND ow.address = other.owner AND ow.removed_at IS NULL))
+          OR EXISTS (
+            SELECT 1 FROM portfolio.holdings oh JOIN wallet.wallets ow ON ow.id = oh.wallet_id
+            JOIN wallet.wallets active ON active.principal_id = ow.principal_id AND active.vm = ow.vm
+              AND active.address = ow.address AND active.removed_at IS NULL
+            WHERE oh.position_id = other.position_id AND oh.principal_id = x.principal_id AND oh.status = 'open'))
     )`.execute(trx);
 
 /**

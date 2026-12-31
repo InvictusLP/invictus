@@ -17,6 +17,7 @@ WITH held AS MATERIALIZED (
       OR t0.decimals IS NULL OR coalesce(t0.symbol, '') = '' OR coalesce(t0.name, '') = ''
       OR t1.decimals IS NULL OR coalesce(t1.symbol, '') = '' OR coalesce(t1.name, '') = '' AS is_missing,
     (pos.status <> 'open' OR h.vm <> 'evm' OR h.address <> pos.owner
+      OR (pos.liquidity = 0 AND (va.amount0 <> 0 OR va.amount1 <> 0))
       OR va.in_range <> (pos.range_lower <= va.pool_tick AND va.pool_tick < pos.range_upper) OR NOT ch.enabled
       OR c.chain_no <> p.chain_no OR c.variant_id <> v.variant_id OR c.protocol_id <> v.protocol_id
       OR (c.base_token_id, c.quote_token_id) NOT IN ((p.token0_id, p.token1_id), (p.token1_id, p.token0_id))) IS TRUE
@@ -43,7 +44,8 @@ WITH held AS MATERIALIZED (
     AND other.position_id <> e.position_id
   JOIN market.pools p ON p.pool_id = other.pool_id
   LEFT JOIN dex.contracts m ON m.deployment_id = p.deployment_id AND m.role = 'position_manager'
-  WHERE other.status = 'open' AND other.position_model = 'nft'
+  WHERE other.position_model = 'nft'
+    AND (other.status = 'open' OR other.position_id IN (SELECT position_id FROM held))
 ), withheld AS (
   SELECT * FROM expected
   WHERE is_missing OR is_contradictory OR position_id IN (SELECT position_id FROM twins WHERE is_same)

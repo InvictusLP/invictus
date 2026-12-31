@@ -242,6 +242,7 @@ describe('a position whose stored rows contradict each other', () => {
       "status = 'closed', closed_at = now(), liquidity = 0, revision = revision + 1",
     ],
     ['transferred before its history is read', "owner = decode(repeat('77',20),'hex'), revision = revision + 1"],
+    ['without liquidity but still valued with principal', 'liquidity = 0, revision = revision + 1'],
     ['of an old range with new liquidity', 'range_upper = -400000, liquidity = 777, block_number = block_number + 1'],
   ])('is left out and counted when it is %s, and every other one is kept', async (_, change) => {
     const [whole, totals] = [await list(), await read(summary, 200)];
@@ -262,6 +263,30 @@ describe('a position whose stored rows contradict each other', () => {
     expect(await read(summary, 200)).toEqual(totals);
   });
 
+  it('keeps an open holding with zero liquidity and zero principal', async () => {
+    const whole = await list();
+    const update = `UPDATE portfolio.valuations SET amount0 = $1, amount1 = $2, value_usd = $3
+      WHERE holding_id IN (SELECT id FROM portfolio.holdings WHERE position_id = 2)`;
+    const { rows } = await owner.query(`SELECT amount0, amount1, value_usd FROM portfolio.valuations
+      WHERE holding_id IN (SELECT id FROM portfolio.holdings WHERE position_id = 2)`);
+    try {
+      await owner.query('UPDATE market.positions SET liquidity = 0 WHERE position_id = 2');
+      for (const amounts of [
+        [0, 1],
+        [1, 0],
+      ]) {
+        await owner.query(update, [...amounts, 1]);
+        await expectPending(1, whole);
+      }
+      await owner.query(update, [0, 0, 0]);
+      const page = await list();
+      expect(page.pending).toBe(0);
+      expect(page.positions.map(({ id }) => id)).toEqual(whole.positions.map(({ id }) => id));
+    } finally {
+      await owner.query(update, [rows[0].amount0, rows[0].amount1, rows[0].value_usd]);
+    }
+  });
+
   it('is counted once while its token is open in two pools, whoever owns the other row', async () => {
     const whole = await list();
     await twin('1', false);
@@ -280,6 +305,11 @@ describe('a position whose stored rows contradict each other', () => {
         FROM portfolio.holdings h JOIN market.positions p USING (position_id)
         WHERE ${twins.replaceAll('position_', 'p.position_')}`);
     await expectPending(1, whole);
+    await owner.query(`UPDATE market.positions SET status = 'closed', closed_at = now(), liquidity = 0 WHERE ${twins}`);
+    await expectPending(1, whole);
+    await owner.query(`UPDATE portfolio.holdings SET status = 'closed', closed_at = now()
+      WHERE position_id IN (SELECT position_id FROM market.positions WHERE ${twins})`);
+    expect(await list()).toEqual(whole);
   });
 
   it('is unavailable only when two rows may be one position or two', async () => {

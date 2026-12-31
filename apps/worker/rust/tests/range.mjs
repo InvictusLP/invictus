@@ -20,6 +20,39 @@ export async function compare({ db, pool, worker, sql, after, now, user }) {
       await pool.query(`SELECT n.kind,n.title,n.subject,n.created_at,d.message,d.status
  FROM alert.notifications n LEFT JOIN alert.deliveries d ON d.notification_id=n.id ORDER BY n.created_at`)
     ).rows;
+  await pool.query(`INSERT INTO dex.deployments (chain_no,vm,variant_id,slug,official_source)
+    VALUES (1,'evm',1,'elsewhere','test');
+    INSERT INTO market.pools (chain_no,variant_id,family,pool_model,deployment_id,pool_ref,pair_id,token0_id,
+        token1_id,fee_kind,fee_ppb,tick_spacing)
+      SELECT chain_no,variant_id,family,pool_model,2,decode(repeat('eb',20),'hex'),pair_id,token0_id,
+        token1_id,fee_kind,fee_ppb,tick_spacing FROM market.pools WHERE pool_id=1`);
+  for (const check of [ts, run]) {
+    await hold(true);
+    await check(0);
+    await hold(false);
+    await pool.query('UPDATE market.positions SET liquidity=0 WHERE position_id=1');
+    await check(1);
+    assert.deepEqual(await notes(), []);
+    await pool.query(`UPDATE market.positions SET liquidity=1000000000000000000 WHERE position_id=1;
+      INSERT INTO market.positions
+        (position_id,chain_no,variant_id,position_model,pool_id,position_ref,owner,status,closed_at,range_lower,range_upper,liquidity,block_number)
+        OVERRIDING SYSTEM VALUE SELECT 3,chain_no,variant_id,position_model,1,decode('0001','hex'),owner,
+          'closed',now(),range_lower,range_upper,liquidity,block_number FROM market.positions WHERE position_id=1`);
+    await pool.query(`INSERT INTO portfolio.holdings(principal_id,wallet_id,position_id,status,opened_at)
+      SELECT principal_id,wallet_id,3,'open',now() FROM portfolio.holdings WHERE position_id=1`);
+    await check(2);
+    assert.deepEqual(await notes(), []);
+    await pool.query(`DELETE FROM portfolio.holdings WHERE position_id=3;
+      UPDATE market.positions SET pool_id=2,status='open',closed_at=NULL WHERE position_id=3`);
+    await check(3);
+    assert.deepEqual(await notes(), []);
+    await pool.query("UPDATE market.positions SET owner=decode(repeat('ff',20),'hex') WHERE position_id=3");
+    await check(4);
+    assert.equal((await notes()).length, 1);
+    await pool.query(`DELETE FROM alert.deliveries; DELETE FROM alert.notifications; DELETE FROM alert.range_state;
+      UPDATE alert.rules SET last_fired_at=NULL; DELETE FROM market.positions WHERE position_id=3`);
+  }
+  await hold(true);
   await ts(0);
   await hold(false);
   await ts(1);
