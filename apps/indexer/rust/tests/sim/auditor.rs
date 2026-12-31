@@ -79,6 +79,10 @@ impl Endpoint for Fake {
                 json!([])
             }),
             "eth_getTransactionReceipt" if self.pending => Ok(Value::Null),
+            "eth_getTransactionReceipt" if !self.answers && self.page.is_some() => Ok(json!({
+                "transactionHash":params[0],"blockNumber":format!("{:#x}", self.tip.height),
+                "blockHash":hex::encode_prefixed(self.tip.hash)
+            })),
             "eth_getTransactionReceipt" => Ok(
                 json!({"blockHash":if self.answers{self.log["blockHash"].clone()}else{json!(hex::encode_prefixed([1u8;32]))}}),
             ),
@@ -319,6 +323,8 @@ pub async fn replay(
         }
         if total == 104 {
             page.last_mut().unwrap()["address"] = json!(hex::encode_prefixed([77u8; 20]));
+        } else {
+            page.last_mut().unwrap()["transactionHash"] = json!(hex::encode_prefixed([42u8; 32]));
         }
         let node = |n: usize, pending| {
             Source::new(
@@ -393,6 +399,53 @@ pub async fn replay(
             .await
             .unwrap();
             assert_eq!(paired, 1);
+            let mut singleton = raws[1]["log"].clone();
+            for field in [
+                "blockNumber",
+                "blockHash",
+                "transactionIndex",
+                "blockTimestamp",
+            ] {
+                singleton[field] = log[field].clone();
+            }
+            singleton["logIndex"] = json!("0x100");
+            singleton["topics"][1] = json!(hex::encode_prefixed([91u8; 32]));
+            let mut mixed = page.clone();
+            mixed.push(singleton);
+            let mut peer = Source::new(
+                vec![Fake {
+                    log: log.clone(),
+                    tip,
+                    answers: true,
+                    offline: false,
+                    page: Some(mixed),
+                    pending: true,
+                }],
+                invictus_indexer::evm::plan("eip155:4663").unwrap().audit,
+                1,
+                1.try_into().unwrap(),
+            )
+            .unwrap();
+            enqueue(&mut r);
+            let result = r
+                .audit_step(&mut trial, &mut live, &mut peer, &policy, || 3)
+                .await
+                .unwrap();
+            assert!(
+                matches!(
+                    result,
+                    AuditResult::Compared {
+                        excluded: 1,
+                        unsettled: 0,
+                        repaired: 0,
+                        ..
+                    }
+                ),
+                "{result:?}"
+            );
+            let exclusions:i64=sqlx::query_scalar("SELECT count(*) FROM network.quarantine WHERE chain_no=7 AND reason='audit-unregistered-singleton' AND raw->>'pool'=$1")
+                .bind(hex::encode([91u8;32])).fetch_one(&mut *trial).await.unwrap();
+            assert_eq!(exclusions, 1);
         } else {
             assert!(matches!(
                 audit,
@@ -415,6 +468,19 @@ pub async fn replay(
                 .unwrap(),
                 AuditResult::Idle
             ));
+            r.queue.push(Range {
+                from: height + 1,
+                to: height + 1,
+                mode: "range".into(),
+            });
+            assert!(matches!(
+                r.audit_step(&mut trial,&mut live,&mut source(false,false),&policy,||3).await.unwrap(),
+                AuditResult::Compared {range,unsettled:0,..} if range.from==height+1
+            ));
+            assert_eq!(
+                marker().fetch_one(&mut *trial).await.unwrap(),
+                height as i64
+            );
             service.lease.release(&mut trial).await.unwrap();
             let mut r = Runner::start(&mut trial, &mut live, &service.lease, &settings, || 4)
                 .await
@@ -432,6 +498,55 @@ pub async fn replay(
                 marker().fetch_one(&mut *trial).await.unwrap(),
                 height as i64
             );
+            let mut branch = trial.begin().await.unwrap();
+            service.lease.release(&mut branch).await.unwrap();
+            let mut switched =
+                Runner::start(&mut branch, &mut live, &service.lease, &settings, || 6)
+                    .await
+                    .unwrap()
+                    .unwrap();
+            enqueue(&mut switched);
+            let peer = |tip| {
+                Source::new(
+                    vec![Fake {
+                        log: log.clone(),
+                        tip,
+                        answers: false,
+                        offline: false,
+                        page: Some(page[..warm].to_vec()),
+                        pending: false,
+                    }],
+                    invictus_indexer::evm::plan("eip155:4663").unwrap().audit,
+                    1,
+                    1.try_into().unwrap(),
+                )
+                .unwrap()
+            };
+            let wrong = Block {
+                hash: [33u8; 32],
+                ..tip
+            };
+            assert!(matches!(
+                switched
+                    .audit_step(&mut branch, &mut live, &mut peer(wrong), &policy, || 7)
+                    .await
+                    .unwrap(),
+                AuditResult::Retry(_)
+            ));
+            assert_eq!(
+                marker().fetch_one(&mut *branch).await.unwrap(),
+                height as i64
+            );
+            assert!(matches!(
+                switched
+                    .audit_step(&mut branch, &mut live, &mut peer(tip), &policy, || 12)
+                    .await
+                    .unwrap(),
+                AuditResult::Compared { unsettled: 0, .. }
+            ));
+            assert_eq!(marker().fetch_one(&mut *branch).await.unwrap(), -1);
+            assert_eq!(count().fetch_one(&mut *branch).await.unwrap(), 31);
+            branch.rollback().await.unwrap();
             r.audit_step(
                 &mut trial,
                 &mut live,

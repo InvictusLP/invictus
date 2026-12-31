@@ -56,6 +56,11 @@ pub trait Endpoint {
             .collect()
     }
 }
+pub(crate) struct ReceiptBlock {
+    pub hash: Hash,
+    #[cfg(feature = "live-store")]
+    pub height: Option<u64>,
+}
 pub struct Source<E> {
     sparse: bool,
     endpoints: Vec<E>,
@@ -329,15 +334,31 @@ impl<E: Endpoint> Source<E> {
         self.receipt_blocks(&[tx])?.pop().ok_or(Invalid)
     }
     pub fn receipt_blocks(&mut self, txs: &[Hash]) -> Result<Vec<Option<Hash>>> {
+        Ok(self
+            .receipt_evidence(txs)?
+            .into_iter()
+            .map(|r| r.map(|b| b.hash))
+            .collect())
+    }
+    pub(crate) fn receipt_evidence(&mut self, txs: &[Hash]) -> Result<Vec<Option<ReceiptBlock>>> {
         let params = txs
             .iter()
             .map(|tx| json!([hex::encode_prefixed(tx)]))
             .collect::<Vec<_>>();
-        self.many("eth_getTransactionReceipt", &params, |_, v| {
+        self.many("eth_getTransactionReceipt", &params, |i, v| {
             if v.is_null() {
                 Ok(None)
             } else {
-                bytes(&v["blockHash"]).map(Some)
+                if let Some(tx) = v.get("transactionHash")
+                    && bytes::<32>(tx)? != txs[i]
+                {
+                    return Err(Invalid);
+                }
+                Ok(Some(ReceiptBlock {
+                    hash: bytes(&v["blockHash"])?,
+                    #[cfg(feature = "live-store")]
+                    height: v.get("blockNumber").map(quantity).transpose()?,
+                }))
             }
         })
     }

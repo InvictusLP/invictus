@@ -12,7 +12,7 @@ use crate::{
 use alloy_primitives::Address;
 use sqlx::{Connection, PgConnection, Row};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     num::{NonZeroU32, NonZeroU64, NonZeroUsize},
     sync::{
         Arc,
@@ -31,6 +31,9 @@ pub struct Runner {
     confirmed: Arc<AtomicU64>,
     marker: i64,
     pending: check::Pending,
+    saturated: Option<u64>,
+    delayed: VecDeque<(Range, u64)>,
+    fresh: usize,
     next_retry: u64,
     prefer_recheck: bool,
     held: Vec<(Range, u64)>,
@@ -214,6 +217,7 @@ impl Runner {
         let max_span = settings.max_span.get();
         let mut state = State::default();
         state.apply(Signal::Loaded, max_span);
+        let (pending, saturated) = check::pending(db, chain).await?;
         Ok(Some(Self {
             state,
             cursor,
@@ -224,7 +228,10 @@ impl Runner {
             loaded,
             confirmed: Arc::new(AtomicU64::new(confirmed)),
             marker: held.unwrap_or(-1),
-            pending: check::pending(db, chain).await?,
+            pending,
+            saturated,
+            delayed: VecDeque::new(),
+            fresh: 0,
             next_retry: 0,
             prefer_recheck: false,
             held: vec![],
@@ -347,10 +354,15 @@ impl Runner {
                         .apply(Signal::Halt(Halt::ForkTooDeep), self.max_span);
                     return Err("fork too deep".into());
                 };
+                let replaced = self.replaced(source, fork, head)?;
                 self.check(now(), settings.stop_ms)?;
+                let mut tx = db.begin().await?;
                 let (cursor, ids) =
-                    store::rollback(db, self.cursor, fork, &self.loaded.directory).await?;
+                    store::rollback(&mut tx, self.cursor, fork, &self.loaded.directory).await?;
                 self.cursor = cursor;
+                self.discharge(&mut tx, &replaced).await?;
+                self.save_marker(&mut tx, None).await?;
+                tx.commit().await?;
                 self.committed.truncate(fork.height);
                 source.forget_from(fork.height.saturating_add(1));
                 self.refresh(db).await?;

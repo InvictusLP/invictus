@@ -184,6 +184,13 @@ impl<E: Endpoint> Source<E> {
             })
             .collect()
     }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn first_recheck(&self, limits: Limits) -> Option<u64> {
+        self.expiry
+            .front()
+            .map(|(_, seen)| seen.saturating_add(limits.ttl_ms.get()).saturating_add(1))
+    }
+
     /// Name each unknown emitter from the state of one canonical block: `at`, or
     /// the last head seen when a node no longer holds the state of `at`. Both
     /// getters are immutable, so a later block proves the same identity.
