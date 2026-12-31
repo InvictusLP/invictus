@@ -20,6 +20,25 @@ export interface Checkpoints {
   updated_at: TimeGenerated;
 }
 
+export interface AuditWork {
+  chain_no: number;
+  vm: Generated<'evm'>;
+  work_id: ColumnType<string, never, never>;
+  kind: 'event' | 'destination' | 'emitter' | 'excluded' | 'backfill' | 'disputed';
+  reason: string;
+  from_block: Exact;
+  to_block: Exact | null;
+  block_hash: Buffer | null;
+  log_index: Exact | null;
+  tx_hash: Buffer | null;
+  emitter: Buffer | null;
+  pool_ref: Buffer | null;
+  topic: Buffer | null;
+  log_count: Exact | null;
+  retry_at: Time | null;
+  attempts: Generated<number>;
+}
+
 export interface Quarantine {
   chain_no: number;
   key: string;
@@ -198,6 +217,7 @@ export interface PoolReserves {
 
 export interface DB {
   'network.checkpoints': Checkpoints;
+  'network.audit_work': AuditWork;
   'network.quarantine': Quarantine;
   'system.indexer_lease': IndexerLease;
   'system.outbox': Outbox;

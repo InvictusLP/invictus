@@ -21,6 +21,7 @@ const WRITERS: Record<string, Role[]> = {
   'network.heads': ['indexer', 'worker'], // by column: the indexer the heights, the worker the gas figures
   'network.rpc_health': ['worker'],
   'network.checkpoints': ['indexer'],
+  'network.audit_work': ['indexer'],
   'network.reorgs': ['indexer'],
   'network.day_blocks': ['worker'],
   'network.event_conflicts': ['indexer'],
