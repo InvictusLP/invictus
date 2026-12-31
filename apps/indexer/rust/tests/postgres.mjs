@@ -624,11 +624,11 @@ const COMMANDS = [...readFileSync(new URL('indexer-handover.md', RUNBOOKS), 'utf
   ([, command]) => command,
 );
 /** Runs the runbook's own command for one of its scripts, logged in as the indexer with that role's limits. */
-function runbook(url, name, { chain = CHAIN_NO, checkedAt = '' } = {}) {
+function runbook(url, name, { chain = CHAIN_NO, checked = '' } = {}) {
   const command = COMMANDS.find((line) => line.endsWith(name));
   if (command === undefined) throw new Error(`the runbook has no command for ${name}`);
   const database = new URL(url).pathname;
-  const line = command.replace('<chain_no>', String(chain)).replace('<checked_at>', checkedAt);
+  const line = command.replace('<chain_no>', String(chain)).replace('<checked>', checked);
   const run = spawnSync(
     'docker',
     [
@@ -648,8 +648,8 @@ function runbook(url, name, { chain = CHAIN_NO, checkedAt = '' } = {}) {
 function checkFrames(url) {
   const { status, limit, lines, error } = runbook(url, 'indexer-handover-check.sql');
   if (status !== 0 || limit !== '10min') throw new Error(`check: ${status} ${limit} ${error}`);
-  const checkedAt = lines.pop();
-  return { checkedAt, frames: Object.fromEntries(lines.map((row) => row.split('|')).map((c) => [c[0], Number(c[1])])) };
+  const checked = lines.pop();
+  return { checked, frames: Object.fromEntries(lines.map((row) => row.split('|')).map((c) => [c[0], Number(c[1])])) };
 }
 function expected(found, want, when) {
   if (!isDeepStrictEqual(found, want)) throw new Error(`${when}: ${JSON.stringify(found)}`);
@@ -737,7 +737,7 @@ async function youngHandover() {
     rust();
     expected(frames(), { differs: 1, match: 5 }, 'a young database, before the repair');
     for (const script of ['repair', 'check', 'cards']) {
-      const wrong = runbook(db.url, `indexer-handover-${script}.sql`, { chain: 9, checkedAt: 'now' });
+      const wrong = runbook(db.url, `indexer-handover-${script}.sql`, { chain: 9, checked: 'now/1' });
       if (wrong.status !== 3 || !wrong.error.includes('chain 9 has no pools'))
         throw new Error(`${script} of a chain without pools: ${wrong.status} ${wrong.error}`);
     }
@@ -765,6 +765,14 @@ async function expiredHandover() {
     await sql`SELECT drop_chunks('market.swaps', now()-interval '30 days')`.execute(db.owner);
     // Each frame's price change opens at the expired trade.
     expected(frames(), { expired: 6 }, 'an old trade, after its history expired');
+    // A late write to another chain brings an expired chunk back.
+    await db.owner.transaction().execute(async (trx) => {
+      // The other chain and its pool do not exist here, so skip the foreign keys.
+      await sql`SET LOCAL session_replication_role=replica`.execute(trx);
+      await sql`INSERT INTO market.swaps SELECT (jsonb_populate_record(s,jsonb_build_object('chain_no',9,'pool_id',999,
+        'block_time',now()-interval '40 days'))).* FROM market.swaps s LIMIT 1`.execute(trx);
+    });
+    expected(frames(), { expired: 6 }, 'an old trade, after a late write to another chain');
     repair();
     rust([], '1:0');
     expected(frames(), { expired: 6 }, 'an old trade, after the rebuild');
@@ -778,31 +786,33 @@ async function handoverCards() {
       [-180_000, 1],
       [0, 3],
     ]);
-    const { checkedAt } = checkFrames(db.url);
-    const waiting = () => {
-      const { status, lines, error } = runbook(db.url, 'indexer-handover-cards.sql', { checkedAt });
+    const waiting = (checked) => {
+      const { status, lines, error } = runbook(db.url, 'indexer-handover-cards.sql', { checked });
       if (status !== 0) throw new Error(`cards: ${status} ${error}`);
       return Number(lines[0]);
     };
-    const card = (volume, dated, due) =>
-      sql`WITH kept AS (UPDATE market.pool_due SET card_at=${sql.raw(due)})
-        INSERT INTO market.pool_cards AS c(pool_id,chain_no,protocol_id,variant_id,base_token_id,quote_token_id,has_hook,liquidity,
-          volume_1h_usd,tvl_usd,fee_apr_1d,as_of)
-        SELECT 1,${CHAIN_NO},1,1,1,2,false,'active',${sql.raw(volume)},h.tvl_usd,d.fee_apr,${sql.raw(dated)}
+    // Its sources can be dated ahead of the database's clock.
+    const card = (volume) =>
+      sql`INSERT INTO market.pool_cards AS c(pool_id,chain_no,protocol_id,variant_id,base_token_id,quote_token_id,has_hook,
+          liquidity,volume_1h_usd,tvl_usd,fee_apr_1d,as_of)
+        SELECT 1,${CHAIN_NO},1,1,1,2,false,'active',${sql.raw(volume)},h.tvl_usd,d.fee_apr,now()+interval '1 hour'
         FROM market.pool_windows h JOIN market.pool_windows d USING(pool_id)
         WHERE h.pool_id=1 AND h.timeframe='1h' AND d.timeframe='1d'
-        ON CONFLICT(pool_id) DO UPDATE SET volume_1h_usd=excluded.volume_1h_usd,as_of=excluded.as_of`.execute(db.owner);
-    const before = "now()-interval '1 hour'";
-    for (const [volume, dated, due, want, when] of [
-      ['h.volume_usd', before, before, 1, 'due before the check'],
-      ['h.volume_usd+1', before, 'now()', 1, 'an old figure, made due again after the check'],
-      ['h.volume_usd', before, 'now()', 0, 'the checked figure, due again after the check'],
-      ['h.volume_usd+1', 'now()', 'now()', 0, 'built after the check, due again'],
-      ['h.volume_usd', before, 'NULL', 0, 'not due'],
-    ]) {
-      await card(volume, dated, due);
-      expected(waiting(), want, `a card ${when}`);
-    }
+        ON CONFLICT(pool_id) DO UPDATE SET volume_1h_usd=excluded.volume_1h_usd`.execute(db.owner);
+    const due = (at) => sql`UPDATE market.pool_due SET card_at=${sql.raw(at)}`.execute(db.owner);
+    await card('h.volume_usd');
+    await due("now()-interval '1 hour'");
+    let { checked } = checkFrames(db.url);
+    expected(waiting(checked), 1, 'a card due before the check');
+    await due('now()');
+    expected(waiting(checked), 0, 'a card with the checked figure, due again after the check');
+    await card('h.volume_usd+1');
+    expected(waiting(checked), 0, 'a card written after the check, due again');
+    checked = checkFrames(db.url).checked;
+    await due('now()');
+    expected(waiting(checked), 1, 'a card with an older figure, made due again after the check');
+    await due('NULL');
+    expected(waiting(checked), 0, 'a card that is not due');
   });
 }
 /** Every command of infra/runbooks/indexer-handover.md. */

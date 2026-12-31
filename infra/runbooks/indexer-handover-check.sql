@@ -87,7 +87,7 @@ WITH frames(timeframe,width) AS (
    WHEN f.due THEN 'pending'
    -- Retention cannot have removed anything newer than 30 days, however young the oldest chunk is.
    WHEN f.reads_from<now()-interval '30 days' AND f.reads_from<(SELECT min(range_start) FROM timescaledb_information.chunks
-     WHERE hypertable_schema='market' AND hypertable_name='swaps') THEN 'expired'
+     WHERE hypertable_schema='market' AND hypertable_name='swaps' AND range_end>now()-interval '30 days') THEN 'expired'
    ELSE 'differs' END AS status
  FROM stored f LEFT JOIN sums t USING(pool_id,timeframe)
  LEFT JOIN raw c ON c.pool_id=f.pool_id AND c.as_of=f.as_of AND c.seq=t.closing
@@ -96,4 +96,5 @@ WITH frames(timeframe,width) AS (
 SELECT status,count(*)::int AS frames,count(DISTINCT pool_id)::int AS pools,
   (array_agg(DISTINCT pool_id ORDER BY pool_id))[1:10]::text AS first_pools
 FROM checked GROUP BY status ORDER BY status;
-SELECT clock_timestamp() AS checked_at;
+-- The time and the next transaction, which tell the cards built before this check from later ones.
+SELECT now()||'/'||pg_snapshot_xmax(pg_current_snapshot()) AS checked;

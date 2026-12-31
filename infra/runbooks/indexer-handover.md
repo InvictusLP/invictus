@@ -54,11 +54,11 @@ Where the chain's head is followed, such a figure can stay `exact` for a day, an
    | No results | The chain's pools have no swaps and no frames. There is nothing to compare |
 
    A frame that matches counts as `match` even while its pool waits for a refresh, so new prices do not hold this up.
-   Keep the `checked_at` that the last check printed.
+   Keep the `checked` value that the last check printed.
 6. Pool cards copy the hour's volume, the TVL and the day's APR. Run this until `waiting` is 0, then serve:
 
    ```sh
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET handover.chain='<chain_no>'" -c "SET handover.checked_at='<checked_at>'" -f infra/runbooks/indexer-handover-cards.sql
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET handover.chain='<chain_no>'" -c "SET handover.checked='<checked>'" -f infra/runbooks/indexer-handover-cards.sql
    ```
 
    It counts only cards that may be older than the check. Cards that come due later are normal work.
