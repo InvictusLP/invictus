@@ -6,6 +6,7 @@ import { useAnswerTime } from '@/components/states/answer-time';
 import { Change, DirectionMark } from '@/components/states/change';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { HoverCard } from '@/components/ui/hover-card';
+import { cn } from '@/lib/cn';
 import { formatChange, formatMoment } from '@/lib/format';
 import { shownValue } from '@/lib/measured';
 
@@ -30,7 +31,7 @@ type MetricCellProps = {
   timeframe: string;
   /** What the cell says to a screen reader while the figure is missing, in place of a dash. */
   unknown?: string;
-  /** Whether the value never changes once it is known: a stale one is dimmed, with no age of its own beside it. */
+  /** Whether the value never changes once it is known: a stale one is marked by the word, with no age beside it. */
   fixed?: boolean;
   /** Whether the digits of the figure roll when it changes. */
   roll?: boolean;
@@ -79,6 +80,7 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
   const amount = shownValue(value);
   const shown = amount === null ? null : format(amount);
   const full = amount === null ? null : formatExact(amount);
+  const staleAt = fixed && value.status === 'stale' ? value.observedAt : null;
   const percent = change ? shownValue(change) : null;
   const underShown = change ? (percent === null ? null : formatChange(percent)) : (second?.text ?? null);
 
@@ -108,13 +110,17 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
         aria-label={
           unknown && value.status === 'unavailable'
             ? `${unknown}; ${underName}: ${second?.exact ?? 'not available'}`
-            : `${shown ?? '—'} ${underShown ?? '—'}; ${name}: ${full ?? 'not available'}`
+            : `${shown ?? '—'} ${underShown ?? '—'}; ${name}: ${full ?? 'not available'}${staleAt === null ? '' : `; Stale reading: ${formatMoment(staleAt)}`}`
         }
-        className="relative z-20 -mr-1.5 flex cursor-pointer flex-col items-end gap-0.5 rounded-control py-1 pr-1.5 pl-2 text-num transition-colors duration-200 ease-ui hover:bg-fill-3 data-[state=open]:bg-fill-3"
+        className={cn(
+          'relative z-20 -mr-1.5 flex cursor-pointer flex-col items-end gap-0.5 rounded-control py-1 pr-1.5 pl-2 text-num transition-colors duration-200 ease-ui hover:bg-fill-3 data-[state=open]:bg-fill-3',
+          // Three lines in the height of a row.
+          staleAt !== null && 'gap-0 leading-none',
+        )}
       >
         <span className="flex items-center gap-1">
-          {value.status === 'stale' && fixed ? (
-            <span className="num whitespace-nowrap text-fg-muted">{shown ?? '—'}</span>
+          {staleAt !== null ? (
+            <span className="num whitespace-nowrap font-medium text-fg-soft">{shown ?? '—'}</span>
           ) : value.status === 'stale' ? (
             <Figure value={value} format={format} roll={roll} />
           ) : (
@@ -124,7 +130,14 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
               red or green: its digits roll, when the setting asks, and the list reorders. */}
           <DirectionMark direction="flat" />
         </span>
-        <span className="num flex h-4.5 items-center text-fg-dim text-meta">
+        {/* A tap opens the pool, not the card, so the state is said in the cell itself, under the figure it is of. */}
+        {staleAt === null ? null : (
+          <span className="flex items-center gap-1 text-caps text-fg-soft leading-none">
+            Stale
+            <DirectionMark direction="flat" />
+          </span>
+        )}
+        <span className={cn('num flex h-4.5 items-center text-fg-dim text-meta', staleAt !== null && 'h-4')}>
           {percent !== null ? (
             <Change percent={percent} mark="flat" />
           ) : (

@@ -198,3 +198,82 @@ test('simulated pool age is not cut to zero by a device clock behind the server'
   const { age } = await openAges(page, 1280, [{ status: 'exact', value: BUILD_EPOCH, observedAt }], observedAt);
   await expect(age(0)).toHaveAccessibleName(/^3h /);
 });
+
+for (const width of [375, 1280]) {
+  test(`simulated stale creation time at ${width}px says so without a pointer, apart from the age`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ hasTouch: true });
+    const page = await context.newPage();
+    const observedAt = CREATED + 17;
+    // The longest ages there are, so the word has the least room.
+    const old = BUILD_EPOCH - 359 * 86_400;
+    const { age } = await openAges(
+      page,
+      width,
+      [
+        { status: 'stale', value: old, observedAt },
+        { status: 'exact', value: old, observedAt },
+      ],
+      observedAt,
+    );
+    const word = age(0).getByText('Stale', { exact: true });
+    await expect(word).toBeInViewport({ ratio: 1 });
+    await expect(age(0)).toContainText('11mo 29d');
+    await expect(age(0)).toHaveAccessibleName(
+      /^11mo 29d .+; Pool created: \d{4}-\d\d-\d\d \d\d:\d\d UTC; Stale reading: \d{4}-\d\d-\d\d \d\d:\d\d UTC$/,
+    );
+    await expect(age(1)).toHaveAccessibleName(/^11mo 29d .+; Pool created: [^;]+$/);
+    await expect(age(1).getByText('Stale')).toHaveCount(0);
+
+    // It takes no room from the row or from the figure beside it.
+    const spill = await age(0).evaluate((cell) => {
+      const own = cell.getBoundingClientRect();
+      const row = cell.closest('[role="row"]')?.getBoundingClientRect();
+      const slot = cell.closest('[role="cell"]')?.getBoundingClientRect();
+      if (!row || !slot) return null;
+      return own.top < row.top || own.bottom > row.bottom || own.left < slot.left;
+    });
+    expect(spill).toBe(false);
+
+    await age(0).tap();
+    await expect(page).toHaveURL(/\/pools?\//);
+    await context.close();
+  });
+}
+
+test('simulated stale age is readable at rest and under the pointer', async ({ page }) => {
+  const observedAt = CREATED + 17;
+  const { age } = await openAges(page, 1280, [{ status: 'stale', value: CREATED, observedAt }], observedAt);
+  await page.addStyleTag({ content: '*{transition:none!important}' });
+  const contrast = () =>
+    age(0).evaluate((cell) => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      if (!canvas) throw new Error('Expected a canvas');
+      const luminance = (layers: string[]) => {
+        canvas.clearRect(0, 0, 1, 1);
+        for (const layer of layers) {
+          canvas.fillStyle = layer;
+          canvas.fillRect(0, 0, 1, 1);
+        }
+        const [red = 0, green = 0, blue = 0] = [...canvas.getImageData(0, 0, 1, 1).data].map((byte) => {
+          const part = byte / 255;
+          return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      };
+      const back: string[] = [];
+      for (let at: Element | null = cell; at; at = at.parentElement) back.unshift(getComputedStyle(at).backgroundColor);
+      const ground = luminance(back);
+      const texts = [...cell.querySelectorAll('span')].filter((span) => span.textContent?.trim());
+      return Math.min(
+        ...texts.map((span) => {
+          const ink = luminance([...back, getComputedStyle(span).color]);
+          return (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05);
+        }),
+      );
+    });
+  expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+  await age(0).hover();
+  expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+});
