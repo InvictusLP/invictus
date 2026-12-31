@@ -1,11 +1,21 @@
 use super::*;
-use crate::{batch::Position, evm::Log, follow, receipts};
+use crate::{evm::Log, follow, fork::Hash, receipts};
+use classify::Page;
+pub(super) use ledger::Ledger;
 use std::collections::BTreeSet;
+mod classify;
+mod evidence;
+mod ledger;
+mod model;
+mod schedule;
 
 pub struct AuditPolicy {
     pub lag: u64,
     pub span: NonZeroU64,
     pub retry_ms: NonZeroU64,
+    pub soft_keys: usize,
+    pub hard_keys: usize,
+    pub max_spans: usize,
 }
 #[derive(Debug)]
 pub enum AuditResult {
@@ -17,104 +27,28 @@ pub enum AuditResult {
         removed: usize,
         held: usize,
         unsettled: usize,
+        excluded: usize,
     },
 }
-struct Comparison {
-    report: receipts::Report,
-    repairs: Vec<Log>,
+type Key = (u64, u32, Hash);
+fn key(p: &Position) -> Key {
+    (p.height, p.index, p.block_hash)
 }
 
+struct Scan<'a> {
+    range: follow::Range,
+    policy: &'a AuditPolicy,
+    now: u64,
+    after: i64,
+    keys: usize,
+    retry: Option<schedule::Due>,
+}
+impl Scan<'_> {
+    fn advances(&self, frontier: u64) -> bool {
+        self.retry.is_none() && (self.range.from..=self.range.to).contains(&frontier)
+    }
+}
 impl Runner {
-    // Guard the debt against lease takeover with the current swaps revision.
-    pub(super) async fn save_marker(
-        &mut self,
-        db: &mut PgConnection,
-        next: Option<u64>,
-    ) -> Result<()> {
-        let oldest = self
-            .held
-            .iter()
-            .map(|(r, _)| r.from)
-            .chain(self.queue.oldest())
-            .chain(next)
-            .min();
-        let target = oldest
-            .map(i64::try_from)
-            .transpose()
-            .map_err(|_| "bad audit height")?
-            .unwrap_or(-1);
-        if target == self.marker {
-            return Ok(());
-        }
-        let saved = sqlx::query(
-            "INSERT INTO network.checkpoints(chain_no,dataset,scope,cursor_block)
-            SELECT chain_no,'audit_held','',$2 FROM network.checkpoints
-            WHERE chain_no=$1 AND dataset='swaps' AND scope='' AND revision=$3 FOR UPDATE
-            ON CONFLICT (chain_no,dataset,scope) DO UPDATE SET cursor_block=excluded.cursor_block,
-            revision=network.checkpoints.revision+1,updated_at=clock_timestamp()
-            WHERE network.checkpoints.cursor_block=$4",
-        )
-        .bind(self.cursor.chain)
-        .bind(target)
-        .bind(self.cursor.revision)
-        .bind(self.marker)
-        .execute(db)
-        .await?;
-        if saved.rows_affected() != 1 {
-            return Err(Error::Cas);
-        }
-        self.marker = target;
-        Ok(())
-    }
-    fn compare(
-        &self,
-        ours: &[Position],
-        live: &mut Source<impl Endpoint>,
-        other: &mut Source<impl Endpoint>,
-        range: follow::Range,
-        tip: Block,
-    ) -> Result<Comparison> {
-        let mut contracts = BTreeSet::new();
-        let mut singletons = BTreeSet::new();
-        for key in self.loaded.directory.keys() {
-            if let Some((_, id)) = key.split_once(':') {
-                singletons.insert(
-                    alloy_primitives::hex::decode_to_array(id).map_err(|_| "invalid pool id")?,
-                );
-            } else {
-                contracts.insert(key.parse().map_err(|_| "invalid contract")?);
-            }
-        }
-        let logs = other
-            .audit_logs(range)
-            .map_err(|_| "audit source failed")?
-            .into_iter()
-            .filter(|l| receipts::in_scope(l, &contracts, &singletons))
-            .collect::<Vec<_>>();
-        let theirs = logs.iter().map(|l| l.at.clone()).collect::<Vec<_>>();
-        let report = receipts::compare_batch(ours, &theirs, tip.height, self.bound.get(), |tx| {
-            other.receipt_blocks(tx).map_err(|_| "receipt unavailable")
-        })?;
-        let wanted = report.repair.iter().copied().collect::<BTreeSet<_>>();
-        let mut repairs = logs
-            .into_iter()
-            .enumerate()
-            .filter_map(|(i, log)| wanted.contains(&i).then_some(log))
-            .collect::<Vec<_>>();
-        if !repairs.is_empty() {
-            let positions = repairs.iter().map(|l| l.at.clone()).collect::<Vec<_>>();
-            let times = receipts::verify_repair(&positions, range, tip, |height| {
-                live.fresh_header(height)
-                    .map_err(|_| "live header unavailable")
-            })?;
-            for l in &mut repairs {
-                l.at.time_ms = *times.get(&l.at.height).ok_or("missing repair time")?
-            }
-        }
-        Ok(Comparison { report, repairs })
-    }
-    /// The other source is the independent audit operator, configured with
-    /// stored swap topics only. Read failures defer the range, never its peers.
     pub async fn audit_step(
         &mut self,
         db: &mut PgConnection,
@@ -124,84 +58,193 @@ impl Runner {
         now: impl Fn() -> u64,
     ) -> Result<AuditResult> {
         self.check(now(), self.stop_ms)?;
-        if now() < self.next_retry {
-            return Ok(AuditResult::Idle);
-        }
         let tip = self.cursor.tip.ok_or("missing tip")?;
-        for i in (0..self.held.len()).rev() {
-            if self.held[i].1 <= tip.height {
-                let (r, _) = self.held.remove(i);
-                self.queue.restore(r);
-            }
-        }
         let head = live.last_head().unwrap_or(tip.height);
-        let span = other.audit_span(policy.span);
-        let work = if self.prefer_recheck {
-            self.queue
-                .recheck(span)
-                .or_else(|| self.queue.take(head, policy.lag, span))
-        } else {
-            self.queue
-                .take(head, policy.lag, span)
-                .or_else(|| self.queue.recheck(span))
-        };
-        let Some(mut work) = work else {
+        let Some((work, scan)) = self
+            .schedule(db, head, other.audit_span(policy.span), policy, now())
+            .await?
+        else {
+            if self.audit.saturated {
+                return Ok(AuditResult::Retry(Range {
+                    from: self.audit.frontier,
+                    to: tip.height,
+                    mode: "capacity".into(),
+                }));
+            }
             return Ok(AuditResult::Idle);
         };
-        self.prefer_recheck = !self.prefer_recheck;
-        work.to = work.to.min(tip.height);
-        if work.from > work.to {
+        if scan.range.from > scan.range.to {
             self.save_marker(db, None).await?;
             return Ok(AuditResult::Idle);
         }
-        let range = follow::Range {
-            from: work.from,
-            to: work.to,
-        };
-        let ours = store::positions(db, self.cursor.chain, range, &self.loaded.directory).await?;
-        let Ok(Comparison { report, repairs }) = self.compare(&ours, live, other, range, tip)
-        else {
-            self.queue.restore(work.clone());
-            self.next_retry = now().saturating_add(policy.retry_ms.get());
-            self.save_marker(db, None).await?;
+        if let Some(due) = &scan.retry
+            && due.kind == "emitter"
+        {
+            self.retry_emitter(db, live, &scan, due).await?;
             return Ok(AuditResult::Retry(work));
+        }
+        let logs = match other.audit_logs(scan.range) {
+            Ok(logs) => logs,
+            Err(Failure::TooLarge | Failure::TooWide) if scan.range.from == scan.range.to => {
+                self.mark_disputed(db, &scan, "dense").await?;
+                return Ok(AuditResult::Retry(work));
+            }
+            Err(_) => return self.defer(db, work, &scan).await,
         };
-        if let Some(newest) = report.held.iter().map(|&i| ours[i].height).max() {
-            self.held
-                .push((work.clone(), newest.saturating_add(self.bound.get())));
-            if self.held.len() > self.capacity.get() {
-                let (r, ready) = self.held.remove(0);
-                let (first, at) = &mut self.held[0];
-                first.from = first.from.min(r.from);
-                first.to = first.to.max(r.to);
-                *at = (*at).max(ready);
+        if scan
+            .retry
+            .as_ref()
+            .is_some_and(schedule::Due::needs_confirmation)
+            && !live
+                .confirm_page(other, scan.range, &logs, tip)
+                .unwrap_or(false)
+        {
+            return self.defer(db, work, &scan).await;
+        }
+        if scan
+            .retry
+            .as_ref()
+            .is_some_and(|due| due.reason == "legacy")
+        {
+            let keys = logs
+                .iter()
+                .map(|l| l.at.block_hash.to_vec())
+                .collect::<Vec<_>>();
+            let indices = logs
+                .iter()
+                .map(|l| i64::from(l.at.index))
+                .collect::<Vec<_>>();
+            let txs = logs.iter().map(|l| l.at.tx.to_vec()).collect::<Vec<_>>();
+            let unmatched:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM network.checkpoints c
+                LEFT JOIN unnest($3::bytea[],$4::bigint[],$5::bytea[]) AS j(hash,idx,tx)
+                ON c.scope=encode(j.hash,'base64')||':'||j.idx AND (c.cursor_hash IS NULL OR c.cursor_hash=j.tx)
+                WHERE c.chain_no=$1 AND c.dataset='audit_item' AND c.cursor_block=$2 AND c.scope<>'overflow' AND j.idx IS NULL)")
+                .bind(self.cursor.chain).bind(scan.range.from as i64).bind(keys).bind(indices).bind(txs).fetch_one(&mut *db).await?;
+            if unmatched {
+                return self.defer(db, work, &scan).await;
             }
         }
-        if !repairs.is_empty() {
-            let plan = self.prepare(live, repairs, tip, &now)?;
+        let ours =
+            store::positions(db, self.cursor.chain, scan.range, &self.loaded.directory).await?;
+        let page = match self.classify(db, live, &scan, logs, &ours).await {
+            Ok(p) => p,
+            Err(Error::Invalid("audit capacity")) => {
+                return Ok(AuditResult::Retry(Range {
+                    mode: "capacity".into(),
+                    ..work
+                }));
+            }
+            Err(Error::Invalid(_)) => return self.defer(db, work, &scan).await,
+            Err(e) => return Err(e),
+        };
+        let theirs = page.logs.iter().map(|l| l.at.clone()).collect::<Vec<_>>();
+        let Ok(report) =
+            receipts::compare_batch(&ours, &theirs, tip.height, self.bound.get(), |tx| {
+                other.receipt_blocks(tx).map_err(|_| "receipt unavailable")
+            })
+        else {
+            return self.defer(db, work, &scan).await;
+        };
+        let mut repaired = 0;
+        if !report.repair.is_empty() {
+            let positions = report
+                .repair
+                .iter()
+                .map(|&i| theirs[i].clone())
+                .collect::<Vec<_>>();
+            let Ok(times) = receipts::verify_repair(&positions, scan.range, tip, |h| {
+                live.fresh_header(h).map_err(|_| "live header unavailable")
+            }) else {
+                return self.defer(db, work, &scan).await;
+            };
+            let repairs = report
+                .repair
+                .iter()
+                .map(|&i| {
+                    let mut l = page.logs[i].clone();
+                    l.at.time_ms = times[&l.at.height];
+                    l
+                })
+                .collect();
+            let Ok(plan) = self.prepare(live, repairs, tip, &now, page.found.clone()) else {
+                return self.defer(db, work, &scan).await;
+            };
             self.commit(db, plan, tip, None, None, &now).await?;
         }
         if !report.remove.is_empty() {
             self.check(now(), self.stop_ms)?;
             let removed = report.remove.iter().map(|&i| &ours[i]).collect::<Vec<_>>();
+            let mut tx = db.begin().await?;
             self.cursor = store::remove(
-                db,
+                &mut tx,
                 self.cursor,
-                range,
+                scan.range,
                 &removed,
                 &self.loaded.directory,
                 self.bound.get(),
             )
             .await?;
+            self.audit.guard(&mut tx, self.cursor).await?;
+            tx.commit().await?;
             self.refresh(db).await?;
         }
-        self.save_marker(db, None).await?;
+        let stored = if report.repair.is_empty() && report.remove.is_empty() {
+            ours
+        } else {
+            let positions =
+                store::positions(db, self.cursor.chain, scan.range, &self.loaded.directory).await?;
+            let keys = positions
+                .iter()
+                .map(|p| (key(p), p.tx))
+                .collect::<BTreeSet<_>>();
+            repaired = report
+                .repair
+                .iter()
+                .filter(|&&i| keys.contains(&(key(&theirs[i]), theirs[i].tx)))
+                .count();
+            positions
+        };
+        let proof = match self.evidence(db, live, other, &scan, &page, &stored).await {
+            Ok(p) => p,
+            Err(Error::Invalid(_)) => evidence::Evidence {
+                missing: true,
+                ..Default::default()
+            },
+            Err(e) => return Err(e),
+        };
+        self.check(now(), self.stop_ms)?;
+        let missing = proof.missing;
+        let mut tx = db.begin().await?;
+        self.fence(&mut tx).await?;
+        let open = self.apply_evidence(&mut tx, &scan, proof).await?;
+        let unsettled =
+            (report.unsettled + page.unresolved + report.repair.len() - repaired).max(open);
+        let seen = page
+            .logs
+            .iter()
+            .map(|l| key(&l.at))
+            .collect::<BTreeSet<_>>();
+        let local = stored.iter().any(|p| !seen.contains(&key(p)));
+        self.finish_scan(&mut tx, &scan, local, !page.overflow)
+            .await?;
+        tx.commit().await?;
+        if (missing || page.overflow) && repaired == 0 && report.remove.is_empty() {
+            return Ok(AuditResult::Retry(if page.overflow {
+                Range {
+                    mode: "capacity".into(),
+                    ..work
+                }
+            } else {
+                work
+            }));
+        }
         Ok(AuditResult::Compared {
             range: work,
-            repaired: report.repair.len(),
+            repaired,
             removed: report.remove.len(),
             held: report.held.len(),
-            unsettled: report.unsettled,
+            unsettled,
+            excluded: page.excluded,
         })
     }
 }

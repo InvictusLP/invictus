@@ -28,6 +28,8 @@ pub(crate) mod budget;
 pub(crate) mod config;
 mod getters;
 mod range;
+#[cfg(feature = "live-store")]
+pub(crate) use range::MAX_LOGS;
 mod verify;
 pub use config::{Plan, plan};
 #[cfg(feature = "live-store")]
@@ -55,6 +57,55 @@ pub trait Endpoint {
             .map(|(i, p)| self.checked(method, p, |v| parse(i, v)))
             .collect()
     }
+}
+#[cfg(feature = "live-store")]
+pub(crate) type ReceiptEvents = Vec<(Address, Vec<Hash>)>;
+#[cfg(feature = "live-store")]
+fn receipt_events(v: &Value, tx: Hash) -> Result<Option<ReceiptEvents>> {
+    let (Some(logs), Some(status), Some(height), Some(id)) = (
+        v["logs"].as_array(),
+        v.get("status"),
+        v.get("blockNumber"),
+        v.get("transactionHash"),
+    ) else {
+        return Ok(None);
+    };
+    let status = quantity(status)?;
+    if status > 1
+        || status == 0 && !logs.is_empty()
+        || logs.len() > MAX_LOGS
+        || bytes::<32>(id)? != tx
+    {
+        return Err(Invalid);
+    }
+    let mut seen = BTreeSet::new();
+    let mut events = vec![];
+    for log in logs {
+        if log["blockHash"] != v["blockHash"]
+            || &log["blockNumber"] != height
+            || bytes::<32>(&log["transactionHash"])? != tx
+            || log.get("removed").is_some_and(|b| b != false)
+            || !seen.insert(quantity(&log["logIndex"])?)
+        {
+            return Err(Invalid);
+        }
+        let topics = log["topics"]
+            .as_array()
+            .filter(|t| t.len() <= 4)
+            .ok_or(Invalid)?;
+        events.push((
+            Address::from(bytes::<20>(&log["address"])?),
+            topics.iter().map(bytes).collect::<Result<_>>()?,
+        ));
+    }
+    Ok(Some(events))
+}
+pub(crate) struct ReceiptBlock {
+    pub hash: Hash,
+    #[cfg(feature = "live-store")]
+    pub height: Option<u64>,
+    #[cfg(feature = "live-store")]
+    pub events: Option<ReceiptEvents>,
 }
 pub struct Source<E> {
     sparse: bool,
@@ -305,6 +356,36 @@ impl<E: Endpoint> Source<E> {
     pub fn fresh_header(&mut self, height: u64) -> Result<Header> {
         Ok(self.block(Some(height))?.header)
     }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn confirm_page(
+        &mut self,
+        other: &Source<impl Endpoint>,
+        range: Range,
+        logs: &[Log],
+        tip: Block,
+    ) -> Result<bool> {
+        if range.from != range.to {
+            return Ok(false);
+        }
+        let full = self.block(Some(range.from))?;
+        let params =
+            other.filter(json!({"blockHash":hex::encode_prefixed(full.header.block.hash)}));
+        let live = request(&mut self.endpoints, "eth_getLogs", params, |v| {
+            parse_logs(v, &other.topics, &[full])
+        })?;
+        let matches = live.len() == logs.len()
+            && live.iter().zip(logs).all(|(a, b)| {
+                a.at.tx == b.at.tx
+                    && a.at.index == b.at.index
+                    && a.at.block_hash == b.at.block_hash
+                    && a.emitter == b.emitter
+                    && a.topics == b.topics
+                    && a.data == b.data
+            });
+        Ok(matches
+            && (!logs.is_empty() || !other.hit(&full))
+            && self.fresh_header(tip.height)?.block == tip)
+    }
     fn many<T>(
         &mut self,
         method: &str,
@@ -329,15 +410,33 @@ impl<E: Endpoint> Source<E> {
         self.receipt_blocks(&[tx])?.pop().ok_or(Invalid)
     }
     pub fn receipt_blocks(&mut self, txs: &[Hash]) -> Result<Vec<Option<Hash>>> {
+        Ok(self
+            .receipt_evidence(txs)?
+            .into_iter()
+            .map(|r| r.map(|b| b.hash))
+            .collect())
+    }
+    pub(crate) fn receipt_evidence(&mut self, txs: &[Hash]) -> Result<Vec<Option<ReceiptBlock>>> {
         let params = txs
             .iter()
             .map(|tx| json!([hex::encode_prefixed(tx)]))
             .collect::<Vec<_>>();
-        self.many("eth_getTransactionReceipt", &params, |_, v| {
+        self.many("eth_getTransactionReceipt", &params, |i, v| {
             if v.is_null() {
                 Ok(None)
             } else {
-                bytes(&v["blockHash"]).map(Some)
+                if let Some(tx) = v.get("transactionHash")
+                    && bytes::<32>(tx)? != txs[i]
+                {
+                    return Err(Invalid);
+                }
+                Ok(Some(ReceiptBlock {
+                    hash: bytes(&v["blockHash"])?,
+                    #[cfg(feature = "live-store")]
+                    height: v.get("blockNumber").map(quantity).transpose()?,
+                    #[cfg(feature = "live-store")]
+                    events: receipt_events(v, txs[i])?,
+                }))
             }
         })
     }

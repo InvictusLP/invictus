@@ -2,7 +2,7 @@
 //! The independent receipt audit covers omissions between sampled headers.
 use super::*;
 
-const MAX_LOGS: usize = 50_000;
+pub(crate) const MAX_LOGS: usize = 50_000;
 
 impl<E: Endpoint> Source<E> {
     /// Use timestamped range logs on a metered endpoint. Replay can supply

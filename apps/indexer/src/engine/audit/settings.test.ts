@@ -14,6 +14,9 @@ describe('audit settings', () => {
     { receiptConcurrency: 33 },
     { headerConcurrency: 0 },
     { retryMs: 10 },
+    { softKeys: 50_001 },
+    { hardKeys: 99_999 },
+    { maxSpans: 0 },
     { unknown: 1 },
   ])('rejects %j', (patch) => {
     expect(auditSettingsSchema.safeParse({ ...defaultAuditSettings, ...patch }).success).toBe(false);

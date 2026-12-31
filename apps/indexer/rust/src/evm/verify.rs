@@ -184,6 +184,13 @@ impl<E: Endpoint> Source<E> {
             })
             .collect()
     }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn recheck_emitter(&mut self, emitter: Address) {
+        if self.rejected.remove(&emitter).is_some() {
+            self.expiry.retain(|(a, _)| *a != emitter);
+        }
+    }
+
     /// Name each unknown emitter from the state of one canonical block: `at`, or
     /// the last head seen when a node no longer holds the state of `at`. Both
     /// getters are immutable, so a later block proves the same identity.

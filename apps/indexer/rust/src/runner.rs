@@ -30,14 +30,10 @@ pub struct Runner {
     loaded: Loaded,
     confirmed: Arc<AtomicU64>,
     marker: i64,
-    next_retry: u64,
-    prefer_recheck: bool,
-    held: Vec<(Range, u64)>,
+    audit: check::Ledger,
     stop_ms: NonZeroU32,
-    capacity: NonZeroUsize,
     verification: crate::evm::Limits,
     directory_at: u64,
-    needs_refresh: bool,
     owing: Vec<i64>,
     reconciled: bool,
 }
@@ -139,6 +135,16 @@ impl Runner {
         settings: &Settings,
         now: impl Fn() -> u64,
     ) -> Result<Option<Self>> {
+        Self::start_with_limit(db, source, lease, settings, settings.capacity.get(), now).await
+    }
+    async fn start_with_limit<E: Endpoint>(
+        db: &mut PgConnection,
+        source: &mut Source<E>,
+        lease: &Lease<'_>,
+        settings: &Settings,
+        span_limit: usize,
+        now: impl Fn() -> u64,
+    ) -> Result<Option<Self>> {
         if settings.stop_ms >= settings.ttl_ms {
             return Err("lease stop must precede expiry".into());
         }
@@ -147,7 +153,10 @@ impl Runner {
             return Ok(None);
         }
         let chain = settings.chain;
+        let mut startup = db.begin().await?;
+        let db = &mut *startup;
         let mut cursor = Cursor::take(db, chain).await?;
+        let previous = cursor.revision - 1;
         let tip = if let Some(tip) = cursor.tip {
             tip
         } else {
@@ -188,14 +197,12 @@ impl Runner {
             });
         }
         let held:Option<i64>=sqlx::query_scalar("SELECT cursor_block FROM network.checkpoints WHERE chain_no=$1 AND dataset='audit_held' AND scope=''").bind(chain).fetch_optional(&mut *db).await?;
-        if let Some(from) = held
-            .and_then(|n| u64::try_from(n).ok())
-            .filter(|&n| n <= tip.height && tip.height > 0)
-        {
+        let audit = check::Ledger::start(db, cursor, previous, held, confirmed, span_limit).await?;
+        if audit.frontier <= tip.height {
             queue.restore(Range {
-                from: from.max(1),
+                from: audit.frontier,
                 to: tip.height,
-                mode: "recheck".into(),
+                mode: "range".into(),
             });
         }
         let mut loaded = store::load(db, chain).await?;
@@ -209,11 +216,10 @@ impl Runner {
             .map_err(|_| "invalid deployment configuration")?
             .sources;
         let owing = store::owed(db, &loaded.directory).await?;
-        let needs_refresh = loaded.directory.values().any(|p| p.scale.is_none());
         let max_span = settings.max_span.get();
         let mut state = State::default();
         state.apply(Signal::Loaded, max_span);
-        Ok(Some(Self {
+        let mut runner = Self {
             state,
             cursor,
             queue,
@@ -223,23 +229,35 @@ impl Runner {
             loaded,
             confirmed: Arc::new(AtomicU64::new(confirmed)),
             marker: held.unwrap_or(-1),
-            next_retry: 0,
-            prefer_recheck: false,
-            held: vec![],
+            audit,
             stop_ms: settings.stop_ms,
-            capacity: settings.capacity,
             verification: settings.verification,
             directory_at: now(),
-            needs_refresh,
             owing,
             reconciled: false,
-        }))
+        };
+        runner
+            .adopt(db, tip.height, &runner.loaded.directory)
+            .await?;
+        runner.save_marker(db, None).await?;
+        startup.commit().await?;
+        Ok(Some(runner))
     }
     pub fn directory(&self) -> &store::Directory {
         &self.loaded.directory
     }
     async fn refresh(&mut self, db: &mut PgConnection) -> Result<()> {
-        let next = store::load(db, self.cursor.chain).await?;
+        let mut tx = db.begin().await?;
+        self.fence(&mut tx).await?;
+        let next = store::load(&mut tx, self.cursor.chain).await?;
+        self.adopt(
+            &mut tx,
+            self.cursor.tip.ok_or("missing tip")?.height,
+            &next.directory,
+        )
+        .await?;
+        self.save_marker(&mut tx, None).await?;
+        tx.commit().await?;
         self.loaded.directory = next.directory;
         self.loaded.drafts = next.drafts;
         Ok(())
@@ -250,12 +268,9 @@ impl Runner {
         settings: &Settings,
         now: impl Fn() -> u64,
     ) -> Result<()> {
-        if self.needs_refresh
-            && now().saturating_sub(self.directory_at) >= settings.refresh_ms.get()
-        {
+        if now().saturating_sub(self.directory_at) >= settings.refresh_ms.get() {
             self.refresh(db).await?;
             self.directory_at = now();
-            self.needs_refresh = self.loaded.directory.values().any(|p| p.scale.is_none());
             self.owing = store::owed(db, &self.loaded.directory).await?;
         }
         while let Some(&id) = self.owing.last() {
@@ -345,10 +360,15 @@ impl Runner {
                         .apply(Signal::Halt(Halt::ForkTooDeep), self.max_span);
                     return Err("fork too deep".into());
                 };
+                let replaced = self.replaced(db, source, fork, head).await?;
                 self.check(now(), settings.stop_ms)?;
+                let mut tx = db.begin().await?;
                 let (cursor, ids) =
-                    store::rollback(db, self.cursor, fork, &self.loaded.directory).await?;
+                    store::rollback(&mut tx, self.cursor, fork, &self.loaded.directory).await?;
                 self.cursor = cursor;
+                self.rewind(&mut tx, fork, &replaced).await?;
+                self.save_marker(&mut tx, None).await?;
+                tx.commit().await?;
                 self.committed.truncate(fork.height);
                 source.forget_from(fork.height.saturating_add(1));
                 self.refresh(db).await?;
@@ -360,12 +380,11 @@ impl Runner {
                             .directory
                             .contains_key(&alloy_primitives::hex::encode_prefixed(address))
                 });
-                self.needs_refresh = self.loaded.directory.values().any(|p| p.scale.is_none());
                 Ok(Step::RolledBack(ids))
             }
             Read::Ready { tip, logs } => {
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
-                let plan = match self.prepare(source, logs, tip, &now) {
+                let plan = match self.prepare(source, logs, tip, &now, BTreeMap::new()) {
                     Ok(plan) => plan,
                     Err(e) => {
                         // A cached header may be the reason, so read the range again.
@@ -427,13 +446,19 @@ impl Runner {
         logs: Vec<crate::evm::Log>,
         tip: Block,
         now: impl Fn() -> u64,
+        mut found: BTreeMap<Address, crate::evm::Identity>,
     ) -> Result<Plan> {
         let pairs = ramses_pairs(&self.loaded.sources, &logs);
         let curves = source
             .stable(&pairs, self.verification)
             .map_err(|_| "curve read failed")?;
-        let mut decoded = decode(self.loaded.sources.clone(), logs, &curves)?;
-        let mut found = BTreeMap::new();
+        let mut sources = self.loaded.sources.clone();
+        for log in &logs {
+            if let Some(identity) = found.get(&log.emitter) {
+                sources.insert(log.emitter, format!("{}/pool", identity.pair));
+            }
+        }
+        let mut decoded = decode(sources, logs, &curves)?;
         let mut skipped = store::Skipped::new();
         if !decoded.unknown.is_empty() {
             let asked = decoded.unknown.iter().map(|l| l.emitter).collect();
@@ -448,7 +473,7 @@ impl Runner {
                 );
                 return Err(reason.into());
             }
-            found = resolution.found;
+            found.extend(resolution.found);
             let verified = decode(decoded.sources, decoded.unknown, &curves)?;
             decoded.sources = verified.sources;
             decoded.events.extend(verified.events);
@@ -548,8 +573,6 @@ impl Runner {
         let known = &self.loaded.directory;
         let offered = batch.swaps.len();
         batch.swaps.retain(|e| known.contains_key(&e.pool));
-        self.needs_refresh |= batch.swaps.len() != offered
-            || batch.swaps.iter().any(|e| known[&e.pool].scale.is_none());
         batch.skipped += offered - batch.swaps.len();
         batch.liquidity.retain(|e| known.contains_key(&e.pool));
         batch.reserves.retain(|e| known.contains_key(&e.pool));
@@ -568,6 +591,7 @@ impl Runner {
             self.bound.get(),
         )
         .await?;
+        self.audit.guard(&mut tx, next).await?;
         tx.commit().await?;
         self.cursor = next;
         Ok(batch)
