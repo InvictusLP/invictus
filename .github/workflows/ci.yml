@@ -41,6 +41,7 @@ jobs:
       images: ${{ steps.images.outputs.images }}
       node: ${{ steps.changes.outputs.node }}
       rust: ${{ steps.changes.outputs.rust }}
+      parity: ${{ steps.changes.outputs.parity }}
       deps: ${{ steps.changes.outputs.deps }}
       schemas: ${{ steps.changes.outputs.schemas }}
       compose: ${{ steps.changes.outputs.compose }}
@@ -69,12 +70,7 @@ jobs:
         id: changes
         env:
           BASE: ${{ steps.base.outputs.base }}
-        run: |
-          tooling/scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
-          if [ -n "$BASE" ]; then
-            changed=$(git diff --name-only --no-renames "$BASE" HEAD -- ':(glob)**/Dockerfile' ':(glob)**/*.Dockerfile' 'infra/compose/')
-            if [ -n "$changed" ]; then echo 'smoke=true' >> "$GITHUB_OUTPUT"; fi
-          fi
+        run: tooling/scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
       # None on a pull request; on main, the images whose shared inputs changed since the last green run; every image
       # on a weekly, tag or manual run.
       - name: Images
@@ -244,22 +240,27 @@ jobs:
       - name: Tests
         env:
           SUITE: ${{ matrix.suite }}
+          RUST: ${{ needs.plan.outputs.rust }}
         run: |
           if [ "$SUITE" = rest ]; then
             set -- '--filter=@invictus/*' '--filter=!@invictus/api' '--filter=!@invictus/worker' '--filter=!@invictus/indexer'
           else
             set -- "--filter=@invictus/$SUITE"
           fi
-          pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }} "$@"
+          if [ "$SUITE" = worker ] && [ "$RUST" = true ]; then
+            set -- "$@" --force
+          elif [ -n "$TURBO_SCM_BASE" ]; then
+            set -- "$@" --affected
+          fi
+          pnpm exec turbo run test --concurrency=2 "$@"
 
   # The Cargo workspace. Only this job installs the toolchain and builds the cargo-deny image.
   rust:
     needs: plan
-    if: ${{ needs.plan.outputs.skip != 'true' && needs.plan.outputs.rust == 'true' }}
+    if: ${{ needs.plan.outputs.skip != 'true' && (needs.plan.outputs.rust == 'true' || needs.plan.outputs.parity == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:
-      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
       # Tests need line numbers, not a debugger's full symbols.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
@@ -302,10 +303,16 @@ jobs:
           # Pull requests read main's cache; one each of their own would push it out of the repository's 10 GB.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Rust format, lint and tests
-        if: steps.rust_meta.outputs.has_crates == 'true'
+        if: steps.rust_meta.outputs.has_crates == 'true' && needs.plan.outputs.rust == 'true'
         run: |
-          pnpm exec turbo run format lint test --filter=invictus-rust ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
-          pnpm exec turbo run build --filter=!@invictus/* ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
+          pnpm exec turbo run format lint test --filter=invictus-rust --force
+          pnpm exec turbo run build --filter='!@invictus/*' --force
+      - name: Rust tests behind optional features
+        if: steps.rust_meta.outputs.has_crates == 'true' && needs.plan.outputs.rust == 'true'
+        run: cargo test --locked --all-features -p invictus-api -p invictus-indexer -p invictus-worker -p invictus-telegram
+      - name: Rust worker parity without a Node worker suite
+        if: steps.rust_meta.outputs.has_crates == 'true' && needs.plan.outputs.rust == 'true' && !contains(fromJSON(needs.plan.outputs.suites), 'worker')
+        run: pnpm --filter @invictus/worker exec vitest run --project integration tests/integration/rust-parity.test.ts
       # Each operation the Rust API serves, answered by both APIs from one database and compared.
       - name: Rust API parity
         if: steps.rust_meta.outputs.has_crates == 'true'
@@ -319,7 +326,7 @@ jobs:
         if: steps.rust_meta.outputs.has_crates == 'true'
         run: node apps/telegram/rust/tests/linked.mjs
       - name: Rust licenses and advisories
-        if: steps.rust_meta.outputs.has_crates == 'true'
+        if: steps.rust_meta.outputs.has_crates == 'true' && needs.plan.outputs.rust == 'true'
         uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
         with:
           command: check
@@ -352,7 +359,11 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")
-            and (.plan.outputs.skip == "true" or .check.result == "success")' <<< "$RESULTS" > /dev/null
+            and (.plan.outputs.skip == "true" or (
+              .check.result == "success" and (
+                .rust.result == "success" or (.plan.outputs.rust == "false" and .plan.outputs.parity == "false")
+              )
+            ))' <<< "$RESULTS" > /dev/null
 
   # One image per app the plan names: built, scanned, and on a push to main, a tag or a manual run pushed to GHCR. The
   # digest it prints is what the deploy promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
