@@ -81,6 +81,7 @@ import marketWork from './0068_market_work.ts';
 import positionHistories from './0069_position_histories.ts';
 import swapMinutes from './0070_swap_minutes.ts';
 import poolObservation from './0071_pool_observation.ts';
+import auditWork from './0072_audit_work.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -166,4 +167,5 @@ export const migrations: Record<string, Migration> = {
   '0069_position_histories': positionHistories,
   '0070_swap_minutes': swapMinutes,
   '0071_pool_observation': poolObservation,
+  '0072_audit_work': auditWork,
 };
