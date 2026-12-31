@@ -815,6 +815,29 @@ describe('migrations', () => {
       });
     });
 
+    it('keeps distant disputed spans separate and replays each start once', async () => {
+      await inTransaction(async (c) => {
+        await c.query(chains);
+        const insert = `INSERT INTO network.audit_work(chain_no,kind,reason,from_block,to_block,retry_at) VALUES
+          (301,'disputed','dense',1000,1000,now()),(301,'disputed','dense',200000,200000,now()),
+          (301,'disputed','legacy',10,19,now()),(301,'disputed','legacy',500000,500009,now())`;
+        expect((await c.query(insert)).rowCount).toBe(4);
+        await c.query(
+          "UPDATE network.audit_work SET attempts=1, retry_at=now()+interval '30 seconds' WHERE chain_no=301",
+        );
+        expect((await c.query(`${insert} ON CONFLICT (chain_no,work_id) DO NOTHING`)).rowCount).toBe(0);
+        const rows = await c.query(
+          'SELECT work_id FROM network.audit_work WHERE chain_no=301 AND attempts=1 ORDER BY work_id',
+        );
+        expect(rows.rows.map((row) => row.work_id)).toEqual([
+          'disputed:dense:1000',
+          'disputed:dense:200000',
+          'disputed:legacy:10',
+          'disputed:legacy:500000',
+        ]);
+      });
+    });
+
     it(
       'marks lost intervals unproven atomically on Down, including exclusions',
       async () => {
@@ -826,6 +849,20 @@ describe('migrations', () => {
           (301,'audit_held','',-1),(301,'audit_frontier','',40),(301,'audit_guard','writer',8),
           (302,'audit_held','',4),(302,'audit_frontier','',8),(303,'audit_frontier','',0),
           (304,'audit_held','',30),(304,'audit_frontier','',20),(304,'audit_guard','other',99)`);
+          await inTransaction(async (reader) => {
+            await reader.query('SELECT 1 FROM network.chains');
+            const started = performance.now();
+            expect((await down()).error).toMatchObject({ code: '55P03' });
+            expect(performance.now() - started).toBeLessThan(5000);
+            const rows = await pool.query(`SELECT dataset,cursor_block FROM network.checkpoints
+              WHERE chain_no=301 ORDER BY dataset`);
+            expect(rows.rows).toEqual([
+              { dataset: 'audit_frontier', cursor_block: '40' },
+              { dataset: 'audit_guard', cursor_block: '8' },
+              { dataset: 'audit_held', cursor_block: '-1' },
+            ]);
+            expect((await pool.query('SELECT 1 FROM network.audit_work WHERE chain_no=301')).rowCount).toBe(1);
+          });
           await inTransaction(async (c) => {
             await c.query('SELECT * FROM network.audit_work');
             expect((await down()).error).toMatchObject({ code: '55P03' });

@@ -28,7 +28,7 @@ CREATE TABLE network.audit_work (
     WHEN kind = 'event' THEN encode(block_hash,'hex') || ':' || log_index::text
     WHEN kind = 'destination' THEN encode(block_hash || tx_hash || emitter || pool_ref || topic,'hex')
     WHEN kind = 'emitter' THEN encode(emitter,'hex')
-    WHEN kind = 'disputed' THEN reason
+    WHEN kind = 'disputed' THEN reason || ':' || from_block::text
     ELSE reason || ':' || encode(emitter,'hex') || ':' || coalesce(encode(pool_ref,'hex'),'') ||
          CASE WHEN reason = 'disabled' OR kind = 'backfill' THEN ':' || from_block::text ELSE '' END
   END) STORED,
@@ -72,6 +72,7 @@ async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
+LOCK TABLE network.chains IN ACCESS EXCLUSIVE MODE NOWAIT;
 LOCK TABLE network.checkpoints IN SHARE ROW EXCLUSIVE MODE NOWAIT;
 LOCK TABLE network.audit_work IN ACCESS EXCLUSIVE MODE NOWAIT;
 WITH affected AS (
