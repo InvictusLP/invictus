@@ -28,6 +28,10 @@ type MetricCellProps = {
   /** The second line as another figure: as the list writes it, and in full. */
   second?: { text: string | null; exact: string | null };
   timeframe: string;
+  /** What the cell says to a screen reader while the figure is missing, in place of a dash. */
+  unknown?: string;
+  /** Whether the value never changes once it is known: a stale one is dimmed, with no age of its own beside it. */
+  fixed?: boolean;
   /** Whether the digits of the figure roll when it changes. */
   roll?: boolean;
 };
@@ -71,7 +75,7 @@ const StillFigure = memo(function StillFigure({
  * it by name, what the metric is when its name does not say it, and when it was read. It sits above the row's link, so it is its own control.
  */
 export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
-  const { name, meaning, value, format, formatExact, underName, change, second, roll = false } = props;
+  const { name, meaning, value, format, formatExact, underName, change, second, roll = false, unknown, fixed } = props;
   const amount = shownValue(value);
   const shown = amount === null ? null : format(amount);
   const full = amount === null ? null : formatExact(amount);
@@ -101,11 +105,17 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
         type="button"
         // A press on the figure opens the row's pool, as one anywhere else on the row does.
         data-row-press
-        aria-label={`${shown ?? '—'} ${underShown ?? '—'}; ${name}: ${full ?? 'not available'}`}
+        aria-label={
+          unknown && value.status === 'unavailable'
+            ? `${unknown}; ${underName}: ${second?.exact ?? 'not available'}`
+            : `${shown ?? '—'} ${underShown ?? '—'}; ${name}: ${full ?? 'not available'}`
+        }
         className="relative z-20 -mr-1.5 flex cursor-pointer flex-col items-end gap-0.5 rounded-control py-1 pr-1.5 pl-2 text-num transition-colors duration-200 ease-ui hover:bg-fill-3 data-[state=open]:bg-fill-3"
       >
         <span className="flex items-center gap-1">
-          {value.status === 'stale' ? (
+          {value.status === 'stale' && fixed ? (
+            <span className="num whitespace-nowrap text-fg-muted">{shown ?? '—'}</span>
+          ) : value.status === 'stale' ? (
             <Figure value={value} format={format} roll={roll} />
           ) : (
             <StillFigure value={value} format={format} roll={roll} />

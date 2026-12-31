@@ -22,6 +22,7 @@ import {
 import { poolKeyOf, poolPath, poolTopic } from '../model/listed';
 import { foldDeltas, fromSnapshot, type PoolLive } from '../model/live';
 import { createReadAgain } from '../model/read-again';
+import { steadyNow } from '../model/steady-clock';
 
 /** The newest candles a chart opens with; older ones are read as it scrolls back (docs/web-api.md). */
 const FIRST_CANDLES = 1000;
@@ -103,6 +104,8 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
   useEffect(() => {
     const key = queryKeys.poolLive(poolKey);
     const live = liveClient();
+    // Ages are counted from when a state came (`useNow`), so it is stamped with the clock they are counted on.
+    const received = () => ({ updatedAt: steadyNow() });
     // An open socket is not proof of current figures. Wait for this topic's snapshot, including after a gap.
     let gap = false;
     const pending = () => {
@@ -118,7 +121,7 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
     });
     const offStatus = live.onStatus(pending);
     const batch = createFrameBatch<Parameters<typeof foldDeltas>[1][number]>((deltas) =>
-      client.setQueryData<PoolLive>(key, (state) => (state ? foldDeltas(state, deltas) : state)),
+      client.setQueryData<PoolLive>(key, (state) => (state ? foldDeltas(state, deltas) : state), received()),
     );
     const visibility = () => {
       batch.clear();
@@ -148,7 +151,7 @@ export function usePoolLive(identity: PoolPathIdentity, interval: CandleInterval
           const read = client.getQueryState(detailKey);
           if (gap || (read?.isInvalidated && read.fetchStatus === 'idle')) again.ask();
           gap = false;
-          client.setQueryData<PoolLive>(key, fromSnapshot(message));
+          client.setQueryData<PoolLive>(key, fromSnapshot(message), received());
         },
         onDelta: (message) => batch.push(message),
       },

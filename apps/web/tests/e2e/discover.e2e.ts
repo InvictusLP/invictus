@@ -1,3 +1,4 @@
+import { poolPageSchema } from '@invictus/schemas';
 import { expect, type Page, test } from '@playwright/test';
 import { BUILD_EPOCH } from '../../mocks/config';
 import { createMockRuntime } from '../../mocks/runtime';
@@ -114,3 +115,86 @@ for (const width of [375, 1280]) {
     expect(cut).toEqual([]);
   });
 }
+
+const CREATED = BUILD_EPOCH - 26_880;
+const unknownCreation = { status: 'unavailable', reason: 'the creation time is not known' };
+
+/** Discover with the given creation times on its first pools, in an answer whose figures were stored at `asOf`. */
+async function openAges(page: Page, width: number, created: unknown[], asOf: number) {
+  const state = { created, online: true, answers: 0 };
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install({ time: BUILD_EPOCH * 1000 });
+  await page.routeWebSocket('**/v1/live', (ws) => ws.send('{"type":"hello"}'));
+  await page.route('**/v1/**', (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    const { status, body } = runtime.request(pathname + search);
+    if (pathname !== '/v1/pools') return route.fulfill({ status, json: body });
+    if (!state.online) return route.abort();
+    state.answers += 1;
+    const list = poolPageSchema.parse(body);
+    const items = list.items.map((item, index) => ({ ...item, createdAt: state.created[index] ?? item.createdAt }));
+    return route.fulfill({ json: poolPageSchema.parse({ ...list, items, asOf }) });
+  });
+  await page.goto('/');
+  const show = async () => {
+    await expect(page.getByRole('table', { name: 'Pools' }).getByRole('link').first()).toBeVisible();
+    // Against the far edge, so the pool column that stays in place does not cover it.
+    if (width < 1024)
+      await page.getByRole('columnheader', { name: /^Age/ }).evaluate((head) => head.scrollIntoView({ inline: 'end' }));
+  };
+  const age = (row: number) =>
+    page
+      .getByRole('table', { name: 'Pools' })
+      .getByRole('button', { name: /Pool created|Pool age unknown/ })
+      .nth(row);
+  // On a phone the column is off to the side, and its controls are drawn when it is scrolled to.
+  await show();
+  return { state, age, show };
+}
+
+for (const width of [375, 1280]) {
+  test(`simulated pool ages at ${width}px count from creation to now, not to when the figures were stored`, async ({
+    page,
+  }) => {
+    const observedAt = CREATED + 17;
+    const exact = { status: 'exact', value: CREATED, observedAt };
+    const stale = { status: 'stale', value: CREATED, observedAt };
+    const { state, age, show } = await openAges(page, width, [exact, stale, unknownCreation], observedAt);
+    for (const row of [0, 1]) {
+      await expect(age(row)).toHaveAccessibleName(/^7h 28m /);
+      await expect(age(row)).toContainText('7h 28m');
+      await expect(age(row)).not.toContainText('ago');
+      const uncovered = await age(row).evaluate((cell) => {
+        const { x, y, width, height } = cell.getBoundingClientRect();
+        return [0.1, 0.9].every((at) => cell.contains(document.elementFromPoint(x + width * at, y + height / 2)));
+      });
+      expect(uncovered).toBe(true);
+    }
+    await expect(age(2)).toHaveAccessibleName(/^Pool age unknown;/);
+    await expect(age(2)).toContainText('—');
+
+    // It goes on while no answer comes, and an answer with the same stored time does not set it back.
+    state.online = false;
+    await page.clock.runFor(120_000);
+    await expect(age(0)).toContainText('7h 30m');
+    state.online = true;
+    const answers = state.answers;
+    await page.clock.runFor(60_000);
+    expect(state.answers).toBeGreaterThan(answers);
+    await expect(age(0)).toContainText('7h 31m');
+    await expect(age(2)).toHaveAccessibleName(/^Pool age unknown;/);
+
+    state.created = [unknownCreation, stale, exact];
+    await page.reload();
+    await show();
+    await expect(age(0)).toHaveAccessibleName(/^Pool age unknown;/);
+    await expect(age(2)).toContainText('7h 31m');
+  });
+}
+
+test('simulated pool age is not cut to zero by a device clock behind the server', async ({ page }) => {
+  const observedAt = BUILD_EPOCH + 10_800;
+  const { age } = await openAges(page, 1280, [{ status: 'exact', value: BUILD_EPOCH, observedAt }], observedAt);
+  await expect(age(0)).toHaveAccessibleName(/^3h /);
+});

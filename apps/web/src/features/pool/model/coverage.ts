@@ -26,9 +26,9 @@ export const historyOf = ({ items, interval, asOf }: CandlePage): ChartHistory =
   return { kind: 'quiet', from: first.time, until: Math.min(last.time + span, asOf) };
 };
 
-/** The bounds of a covered range, to the second when either is not a whole minute: `2026-12-30 11:00 UTC – …`. */
-export const rangeText = (from: number, until: number) => {
+/** The bounds of a covered range as text, to the second when either is not a whole minute: `2026-12-30 11:00 UTC`. */
+export const rangeText = (from: number, until: number): [string, string] => {
   const second = (at: number) => `${new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
   const text = from % 60 || until % 60 ? second : formatMoment;
-  return `${text(from)} – ${text(until)}`;
+  return [text(from), text(until)];
 };
