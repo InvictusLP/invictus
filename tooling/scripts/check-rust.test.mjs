@@ -415,6 +415,131 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
   }
 });
 
+test('Turbo builds and invalidates both provider identities and their consumers at one root', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'invictus-turbo-providers-'));
+  try {
+    const write = (path, content) => {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), content);
+    };
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    const turbo = (args, env = {}) =>
+      execFileSync(TURBO_BIN, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env } });
+    const { packageManager } = JSON.parse(readFileSync('package.json', 'utf8'));
+    const { futureFlags, tasks } = JSON.parse(readFileSync(TURBO_JSON, 'utf8'));
+    write('turbo.json', JSON.stringify({ futureFlags, tasks: { build: tasks.build } }));
+    write('.gitignore', 'target\n.turbo\nnode_modules\nout\n');
+    write('package.json', JSON.stringify({ name: 'root', private: true, packageManager }));
+    write('pnpm-workspace.yaml', 'packages:\n  - "apps/*"\n  - "packages/*"\npmOnFail: ignore\n');
+    const scripts = { build: 'node build.mjs' };
+    write(
+      'packages/providers/package.json',
+      JSON.stringify({ name: '@invictus/providers', scripts, exports: './out/value.mjs' }),
+    );
+    write(
+      'apps/js/package.json',
+      JSON.stringify({ name: 'probe-js', scripts, dependencies: { '@invictus/providers': 'workspace:*' } }),
+    );
+    write(
+      'packages/providers/build.mjs',
+      `import { mkdirSync, copyFileSync } from 'node:fs';
+mkdirSync('out', { recursive: true });
+copyFileSync('src/value.mjs', 'out/value.mjs');
+`,
+    );
+    write(
+      'apps/js/build.mjs',
+      `import { mkdirSync, writeFileSync } from 'node:fs';
+import value from '@invictus/providers';
+mkdirSync('out', { recursive: true });
+writeFileSync('out/value.txt', value);
+`,
+    );
+    const js = 'packages/providers/src/value.mjs';
+    const rust = 'packages/providers/src/lib.rs';
+    write(js, 'export default "js-one";\n');
+    write(rust, 'pub const VALUE: &str = "rust-one";\n');
+    write(
+      'Cargo.toml',
+      '[workspace]\nmembers = ["packages/providers", "crates/reader"]\nresolver = "2"\n[workspace.metadata]\nname = "probe-rust"\n',
+    );
+    write('rust-toolchain.toml', readFileSync('rust-toolchain.toml'));
+    write(
+      'packages/providers/Cargo.toml',
+      '[package]\nname = "invictus-providers"\nversion = "0.1.0"\nedition = "2021"\n',
+    );
+    write(
+      'crates/reader/Cargo.toml',
+      `[package]
+name = "probe-reader"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+invictus-providers = { path = "../../packages/providers", optional = true }
+[features]
+default = ["dep:invictus-providers"]
+`,
+    );
+    write('crates/reader/src/main.rs', 'fn main() { print!("{}", invictus_providers::VALUE); }\n');
+    execFileSync('pnpm', ['install', '--offline', '--ignore-scripts', '--no-frozen-lockfile'], { cwd: dir });
+    execFileSync('cargo', ['generate-lockfile', '--offline'], { cwd: dir });
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'Probe');
+    git('config', 'user.email', 'probe@localhost');
+    git('add', '.');
+    git('commit', '-qm', 'baseline');
+
+    const listing = JSON.parse(turbo(['ls', '--output=json']));
+    assert.deepEqual(
+      listing.packages.items
+        .filter(({ path }) => path === 'packages/providers')
+        .map(({ name }) => name)
+        .sort(),
+      ['@invictus/providers', 'invictus-providers'],
+    );
+    const plan = (args, env) => JSON.parse(turbo(['run', 'build', ...args, '--dry=json'], env)).tasks;
+    const filters = ['--filter=probe-js', '--filter=probe-reader'];
+    const baseline = plan(filters);
+    for (const [provider, consumer] of [
+      ['@invictus/providers', 'probe-js'],
+      ['invictus-providers', 'probe-reader'],
+    ]) {
+      assert.deepEqual(
+        plan([`--filter=${provider}`]).map(({ taskId }) => taskId),
+        [`${provider}#build`],
+      );
+      assert.deepEqual(baseline.find((task) => task.package === consumer).dependencies, [`${provider}#build`]);
+    }
+    const checkOutputs = (jsValue, rustValue) => {
+      assert.equal(readFileSync(join(dir, 'apps/js/out/value.txt'), 'utf8'), jsValue);
+      assert.equal(execFileSync(join(dir, 'target/debug/probe-reader'), [], { encoding: 'utf8' }), rustValue);
+    };
+    turbo(['run', 'build', ...filters]);
+    checkOutputs('js-one', 'rust-one');
+    const unchanged = { TURBO_SCM_BASE: 'HEAD', TURBO_SCM_HEAD: 'HEAD' };
+    assert.deepEqual(plan(['--affected'], unchanged), []);
+    for (const [path, content, provider, consumer, rustValue] of [
+      [js, 'export default "js-two";\n', '@invictus/providers', 'probe-js', 'rust-one'],
+      [rust, 'pub const VALUE: &str = "rust-two";\n', 'invictus-providers', 'probe-reader', 'rust-two'],
+    ]) {
+      const before = plan(filters);
+      const env = { TURBO_SCM_BASE: git('rev-parse', 'HEAD'), TURBO_SCM_HEAD: 'HEAD' };
+      write(path, content);
+      git('commit', '-qm', path, '--', path);
+      const affected = plan(['--affected'], env);
+      for (const name of [provider, consumer]) {
+        const task = affected.find((task) => task.package === name);
+        assert.ok(task, `${path} must affect ${name}`);
+        assert.notEqual(task.hash, before.find((task) => task.package === name).hash);
+      }
+      turbo(['run', 'build', '--affected'], env);
+      checkOutputs('js-two', rustValue);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('cargo fmt --check fails on format drift in a workspace crate', () => {
   const dir = mkdtempSync(join(tmpdir(), 'invictus-cargo-fmt-'));
   try {
