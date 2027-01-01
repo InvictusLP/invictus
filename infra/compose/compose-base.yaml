@@ -47,7 +47,7 @@ services:
   # Postgres 18 with TimescaleDB; roles.sql creates the per-process roles on first start.
   postgres:
     <<: *hardened
-    image: timescale/timescaledb:latest-pg18@sha256:0fcff5761363809d1242f2261a3482197b5a5337407f8b97a976fb174206d579
+    image: timescale/timescaledb:latest-pg18@sha256:4deb92527e98e7d694a5726f8a667d9ab40f04f8e38c3dc7f8c778f5cad430e9
     user: postgres
     # TimescaleDB stays preloaded. pg_stat_statements (infra/runbooks/measure.md) and auto_explain log the plan of each
     # statement slower than the threshold, in milliseconds; log_analyze stays off so writes are not timed.
@@ -78,7 +78,7 @@ services:
   # BullMQ's queue: no job is evicted or lost on restart.
   queue:
     <<: *hardened
-    image: redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     user: redis
     # redis-server directly: the image's entrypoint would load the bundled modules (search, JSON, ...), unused here.
     entrypoint: [redis-server]
@@ -97,7 +97,7 @@ services:
   cache:
     <<: *hardened
     # Spelled out, not a YAML alias: Dependabot rewrites each image line and fails on an alias.
-    image: redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     user: redis
     entrypoint: [redis-server]
     command: [--maxmemory, 512mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
@@ -108,7 +108,7 @@ services:
   # On no store network: it needs the default network's route out to Grafana, and no store.
   collector:
     <<: *hardened
-    image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     # Root so the new queue volume (owned by root) is writable; every capability is dropped and the root is read-only.
     user: "0"
     command: [--config=/etc/otelcol/collector.yaml]
