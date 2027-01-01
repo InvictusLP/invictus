@@ -28,6 +28,10 @@ pnpm --filter @invictus/transactions test
 
 ## Rules here
 
+- One balance (`rust/src/cash.rs`): a deposit is paid from the user's own dollars on every chain, and a plan only names
+  legs from the user's wallet to the user's wallet. Money the user set aside for gas stays in their wallet, is never
+  spent on a deposit and buys gas where a chain has none. INVICTUS holds no balance for a user.
+
 - A simulation that reverts, cannot be read, or leaves the confirmed bounds (more of an asset out, less in, or an asset
   out that the bounds do not name) is refused. Slippage is parts per billion and rounds against the wallet.
 

@@ -50,6 +50,7 @@ pub fn charge_rate(policy: Option<Override>, schedule: i64) -> i64 {
         Some(Override::Custom(r)) => r,
     }
 }
+pub mod cash;
 pub mod evm;
 pub mod simulate;
 fn address(s: &str) -> bool {
