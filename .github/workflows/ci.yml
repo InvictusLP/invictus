@@ -127,7 +127,7 @@ jobs:
           python3 -c 'import tomllib; t = tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]; print("channel=" + t["channel"]); print("components=" + ",".join(t.get("components", [])))' >> "$GITHUB_OUTPUT"
       - name: Rust toolchain
         if: steps.changes.outputs.rust == 'true'
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ steps.rust_pin.outputs.channel }}
           components: ${{ steps.rust_pin.outputs.components }}
@@ -178,7 +178,7 @@ jobs:
           pnpm exec turbo run build --filter=!@invictus/* ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
       - name: Rust licenses and advisories
         if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
-        uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
           arguments: --all-features
@@ -286,7 +286,7 @@ jobs:
           echo "::warning::$IMAGE was built and scanned, not pushed; set the SITE_ORIGIN repository variable to publish it."
       - name: Registry login
         if: env.PUBLISH == 'true'
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
